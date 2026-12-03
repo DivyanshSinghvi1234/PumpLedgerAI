@@ -26,43 +26,43 @@ export default function InventoryPage() {
       />
 
       {/* 3 Clear Tabs */}
-      <div data-tour="inventory-tabs" className="flex border-b border-hairline gap-4 overflow-x-auto">
+      <div data-tour="inventory-tabs" className="flex rounded-xl border border-hairline bg-surface-2/80 p-1 gap-1 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab("tanks")}
-          className={`inline-flex items-center gap-1.5 pb-3 text-sm tracking-wide border-b-2 transition-all px-2 cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex-1 sm:flex-initial ${
             activeTab === "tanks"
-              ? "border-fuel-amber text-ink font-bold"
-              : "border-transparent text-ink-muted hover:text-ink font-medium"
+              ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
+              : "text-ink-muted hover:text-ink font-medium"
           }`}
         >
-          <Fuel className="h-4 w-4 shrink-0" />
+          <Fuel className="h-4 w-4 shrink-0 text-fuel-amber" />
           Tanks &amp; Stock
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("deliveries")}
-          className={`inline-flex items-center gap-1.5 pb-3 text-sm tracking-wide border-b-2 transition-all px-2 cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex-1 sm:flex-initial ${
             activeTab === "deliveries"
-              ? "border-fuel-amber text-ink font-bold"
-              : "border-transparent text-ink-muted hover:text-ink font-medium"
+              ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
+              : "text-ink-muted hover:text-ink font-medium"
           }`}
         >
-          <Truck className="h-4 w-4 shrink-0" />
+          <Truck className="h-4 w-4 shrink-0 text-fuel-amber" />
           Tanker Deliveries
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("setup")}
-          className={`inline-flex items-center gap-1.5 pb-3 text-sm tracking-wide border-b-2 transition-all px-2 cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex-1 sm:flex-initial ${
             activeTab === "setup"
-              ? "border-fuel-amber text-ink font-bold"
-              : "border-transparent text-ink-muted hover:text-ink font-medium"
+              ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
+              : "text-ink-muted hover:text-ink font-medium"
           }`}
         >
-          <Tag className="h-4 w-4 shrink-0" />
+          <Tag className="h-4 w-4 shrink-0 text-fuel-amber" />
           Prices &amp; Nozzles
         </button>
       </div>

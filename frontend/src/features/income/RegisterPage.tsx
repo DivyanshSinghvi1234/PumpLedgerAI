@@ -17,6 +17,7 @@ import {
   Maximize2,
   MessageCircle,
   Minimize2,
+  MoreVertical,
   Printer,
   RefreshCw,
   RotateCw,
@@ -95,7 +96,10 @@ export default function RegisterPage() {
   const [isFlipping, setIsFlipping] = useState(false);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [mobileBookView, setMobileBookView] = useState<"right" | "left" | "book">("book");
+  const [mobileBookView, setMobileBookView] = useState<"cards" | "right" | "left" | "book">(() =>
+    typeof window !== "undefined" && window.innerWidth < 768 ? "cards" : "book"
+  );
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [isBookFullscreen, setIsBookFullscreen] = useState(false);
   const [isRegisterMinimized, setIsRegisterMinimized] = useState(false);
   const [isRotatedLandscape, setIsRotatedLandscape] = useState(false);
@@ -160,7 +164,7 @@ export default function RegisterPage() {
   useEffect(() => {
     const onTourView = (e: Event) => {
       const view = (e as CustomEvent).detail;
-      if (view === "left" || view === "right" || view === "book") {
+      if (view === "cards" || view === "left" || view === "right" || view === "book") {
         setMobileBookView((prev) => (prev === "book" ? "book" : view));
       }
     };
@@ -1318,19 +1322,129 @@ export default function RegisterPage() {
     : Math.min(availW / bookBaseW, availH / measuredBookH, 1.15);
 
   return (
-    <div className="space-y-3 sm:space-y-4 min-w-0 print-container">
-      {/* Compact Top Action Bar (aligned cleanly on desktop & mobile) */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 no-print">
+    <div className="space-y-3 sm:space-y-4 min-w-0 pb-16 lg:pb-0 print-container">
+      {/* Compact Top Action Bar (ultra-clean on mobile, full toolbar on sm+) */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 no-print">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-ink">{t("Daily Register")}</h1>
-          <p className="mt-0.5 text-xs sm:text-sm text-ink-muted">
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-ink">{t("Daily Register")}</h1>
+          <p className="hidden sm:block mt-0.5 text-xs sm:text-sm text-ink-muted">
             {t(
               "Type directly inside the register: Opening / Closing / Net readings & Slips / UPI / Cash."
             )}
           </p>
         </div>
 
-        <div data-tour="register-actions" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+        {/* Mobile Compact 1-Row Bar (< sm): Date + Save + Full Book + ⋯ */}
+        <div className="flex sm:hidden items-center gap-1.5 w-full relative">
+          <div className="flex flex-1 min-w-0 items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10">
+            <button
+              type="button"
+              onClick={() => triggerPageTurn("prev")}
+              disabled={isFlipping}
+              className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setPageIndex(0);
+              }}
+              className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-0 w-28 cursor-pointer"
+            />
+            <button
+              type="button"
+              onClick={() => triggerPageTurn("next")}
+              disabled={isFlipping}
+              className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <Button
+            size="sm"
+            disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
+            onClick={() => saveReadingsMutation.mutate()}
+            variant={hasUnsavedReadings ? "default" : "outline"}
+            className="h-10 px-3 shrink-0"
+          >
+            <Save className="h-3.5 w-3.5 mr-1" />
+            {saveReadingsMutation.isPending ? t("Saving...") : t("Save")}
+          </Button>
+
+          <Button
+            size="sm"
+            type="button"
+            variant={mobileBookView === "book" ? "default" : "outline"}
+            onClick={() => setMobileBookView((p) => (p === "book" ? "cards" : "book"))}
+            className="h-10 px-2.5 shrink-0 text-xs"
+          >
+            <BookOpen className="h-3.5 w-3.5 mr-1" />
+            {mobileBookView === "book" ? t("Cards") : t("Book")}
+          </Button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMoreOpen((v) => !v)}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-2 text-ink cursor-pointer"
+            aria-label="More register actions"
+          >
+            <MoreVertical size={16} />
+          </button>
+
+          {mobileMoreOpen && (
+            <div className="absolute right-0 top-12 z-40 w-44 rounded-xl border border-hairline bg-surface-1 p-1.5 shadow-2xl space-y-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  toggleFullscreenBook();
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-fuel-amber font-semibold hover:bg-surface-2 cursor-pointer"
+              >
+                <Maximize2 size={13} /> {t("Full Screen")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  refetchVouchers();
+                  refetchNozzles();
+                  refetchSnapshot();
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+              >
+                <RefreshCw size={13} /> Reload Data
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  setIsRegisterMinimized((p) => !p);
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+              >
+                <Minimize2 size={13} /> {isRegisterMinimized ? t("Expand") : t("Minimize")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  window.print();
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+              >
+                <Printer size={13} /> {t("Print")}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop / Tablet Toolbar (sm+) */}
+        <div data-tour="register-actions" className="hidden sm:flex sm:flex-wrap sm:items-center gap-2">
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
@@ -1457,16 +1571,27 @@ export default function RegisterPage() {
         </div>
       ) : (
       <>
-      {/* Mobile Register Page Switcher (< lg, Full Book default) */}
+      {/* Mobile View Mode Switcher (< lg) */}
       {!isBookFullscreen && (
-        <div className="lg:hidden space-y-1.5 no-print">
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-hairline bg-surface-1 p-1 text-xs">
+        <div className="lg:hidden space-y-2 no-print">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-hairline bg-surface-2/80 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setMobileBookView("cards")}
+              className={`rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${mobileBookView === "cards"
+                ? "bg-surface-1 text-ink shadow-sm border border-hairline"
+                : "text-ink-muted hover:text-ink"
+                }`}
+            >
+              <span>{t("Mobile Cards")}</span>
+              <span className="text-[10px] opacity-75 font-mono">{t("Clean Entry")}</span>
+            </button>
             <button
               type="button"
               onClick={() => setMobileBookView("book")}
               className={`rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${mobileBookView === "book"
                 ? "bg-fuel-amber text-canvas shadow-sm"
-                : "text-ink-muted hover:text-ink hover:bg-surface-2"
+                : "text-ink-muted hover:text-ink"
                 }`}
             >
               <span>{t("Full Book ↔")}</span>
@@ -1474,52 +1599,313 @@ export default function RegisterPage() {
             </button>
             <button
               type="button"
-              onClick={() => setMobileBookView("right")}
-              className={`rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${mobileBookView === "right"
-                ? "bg-fuel-amber text-canvas shadow-sm"
-                : "text-ink-muted hover:text-ink hover:bg-surface-2"
-                }`}
+              onClick={() => toggleFullscreenBook()}
+              className="rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight text-fuel-amber hover:bg-fuel-amber/10"
             >
-              <span>{t("Nozzles & Cash")}</span>
-              <span className="text-[10px] opacity-85 font-mono">
-                ₹{Math.round(totalCalculatedFuelSales).toLocaleString("en-IN")}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileBookView("left")}
-              className={`rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${mobileBookView === "left"
-                ? "bg-fuel-amber text-canvas shadow-sm"
-                : "text-ink-muted hover:text-ink hover:bg-surface-2"
-                }`}
-            >
-              <span>{t("Slips & Notes")}</span>
-              <span className="text-[10px] opacity-85 font-mono">
-                ₹{Math.round(totalVouchersAndUpi + totalCashCounted).toLocaleString("en-IN")}
-              </span>
+              <span>{t("Full Screen")}</span>
+              <span className="text-[10px] opacity-80 font-mono">{t("Auto-Fit")}</span>
             </button>
           </div>
           {mobileBookView === "book" && (
-            <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted px-1">
-              <span>Swipe left/right inside book, or open Full Screen to fit cleanly.</span>
-              <button
-                type="button"
-                onClick={() => toggleFullscreenBook()}
-                className="inline-flex items-center gap-1 rounded-md border border-fuel-amber/40 bg-fuel-amber/10 px-2 py-0.5 text-[10px] font-bold text-fuel-amber shrink-0"
-              >
-                <Maximize2 size={10} /> {t("Full Screen")}
-              </button>
-            </div>
+            <p className="text-[11px] text-center text-ink-muted">
+              Swipe left/right inside book, or tap Full Screen to fit cleanly.
+            </p>
           )}
         </div>
       )}
 
-      {/* Bound Book Container (Normal at top OR Fullscreen upright fit overlay) */}
+      {/* Mobile-First Clean Card View (< lg when mobileBookView === "cards" and not fullscreen) */}
+      {mobileBookView === "cards" && !isBookFullscreen && (
+        <div className="lg:hidden space-y-3 no-print">
+          {/* Card 1: Nozzles & Meter Readings */}
+          <div data-tour="register-nozzles" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">1</span>
+                <h2 className="text-sm font-bold text-ink">{t("Nozzles & Meter Readings")}</h2>
+              </div>
+              <span className="text-xs font-mono font-bold text-fuel-amber">
+                {formatCurrency(totalCalculatedFuelSales)}
+              </span>
+            </div>
+
+            {activeNozzles.length === 0 ? (
+              <p className="text-xs text-ink-muted py-2">
+                No nozzles configured.{" "}
+                <Link to="/dashboard/inventory" className="text-fuel-amber underline">Add in Inventory →</Link>
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {activeNozzles.map((noz) => (
+                  <div
+                    key={`mc-${noz.nozzle_uuid}`}
+                    className="rounded-xl border border-hairline bg-surface-2/60 p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-ink">{noz.nozzle_name}</span>
+                      <span className="text-[11px] font-mono text-ink-muted">{noz.dispenser_name}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="space-y-1">
+                        <span className="text-[10px] font-medium text-ink-muted block">{t("Opening")}</span>
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          disabled={isLocked}
+                          value={noz.opening_str}
+                          onChange={(e) =>
+                            handleNozzleFieldChange(noz.nozzle_uuid, "opening", e.target.value, noz.opening_reading, noz.meter_capacity)
+                          }
+                          className="h-10 font-mono text-sm px-2"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] font-medium text-ink-muted block">{t("Closing")}</span>
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          disabled={isLocked}
+                          value={noz.closing_str}
+                          placeholder="0.00"
+                          onChange={(e) =>
+                            handleNozzleFieldChange(noz.nozzle_uuid, "closing", e.target.value, noz.opening_reading, noz.meter_capacity)
+                          }
+                          className="h-10 font-mono text-sm font-bold px-2"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] font-semibold text-emerald-500 block">{t("Net L")}</span>
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min={0}
+                          disabled={isLocked}
+                          value={noz.net_str}
+                          placeholder="0"
+                          onChange={(e) =>
+                            handleNozzleFieldChange(noz.nozzle_uuid, "net", e.target.value, noz.opening_reading, noz.meter_capacity)
+                          }
+                          className="h-10 font-mono text-sm font-bold px-2 text-emerald-500"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Card 2: Slips, UPI, Cash Income & Expenses */}
+          <div data-tour="register-left-entry" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">2</span>
+                <h2 className="text-sm font-bold text-ink">{t("Slips, UPI & Expenses")}</h2>
+              </div>
+              <span className="text-xs font-mono font-bold text-ink">
+                {formatCurrency(totalVouchersAndUpi + totalExpensesAmount)}
+              </span>
+            </div>
+
+            {!isLocked && (
+              <div className="space-y-2.5 rounded-xl border border-hairline bg-surface-2/60 p-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={leftMode}
+                    onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
+                    className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
+                  >
+                    <option value="CREDIT">{t("Credit")}</option>
+                    <option value="CASH">{t("Cash Slip")}</option>
+                    <option value="INC_CASH">{t("Inc ₹")}</option>
+                    <option value="UPI">{t("UPI")}</option>
+                    <option value="CARD">Card</option>
+                    <option value="EXP_CASH">{t("Exp ₹")}</option>
+                    <option value="EXP_BANK">{t("Exp Bk")}</option>
+                    <option value="LEND_CASH">{t("Loan")}</option>
+                  </select>
+
+                  {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") ? (
+                    <select
+                      value={leftFuel}
+                      onChange={(e) => setLeftFuel(e.target.value as FuelType)}
+                      className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
+                    >
+                      <option value="DIESEL">{t("Diesel")}</option>
+                      <option value="PETROL">{t("Petrol")}</option>
+                      <option value="SPEED">{t("Speed")}</option>
+                    </select>
+                  ) : (
+                    <div className="h-10 flex items-center px-2 text-xs text-ink-muted font-medium">
+                      {leftMode === "INC_CASH" ? "→ Cash Income" : "→ Expense / Loan"}
+                    </div>
+                  )}
+                </div>
+
+                {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
+                  <select
+                    value={leftUpiUuid}
+                    onChange={(e) => {
+                      const uuid = e.target.value;
+                      setLeftUpiUuid(uuid);
+                      const matched = upiAccounts.find((u) => u.uuid === uuid);
+                      setLeftUpiBankUuid(matched?.bank_account_uuid || "");
+                    }}
+                    className="h-10 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-emerald-500 outline-none"
+                  >
+                    {upiAccounts.map((u) => (
+                      <option key={`mupi-${u.uuid}`} value={u.uuid}>
+                        {u.name} ({u.provider})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <Input
+                  type="text"
+                  value={leftParticulars}
+                  placeholder="Customer / Vehicle / Description..."
+                  onChange={(e) => setLeftParticulars(e.target.value)}
+                  className="h-10 text-sm"
+                />
+
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    disabled={leftMode === "INC_CASH" || leftMode === "EXP_CASH" || leftMode === "EXP_BANK" || leftMode === "LEND_CASH"}
+                    value={leftQty}
+                    placeholder="Qty L"
+                    onChange={(e) => setLeftQty(e.target.value)}
+                    className="h-10 w-24 font-mono text-sm"
+                  />
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    value={leftAmt}
+                    placeholder="₹ Amount"
+                    onChange={(e) => setLeftAmt(e.target.value)}
+                    className="h-10 flex-1 font-mono text-sm font-bold"
+                  />
+                  <Button
+                    size="sm"
+                    disabled={saveLeftBookEntryMutation.isPending}
+                    onClick={() => saveLeftBookEntryMutation.mutate()}
+                    className="h-10 px-4 shrink-0"
+                  >
+                    {t("+ Add")}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {combinedLeftRows.length > 0 && (
+              <div className="divide-y divide-hairline max-h-48 overflow-y-auto text-xs">
+                {combinedLeftRows.slice(0, 8).map((row) => (
+                  <div key={`mc-row-${row.uuid}`} className="py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-bold text-fuel-amber shrink-0">
+                        {row.typeLabel}
+                      </span>
+                      <span className="truncate text-ink font-medium">{row.customer_name}</span>
+                    </div>
+                    <span className="font-mono font-bold text-ink shrink-0">
+                      {formatCurrency(row.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Card 3: Drawer Cash Note Counts */}
+          <div data-tour="register-denominations" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">3</span>
+                <h2 className="text-sm font-bold text-ink">{t("Drawer Cash & Bank Deposit")}</h2>
+              </div>
+              <span className="text-xs font-mono font-bold text-emerald-500">
+                {formatCurrency(totalCashCounted)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {DENOMINATIONS.map(({ value, key }) => (
+                <label
+                  key={`mc-note-${key}`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-2/60 px-2.5 py-1.5"
+                >
+                  <span className="font-mono text-xs font-bold text-ink">₹{value}</span>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    disabled={isLocked}
+                    value={notes[key] || ""}
+                    placeholder="0"
+                    onChange={(e) => {
+                      const updated = { ...notes, [key]: parseInt(e.target.value) || 0 };
+                      setNotes(updated);
+                      saveDenominations(updated);
+                    }}
+                    className="h-9 w-16 font-mono text-sm text-right"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1">
+                <span className="text-[11px] text-ink-muted block">{t("Cash Sent Home:")}</span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  disabled={isLocked}
+                  value={cashHome || ""}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value) || 0;
+                    setCashHome(val);
+                    saveDenominations(notes, val, prevDeposit, ledgerInterest);
+                  }}
+                  className="h-10 font-mono text-sm"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-ink-muted block">{t("Deposited to Bank:")}</span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  disabled={isLocked}
+                  value={prevDeposit || ""}
+                  placeholder="0"
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value) || 0;
+                    setPrevDeposit(val);
+                    saveDenominations(notes, cashHome, val, ledgerInterest);
+                  }}
+                  className="h-10 font-mono text-sm"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bound Book Container (Normal at top — hidden on < lg when Mobile Cards active unless Fullscreen) */}
       <div
         className={
           isBookFullscreen
             ? "fixed inset-0 z-[95] bg-[#0A0908] flex flex-col overflow-hidden no-print"
-            : ""
+            : mobileBookView === "cards"
+              ? "hidden lg:block"
+              : ""
         }
       >
         {isBookFullscreen && (
@@ -2614,10 +3000,12 @@ export default function RegisterPage() {
       </>
       )}
 
-      {/* BELOW REGISTER 1: Interlinked Simple Entry Form (Previous Card Style, synced live with Book above) */}
+      {/* BELOW REGISTER 1: Interlinked Simple Entry Form (Desktop & Full-Book view) */}
       <div
         data-tour="register-structured-form"
-        className="rounded-xl border border-hairline bg-surface-1 p-3 sm:p-4 space-y-3 no-print"
+        className={`rounded-xl border border-hairline bg-surface-1 p-3 sm:p-4 space-y-3 no-print ${
+          mobileBookView === "cards" ? "hidden lg:block" : ""
+        }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
@@ -3199,6 +3587,54 @@ export default function RegisterPage() {
         {/* Per-UPI Account Breakdown (Paytm, PhonePe, GPay, etc.) */}
         <UpiCollectionBreakdown date={date} />
       </div>
+
+      {/* Floating Mobile Summary & 1-Tap Close Strip (above bottom dock) */}
+      {!isBookFullscreen && (
+        <div className="lg:hidden fixed bottom-[calc(4.35rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
+          <div className="min-w-0 text-[11px] leading-tight">
+            <div className="font-bold text-ink truncate">
+              {formatCurrency(totalCalculatedFuelSales)}
+            </div>
+            <div
+              className={`font-mono text-[10px] truncate ${
+                Math.abs(cashVariance) <= 10
+                  ? "text-emerald-500"
+                  : cashVariance < 0
+                    ? "text-rose-500"
+                    : "text-amber-500"
+              }`}
+            >
+              Var {cashVariance >= 0 ? "+" : ""}
+              {formatCurrency(cashVariance)}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isLocked && (
+              <Button
+                size="sm"
+                disabled={closeDayMutation.isPending}
+                onClick={() => closeDayMutation.mutate()}
+                className="h-9 px-3 text-xs font-bold"
+              >
+                <Lock className="h-3.5 w-3.5 mr-1" />
+                {closeDayMutation.isPending ? "..." : t("Lock")}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              type="button"
+              variant={isLocked ? "default" : "outline"}
+              onClick={handleSendWhatsAppSummary}
+              className={`h-9 px-2.5 text-xs font-bold ${
+                isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
+              }`}
+            >
+              <MessageCircle className="h-3.5 w-3.5 mr-1" />
+              WA
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

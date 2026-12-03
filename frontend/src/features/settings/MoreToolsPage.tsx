@@ -45,7 +45,7 @@ export default function MoreToolsPage() {
         </div>
       </div>
 
-      <div data-tour="settings-tabs" className="flex border-b border-hairline gap-3 overflow-x-auto">
+      <div data-tour="settings-tabs" className="flex rounded-xl border border-hairline bg-surface-2/80 p-1 gap-1 overflow-x-auto">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.key;
@@ -54,13 +54,13 @@ export default function MoreToolsPage() {
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 pb-3 px-2 text-sm border-b-2 transition-all whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer min-h-[38px] flex-1 sm:flex-initial ${
                 active
-                  ? "border-fuel-amber text-ink font-bold"
-                  : "border-transparent text-ink-muted hover:text-ink font-medium"
+                  ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
+                  : "text-ink-muted hover:text-ink font-medium"
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className="h-4 w-4 shrink-0 text-fuel-amber" />
               {t.label}
             </button>
           );
