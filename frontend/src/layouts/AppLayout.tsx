@@ -193,8 +193,8 @@ export default function AppLayout() {
         )}
 
         <main className="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3 sm:p-4 md:p-6 lg:p-8">
-          <div className="absolute inset-0 dot-grid pointer-events-none" />
-          <div className="absolute top-0 left-0 right-0 h-48 fuel-glow pointer-events-none dark:hidden" />
+          <div className="absolute inset-0 dot-grid pointer-events-none z-0" />
+          <div className="absolute top-0 left-0 right-0 h-48 fuel-glow pointer-events-none dark:hidden z-0" />
 
           {/* Focus Mode Exit Pill */}
           {focusMode && (
@@ -235,7 +235,7 @@ export default function AppLayout() {
 
           <div
             key={location.pathname}
-            className="relative z-10 page-enter min-w-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0"
+            className="relative page-enter min-w-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0"
           >
             <Outlet />
           </div>

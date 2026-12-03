@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import PageHeader from "@/components/common/PageHeader";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiCollectionBreakdown from "@/components/common/UpiCollectionBreakdown";
 import { Button } from "@/components/ui/button";
@@ -101,6 +100,7 @@ export default function RegisterPage() {
   const [isRegisterMinimized, setIsRegisterMinimized] = useState(false);
   const [isRotatedLandscape, setIsRotatedLandscape] = useState(false);
   const [fitToScreen, setFitToScreen] = useState(true);
+  const bookShellRef = useRef<HTMLDivElement | null>(null);
   const [fsViewport, setFsViewport] = useState(() => ({
     w: typeof window !== "undefined" ? window.innerWidth : 1024,
     h: typeof window !== "undefined" ? window.innerHeight : 768,
@@ -143,11 +143,18 @@ export default function RegisterPage() {
     if (!isBookFullscreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setIsBookFullscreen(false);
+        setIsRotatedLandscape(false);
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [isBookFullscreen]);
 
   useEffect(() => {
@@ -1303,124 +1310,130 @@ export default function RegisterPage() {
     : "grid-cols-[54px_40px_1fr_68px] sm:grid-cols-[62px_54px_1fr_92px]";
 
   const bookBaseW = 1040;
-  const bookBaseH = 840;
-  const availW = Math.max(260, fsViewport.w - 16);
-  const availH = Math.max(260, fsViewport.h - 56);
+  const measuredBookH = Math.max(820, bookShellRef.current?.scrollHeight || 840);
+  const availW = Math.max(260, fsViewport.w - 24);
+  const availH = Math.max(260, fsViewport.h - 64);
   const fsScale = isRotatedLandscape
-    ? Math.min(availH / bookBaseW, availW / bookBaseH, 1.35)
-    : Math.min(availW / bookBaseW, availH / bookBaseH, 1.25);
+    ? Math.min(availH / bookBaseW, availW / measuredBookH, 1.25)
+    : Math.min(availW / bookBaseW, availH / measuredBookH, 1.15);
 
   return (
     <div className="space-y-3 sm:space-y-4 min-w-0 print-container">
-      {/* Compact Top Action Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 no-print">
-        <PageHeader
-          title={t("Daily Register")}
-          description={t(
-            "Type directly inside the register: Opening / Closing / Net readings & Slips / UPI / Cash."
-          )}
-        />
+      {/* Compact Top Action Bar (aligned cleanly on desktop & mobile) */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 no-print">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-ink">{t("Daily Register")}</h1>
+          <p className="mt-0.5 text-xs sm:text-sm text-ink-muted">
+            {t(
+              "Type directly inside the register: Opening / Closing / Net readings & Slips / UPI / Cash."
+            )}
+          </p>
+        </div>
 
-        <div data-tour="register-actions" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              refetchVouchers();
-              refetchNozzles();
-              refetchSnapshot();
-            }}
-            className="flex items-center justify-center h-9 w-9 shrink-0 rounded-xl border border-hairline bg-surface-2 text-ink hover:bg-surface-3 transition cursor-pointer"
-            title="Reload Data"
-          >
-            <RefreshCw size={14} />
-          </button>
-
-          <div className="flex flex-1 sm:flex-initial items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl">
+        <div data-tour="register-actions" className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={() => triggerPageTurn("prev")}
-              disabled={isFlipping}
-              className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
-            >
-              <ChevronLeft size={15} />
-            </button>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setPageIndex(0);
+              onClick={() => {
+                refetchVouchers();
+                refetchNozzles();
+                refetchSnapshot();
               }}
-              className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-1 text-center border-none focus:ring-0 w-28 sm:w-32 cursor-pointer"
-            />
-            <button
-              type="button"
-              onClick={() => triggerPageTurn("next")}
-              disabled={isFlipping}
-              className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+              className="flex items-center justify-center h-10 w-10 sm:h-9 sm:w-9 shrink-0 rounded-xl border border-hairline bg-surface-2 text-ink hover:bg-surface-3 transition cursor-pointer"
+              title="Reload Data"
             >
-              <ChevronRight size={15} />
+              <RefreshCw size={15} />
             </button>
+
+            <div className="flex flex-1 sm:flex-initial items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10 sm:h-9">
+              <button
+                type="button"
+                onClick={() => triggerPageTurn("prev")}
+                disabled={isFlipping}
+                className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setPageIndex(0);
+                }}
+                className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-1 text-center border-none focus:ring-0 w-28 sm:w-32 cursor-pointer"
+              />
+              <button
+                type="button"
+                onClick={() => triggerPageTurn("next")}
+                disabled={isFlipping}
+                className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
 
-          <Button
-            size="sm"
-            disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
-            onClick={() => saveReadingsMutation.mutate()}
-            variant={hasUnsavedReadings ? "default" : "outline"}
-            className="h-9"
-          >
-            <Save className="h-3.5 w-3.5 mr-1.5" />
-            {saveReadingsMutation.isPending
-              ? t("Saving...")
-              : hasUnsavedReadings
-                ? t("Save Readings *")
-                : t("Save Readings")}
-          </Button>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+            <Button
+              size="sm"
+              disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
+              onClick={() => saveReadingsMutation.mutate()}
+              variant={hasUnsavedReadings ? "default" : "outline"}
+              className="h-10 sm:h-9"
+            >
+              <Save className="h-3.5 w-3.5 mr-1.5" />
+              {saveReadingsMutation.isPending
+                ? t("Saving...")
+                : hasUnsavedReadings
+                  ? t("Save Readings *")
+                  : t("Save Readings")}
+            </Button>
 
-          <Button
-            size="sm"
-            type="button"
-            variant="outline"
-            data-tour="register-fullscreen"
-            onClick={() => toggleFullscreenBook()}
-            className="h-9 border-fuel-amber/40 text-fuel-amber hover:bg-fuel-amber/10"
-            title="Open Full Book in Full Screen"
-          >
-            <Maximize2 size={14} className="mr-1.5" />
-            <span>{t("Full Screen")}</span>
-          </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              data-tour="register-fullscreen"
+              onClick={() => toggleFullscreenBook()}
+              className="h-10 sm:h-9 border-fuel-amber/40 text-fuel-amber hover:bg-fuel-amber/10"
+              title="Open Full Book in Full Screen"
+            >
+              <Maximize2 size={14} className="mr-1.5" />
+              <span>{t("Full Screen")}</span>
+            </Button>
 
-          <Button
-            size="sm"
-            type="button"
-            variant="outline"
-            onClick={() => setIsRegisterMinimized((p) => !p)}
-            className="h-9"
-            title={isRegisterMinimized ? "Expand Register" : "Minimize Register"}
-          >
-            {isRegisterMinimized ? (
-              <>
-                <Maximize2 size={14} className="mr-1.5" />
-                <span>{t("Expand")}</span>
-              </>
-            ) : (
-              <>
-                <Minimize2 size={14} className="mr-1.5" />
-                <span>{t("Minimize")}</span>
-              </>
-            )}
-          </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              onClick={() => setIsRegisterMinimized((p) => !p)}
+              className="h-10 sm:h-9"
+              title={isRegisterMinimized ? "Expand Register" : "Minimize Register"}
+            >
+              {isRegisterMinimized ? (
+                <>
+                  <Maximize2 size={14} className="mr-1.5" />
+                  <span>{t("Expand")}</span>
+                </>
+              ) : (
+                <>
+                  <Minimize2 size={14} className="mr-1.5" />
+                  <span>{t("Minimize")}</span>
+                </>
+              )}
+            </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => window.print()}
-            className="h-9"
-          >
-            <Printer size={14} className="sm:mr-1.5" />
-            <span className="hidden sm:inline">{t("Print")}</span>
-          </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => window.print()}
+              className="h-10 sm:h-9"
+            >
+              <Printer size={14} className="mr-1.5" />
+              <span>{t("Print")}</span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -1510,7 +1523,7 @@ export default function RegisterPage() {
         }
       >
         {isBookFullscreen && (
-          <div className="h-12 shrink-0 px-3 flex items-center justify-between gap-2 bg-[#131110] border-b border-white/10 text-white text-xs">
+          <div className="relative z-20 h-12 shrink-0 px-3 flex items-center justify-between gap-2 bg-[#131110] border-b border-white/10 text-white text-xs">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -1614,6 +1627,7 @@ export default function RegisterPage() {
             }
           >
             <div
+              ref={bookShellRef}
               className={`pl-book-shell relative w-full max-w-[1250px] mx-auto rounded-2xl overflow-hidden border border-amber-950/30 ${
                 isWideLayout
                   ? "pl-book-wide min-w-[960px] min-h-[820px]"
@@ -3091,23 +3105,23 @@ export default function RegisterPage() {
                 autoSelectDefault
               />
             </div>
-            <div data-tour="register-lock-whatsapp" className="flex items-center gap-2 w-full sm:w-auto">
+            <div data-tour="register-lock-whatsapp" className="flex items-center gap-2.5 w-full sm:w-auto">
               {isLocked && isAdmin ? (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={reopenMutation.isPending}
                   onClick={() => reopenMutation.mutate()}
-                  className="h-8 flex-1 sm:flex-initial border-amber-500/40 text-amber-500"
+                  className="h-10 sm:h-8 flex-1 sm:flex-initial border-amber-500/40 text-amber-500 font-semibold"
                 >
-                  <Unlock className="h-3.5 w-3.5 mr-1" /> {t("Reopen")}
+                  <Unlock className="h-3.5 w-3.5 mr-1.5" /> {t("Reopen")}
                 </Button>
               ) : (
                 <Button
                   size="sm"
                   disabled={isLocked || closeDayMutation.isPending}
                   onClick={() => closeDayMutation.mutate()}
-                  className="h-8 flex-1 sm:flex-initial"
+                  className="h-10 sm:h-8 flex-1 sm:flex-initial font-semibold"
                 >
                   <Lock className="h-3.5 w-3.5 mr-1.5" />
                   {isLocked ? t("Locked") : closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}
@@ -3118,7 +3132,7 @@ export default function RegisterPage() {
                 type="button"
                 variant={isLocked ? "default" : "outline"}
                 onClick={handleSendWhatsAppSummary}
-                className={`h-8 flex-1 sm:flex-initial ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
+                className={`h-10 sm:h-8 flex-1 sm:flex-initial font-semibold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
               >
                 <MessageCircle className="h-3.5 w-3.5 mr-1.5" /> {t("WhatsApp")}
               </Button>

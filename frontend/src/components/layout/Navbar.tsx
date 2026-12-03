@@ -118,7 +118,7 @@ export default function Navbar({
           aria-label={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
           title={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
         >
-          <Menu size={19} />
+          <Menu size={20} />
         </button>
 
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -127,12 +127,12 @@ export default function Navbar({
             <div className="flex h-7 w-7 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-md bg-fuel-amber/10 text-fuel-amber">
               <Building2 size={14} />
             </div>
-            <h2 className="text-sm font-bold sm:font-semibold tracking-tight text-ink shrink-0">
+            <h2 className="text-sm font-bold sm:font-semibold tracking-tight text-ink truncate">
               PumpLedger
             </h2>
           </div>
           {activePump && (
-            <span className="hidden min-[380px]:inline-flex items-center gap-1 rounded-full bg-fuel-amber/10 border border-fuel-amber/15 px-2 py-0.5 text-[10px] font-semibold text-fuel-amber max-w-[96px] sm:max-w-[180px] min-w-0">
+            <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-fuel-amber/10 border border-fuel-amber/15 px-2 py-0.5 text-[10px] font-semibold text-fuel-amber max-w-[180px] min-w-0">
               <span className="h-1 w-1 rounded-full bg-fuel-amber shrink-0" />
               <span className="truncate">{activePump.name}</span>
             </span>
@@ -140,7 +140,7 @@ export default function Navbar({
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
           {/* Fuel Tank Live Stock Pill */}
           {tanks.length > 0 && (
             <div className="hidden xl:flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-2.5 py-1 text-[10px] font-mono">
@@ -158,7 +158,7 @@ export default function Navbar({
             </div>
           )}
 
-          {/* Quick Cash Counter Widget */}
+          {/* Quick Cash Counter Widget (desktop top bar; mobile opens from Menu popover) */}
           <div className="relative">
             <button
               type="button"
@@ -166,7 +166,7 @@ export default function Navbar({
                 setPrefsOpen(false);
                 setCashCalcOpen((v) => !v);
               }}
-              className="rounded-lg border border-hairline bg-surface-2 p-2 sm:p-1.5 text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer"
+              className="hidden sm:inline-flex rounded-lg border border-hairline bg-surface-2 p-1.5 text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer"
               title="Quick Cash Denomination Counter"
             >
               <Calculator size={15} />
@@ -330,11 +330,13 @@ export default function Navbar({
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      data-no-translate="true"
-                      onClick={toggleLang}
-                      className="flex-1 rounded-lg border border-hairline bg-surface-2 px-2.5 py-1.5 text-xs font-bold text-ink"
+                      onClick={() => {
+                        setPrefsOpen(false);
+                        setCashCalcOpen(true);
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-2.5 py-2 text-xs font-semibold text-ink"
                     >
-                      {lang === "en" ? "EN / हिं" : "हिं / EN"}
+                      <Calculator size={13} /> {t("Cash")}
                     </button>
                     <ThemeToggle />
                     {onOpenCmdK && (
@@ -344,7 +346,7 @@ export default function Navbar({
                           setPrefsOpen(false);
                           onOpenCmdK();
                         }}
-                        className="rounded-lg border border-hairline bg-surface-2 px-2.5 py-1.5 text-xs font-mono text-ink-muted"
+                        className="rounded-lg border border-hairline bg-surface-2 px-2.5 py-2 text-xs font-mono text-ink-muted"
                       >
                         <Command size={13} className="inline mr-1" />
                         Search
@@ -356,41 +358,45 @@ export default function Navbar({
                 <div className="font-bold text-ink border-b border-hairline pb-1.5">
                   Display &amp; Forecourt Mode
                 </div>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Easy Read (Large Text)</span>
-                  <input type="checkbox" checked={easyRead} onChange={(e) => setEasyRead(e.target.checked)} />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Compact Table Rows</span>
-                  <input
-                    type="checkbox"
-                    checked={density === "compact"}
-                    onChange={(e) => setDensity(e.target.checked ? "compact" : "comfort")}
-                  />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Sunlight High-Contrast</span>
-                  <input type="checkbox" checked={sunlightMode} onChange={(e) => setSunlightMode(e.target.checked)} />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Save Chime Sound</span>
-                  <input type="checkbox" checked={soundEnabled} onChange={(e) => setSoundEnabled(e.target.checked)} />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Focus Fullscreen</span>
-                  <input
-                    type="checkbox"
-                    checked={focusMode}
-                    onChange={(e) => {
-                      setFocusMode(e.target.checked);
-                      setPrefsOpen(false);
-                    }}
-                  />
-                </label>
-                <label className="flex items-center justify-between cursor-pointer">
-                  <span>Practice / Demo Mode</span>
-                  <input type="checkbox" checked={demoMode} onChange={(e) => setDemoMode(e.target.checked)} />
-                </label>
+                {(
+                  [
+                    { label: "Easy Read (Large Text)", checked: easyRead, onToggle: () => setEasyRead(!easyRead) },
+                    { label: "Compact Table Rows", checked: density === "compact", onToggle: () => setDensity(density === "compact" ? "comfort" : "compact") },
+                    { label: "Sunlight High-Contrast", checked: sunlightMode, onToggle: () => setSunlightMode(!sunlightMode) },
+                    { label: "Save Chime Sound", checked: soundEnabled, onToggle: () => setSoundEnabled(!soundEnabled) },
+                    {
+                      label: "Focus Fullscreen",
+                      checked: focusMode,
+                      onToggle: () => {
+                        setFocusMode(!focusMode);
+                        setPrefsOpen(false);
+                      },
+                    },
+                    { label: "Practice / Demo Mode", checked: demoMode, onToggle: () => setDemoMode(!demoMode) },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    role="switch"
+                    aria-checked={item.checked}
+                    onClick={item.onToggle}
+                    className="w-full flex items-center justify-between gap-3 py-1 text-left cursor-pointer"
+                  >
+                    <span className="text-xs text-ink">{item.label}</span>
+                    <span
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        item.checked ? "bg-fuel-amber" : "bg-surface-3 border border-hairline-strong"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                          item.checked ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </span>
+                  </button>
+                ))}
                 {onLockPin && (
                   <button
                     type="button"
@@ -398,18 +404,18 @@ export default function Navbar({
                       setPrefsOpen(false);
                       onLockPin();
                     }}
-                    className="w-full mt-1 flex items-center justify-center gap-1.5 rounded-lg border border-hairline bg-surface-2 py-1.5 font-semibold text-ink hover:bg-surface-3 cursor-pointer"
+                    className="w-full mt-1 h-10 flex items-center justify-center gap-2 rounded-xl border border-hairline-strong bg-surface-2 font-semibold text-ink hover:bg-surface-3 cursor-pointer"
                   >
-                    <Lock size={12} /> Lock Screen (PIN)
+                    <Lock size={14} /> Lock Screen (PIN)
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="sm:hidden w-full flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 py-1.5 font-semibold text-rose-500 cursor-pointer"
+                  className="sm:hidden w-full h-10 flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 font-semibold text-rose-500 cursor-pointer"
                 >
-                  <LogOut size={12} /> {t("Logout")}
+                  <LogOut size={14} /> {t("Logout")}
                 </button>
               </div>
             )}
