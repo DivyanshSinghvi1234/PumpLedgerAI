@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ImageIcon } from "lucide-react";
+import { ChevronDown, ChevronUp, ImageIcon } from "lucide-react";
 
 import type { Voucher } from "@/types/voucher";
 
@@ -38,6 +38,7 @@ export default function VoucherTable({
 
   const [imageVoucher, setImageVoucher] =
     useState<Voucher | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   if (vouchers.length === 0) {
     return (
@@ -49,6 +50,145 @@ export default function VoucherTable({
 
   return (
     <>
+    {/* Mobile Scannable Cards (< 768px) */}
+    <div className="md:hidden space-y-3">
+      {vouchers.map((voucher) => {
+        const isExpanded = expandedId === voucher.uuid;
+        return (
+          <div
+            key={voucher.uuid}
+            className="surface-card p-3.5 space-y-2.5"
+          >
+            <button
+              type="button"
+              onClick={() => setExpandedId(isExpanded ? null : voucher.uuid)}
+              className="w-full text-left flex items-start justify-between gap-3 min-h-[44px] cursor-pointer"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-xs font-bold text-ink">
+                    #{voucher.invoice_number}
+                  </span>
+                  <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                    {voucher.fuel_type}
+                  </span>
+                  {voucher.is_amount_mismatch && (
+                    <span className="badge-warning rounded-full px-2 py-0.5 text-[10px] font-bold">
+                      MISMATCH
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 truncate text-sm font-semibold text-ink">
+                  {voucher.customer_name}
+                </p>
+                <p className="text-[11px] text-ink-muted tabular-nums">
+                  {voucher.invoice_date} • {voucher.payment_mode}
+                  {voucher.vehicle_number ? ` • ${voucher.vehicle_number}` : ""}
+                </p>
+              </div>
+
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <span className="font-mono text-base font-bold text-ink tabular-nums">
+                  {formatCurrency(Number(voucher.total_amount ?? 0))}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <VoucherPaymentStatusBadge status={voucher.payment_status} />
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-ink-muted" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-ink-muted" />
+                  )}
+                </div>
+              </div>
+            </button>
+
+            {isExpanded && (
+              <div className="pt-2.5 border-t border-hairline space-y-2.5 text-xs">
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-2/60 p-2.5">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-ink-muted">Balance Due</span>
+                    <p className="font-mono font-semibold text-ink tabular-nums">
+                      {formatCurrency(Number(voucher.balance_due ?? 0))}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-ink-muted">Recorded</span>
+                    <p className="text-ink tabular-nums">
+                      {voucher.created_at
+                        ? new Date(voucher.created_at).toLocaleString("en-GB", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {voucher.payment_mode === "SPLIT" && (
+                  <p className="text-[11px] text-ink-muted tabular-nums">
+                    Cash: ₹{Number(voucher.cash_amount ?? 0).toFixed(0)} · UPI: ₹{Number(voucher.upi_amount ?? 0).toFixed(0)} · Card: ₹{Number(voucher.card_amount ?? 0).toFixed(0)} · Credit: ₹{Number(voucher.credit_amount ?? 0).toFixed(0)}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {voucher.image_path && (
+                    <button
+                      type="button"
+                      onClick={() => setImageVoucher(voucher)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-3 min-h-[44px] text-xs font-semibold text-ink cursor-pointer"
+                    >
+                      <ImageIcon className="h-4 w-4 text-fuel-amber" />
+                      View Slip
+                    </button>
+                  )}
+                  {canManage && onSettle && voucher.payment_status !== "PAID" && (
+                    <button
+                      type="button"
+                      onClick={() => onSettle(voucher)}
+                      className="inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 px-3 min-h-[44px] cursor-pointer"
+                    >
+                      Settle
+                    </button>
+                  )}
+                  {voucher.customer_mobile && (
+                    <a
+                      href={`https://wa.me/${voucher.customer_mobile.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
+                        `Dear Customer, here is your bill details:\nInvoice No: ${voucher.invoice_number}\nDate: ${voucher.invoice_date}\nAmount: ₹${voucher.total_amount}\nBalance Due: ₹${voucher.balance_due}\nThank you for your business!`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400 px-3 min-h-[44px]"
+                    >
+                      WhatsApp
+                    </a>
+                  )}
+                  {canManage && onRepeat && (
+                    <button
+                      type="button"
+                      onClick={() => onRepeat(voucher)}
+                      className="inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-hairline bg-surface-2 text-ink-muted px-3 min-h-[44px] cursor-pointer"
+                    >
+                      Repeat
+                    </button>
+                  )}
+                  <div className="ml-auto">
+                    <VoucherActions
+                      voucherId={voucher.uuid}
+                      canManage={canManage}
+                      onEdit={() => onEdit(voucher)}
+                      onDelete={() => onDelete(voucher)}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+
+    {/* Desktop Table (>= 768px) */}
+    <div className="hidden md:block">
     <Table>
 
       <TableHeader>
@@ -196,6 +336,7 @@ export default function VoucherTable({
       </TableBody>
 
     </Table>
+    </div>
 
     <InvoiceImageDialog
       open={Boolean(imageVoucher)}

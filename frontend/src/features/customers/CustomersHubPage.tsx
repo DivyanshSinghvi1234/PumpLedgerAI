@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Truck, Users, Wallet } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
+import { HubTabs } from "@/components/common/HubTabs";
 
 const CustomerListPage = lazy(() => import("@/features/customers/CustomerListPage"));
 const VehicleListPage = lazy(() => import("@/features/vehicles/VehicleListPage"));
@@ -35,27 +36,15 @@ export default function CustomersHubPage() {
         </p>
       </div>
 
-      <div data-tour="customers-tabs" className="flex rounded-xl border border-hairline bg-surface-2/80 p-1 gap-1 overflow-x-auto">
-        {TABS.map((t) => {
+      <HubTabs
+        dataTour="customers-tabs"
+        tabs={TABS.map((t) => {
           const Icon = t.icon;
-          const active = activeTab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer min-h-[38px] flex-1 sm:flex-initial ${
-                active
-                  ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
-                  : "text-ink-muted hover:text-ink font-medium"
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0 text-fuel-amber" />
-              {t.label}
-            </button>
-          );
+          return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
         })}
-      </div>
+        activeTab={activeTab}
+        onChange={setTab}
+      />
 
       <div data-tour="customers-content">
         <Suspense fallback={<LoadingState />}>

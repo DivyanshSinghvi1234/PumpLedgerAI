@@ -43,6 +43,7 @@ import bankAccountService from "@/features/admin/services/bankAccountService";
 import type { FuelType, PaymentMode as VoucherPaymentMode } from "@/types/voucher";
 import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import api from "@/api/client";
 
 const DENOMINATIONS = [
@@ -113,6 +114,7 @@ export default function RegisterPage() {
   }));
   const [showStructuredForm, setShowStructuredForm] = useState(true);
   const [structuredTab, setStructuredTab] = useState<"meters" | "entries" | "cash">("meters");
+  const [mobileCloseSheetOpen, setMobileCloseSheetOpen] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 1024 : false
   );
@@ -3768,11 +3770,11 @@ export default function RegisterPage() {
       {!isBookFullscreen && (
         <div className="lg:hidden fixed bottom-[calc(4.35rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
           <div className="min-w-0 text-[11px] leading-tight">
-            <div className="font-bold text-ink truncate">
+            <div className="font-bold text-ink truncate tabular-nums">
               {formatCurrency(totalCalculatedFuelSales)}
             </div>
             <div
-              className={`font-mono text-[10px] truncate ${
+              className={`font-mono text-[10px] truncate tabular-nums ${
                 Math.abs(cashVariance) <= 10
                   ? "text-emerald-500"
                   : cashVariance < 0
@@ -3785,23 +3787,21 @@ export default function RegisterPage() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {!isLocked && (
-              <Button
-                size="sm"
-                disabled={closeDayMutation.isPending}
-                onClick={() => closeDayMutation.mutate()}
-                className="h-9 px-3 text-xs font-bold"
-              >
-                <Lock className="h-3.5 w-3.5 mr-1" />
-                {closeDayMutation.isPending ? "..." : t("Lock")}
-              </Button>
-            )}
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => setMobileCloseSheetOpen(true)}
+              className="min-h-[44px] px-3.5 text-xs font-bold bg-fuel-amber hover:bg-fuel-orange text-canvas"
+            >
+              <Lock className="h-3.5 w-3.5 mr-1" />
+              {isLocked ? t("Locked") : "8 PM Close"}
+            </Button>
             <Button
               size="sm"
               type="button"
               variant={isLocked ? "default" : "outline"}
               onClick={handleSendWhatsAppSummary}
-              className={`h-9 px-2.5 text-xs font-bold ${
+              className={`min-h-[44px] px-3 text-xs font-bold ${
                 isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
               }`}
             >
@@ -3811,6 +3811,73 @@ export default function RegisterPage() {
           </div>
         </div>
       )}
+
+      {/* Mobile 8 PM Closing & Summary Bottom Sheet */}
+      <ResponsiveSheet
+        open={mobileCloseSheetOpen}
+        onOpenChange={setMobileCloseSheetOpen}
+        title={isLocked ? "Day Locked — 8 PM Summary" : "8 PM Daily Closing"}
+        description="Review today's fuel sales and cash variance before locking the register."
+      >
+        <div className="space-y-4 py-1">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="surface-card p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                Fuel Sold
+              </span>
+              <p className="mt-0.5 font-mono text-base font-bold text-ink tabular-nums">
+                {formatCurrency(totalCalculatedFuelSales)}
+              </p>
+            </div>
+            <div className="surface-card p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                Cash Variance
+              </span>
+              <p
+                className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
+                  Math.abs(cashVariance) <= 10
+                    ? "text-emerald-500"
+                    : cashVariance < 0
+                      ? "text-rose-500"
+                      : "text-amber-500"
+                }`}
+              >
+                {cashVariance >= 0 ? "+" : ""}
+                {formatCurrency(cashVariance)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {!isLocked && (
+              <Button
+                type="button"
+                disabled={closeDayMutation.isPending}
+                onClick={() => {
+                  closeDayMutation.mutate();
+                  setMobileCloseSheetOpen(false);
+                }}
+                className="w-full min-h-[44px] bg-fuel-amber hover:bg-fuel-orange text-canvas font-bold text-sm"
+              >
+                <Lock className="h-4 w-4 mr-2" />
+                {closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                handleSendWhatsAppSummary();
+                setMobileCloseSheetOpen(false);
+              }}
+              className="w-full min-h-[44px] border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-sm"
+            >
+              <MessageCircle className="h-4 w-4 mr-2" />
+              Send 8 PM Summary on WhatsApp
+            </Button>
+          </div>
+        </div>
+      </ResponsiveSheet>
     </div>
   );
 }

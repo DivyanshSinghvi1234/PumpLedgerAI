@@ -1,10 +1,6 @@
 import { useEffect } from "react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
 import PaymentForm from "./PaymentForm";
 
@@ -45,24 +41,20 @@ export default function ReceivePaymentDialog({
   }, [open]);
 
   return (
-    <Dialog
+    <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
+      title="Receive Payment"
+      dialogClassName="max-w-3xl bg-card p-6 shadow-xl"
     >
-      <DialogContent className="max-w-3xl bg-card p-6 shadow-xl">
-        <DialogTitle className="mb-6 text-xl font-semibold">
-          Receive Payment
-        </DialogTitle>
-
-        <PaymentForm
-          loading={createMutation.isPending}
-          customerOptions={customerOptions}
-          onCancel={() =>
-            onOpenChange(false)
-          }
-          onSubmit={handleSubmit}
-        />
-      </DialogContent>
-    </Dialog>
+      <PaymentForm
+        loading={createMutation.isPending}
+        customerOptions={customerOptions}
+        onCancel={() =>
+          onOpenChange(false)
+        }
+        onSubmit={handleSubmit}
+      />
+    </ResponsiveSheet>
   );
 }

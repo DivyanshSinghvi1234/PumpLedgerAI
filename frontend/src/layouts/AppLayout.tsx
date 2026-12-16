@@ -274,7 +274,8 @@ export default function AppLayout() {
             <NavLink
               to="/dashboard/slips"
               data-tour="nav-slips"
-              className="-mt-5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fuel-amber text-canvas shadow-lg shadow-fuel-amber/30 border-4 border-canvas"
+              aria-label="Scan or Add Slip"
+              className="-mt-5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fuel-amber text-canvas shadow-lg shadow-fuel-amber/30 border-4 border-canvas active:scale-95 transition-transform"
               title="Scan or Add Slip"
             >
               <Plus size={22} strokeWidth={2.5} />

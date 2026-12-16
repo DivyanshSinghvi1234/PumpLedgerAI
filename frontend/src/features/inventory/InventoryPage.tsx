@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Fuel, Package, Tag, Truck } from "lucide-react";
 import PageHeader from "@/components/common/PageHeader";
+import { HubTabs } from "@/components/common/HubTabs";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import DispenserTab from "./components/DispenserTab";
 import PriceSchedulesTab from "./components/PriceSchedulesTab";
@@ -26,46 +27,16 @@ export default function InventoryPage() {
       />
 
       {/* 3 Clear Tabs */}
-      <div data-tour="inventory-tabs" className="flex rounded-xl border border-hairline bg-surface-2/80 p-1 gap-1 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setActiveTab("tanks")}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex-1 sm:flex-initial ${
-            activeTab === "tanks"
-              ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
-              : "text-ink-muted hover:text-ink font-medium"
-          }`}
-        >
-          <Fuel className="h-4 w-4 shrink-0 text-fuel-amber" />
-          Tanks &amp; Stock
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("deliveries")}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex-1 sm:flex-initial ${
-            activeTab === "deliveries"
-              ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
-              : "text-ink-muted hover:text-ink font-medium"
-          }`}
-        >
-          <Truck className="h-4 w-4 shrink-0 text-fuel-amber" />
-          Tanker Deliveries
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("setup")}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm transition-all cursor-pointer whitespace-nowrap min-h-[38px] flex-1 sm:flex-initial ${
-            activeTab === "setup"
-              ? "bg-surface-1 text-ink font-bold shadow-sm border border-hairline"
-              : "text-ink-muted hover:text-ink font-medium"
-          }`}
-        >
-          <Tag className="h-4 w-4 shrink-0 text-fuel-amber" />
-          Prices &amp; Nozzles
-        </button>
-      </div>
+      <HubTabs<InventoryTab>
+        dataTour="inventory-tabs"
+        tabs={[
+          { key: "tanks", label: "Tanks & Stock", icon: <Fuel className="h-4 w-4" /> },
+          { key: "deliveries", label: "Tanker Deliveries", icon: <Truck className="h-4 w-4" /> },
+          { key: "setup", label: "Prices & Nozzles", icon: <Tag className="h-4 w-4" /> },
+        ]}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+      />
 
       {/* Tab Panels */}
       <div data-tour="inventory-content">

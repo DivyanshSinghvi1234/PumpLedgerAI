@@ -1,10 +1,6 @@
 import { useEffect } from "react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
 import VoucherForm from "./VoucherForm";
 
@@ -63,51 +59,45 @@ export default function VoucherDialog({
   }, [open]);
 
   return (
-    <Dialog
+    <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
+      title={voucher ? "Edit Voucher" : "New Voucher"}
+      dialogClassName="max-w-4xl bg-card p-6 shadow-xl"
     >
-      <DialogContent className="max-w-4xl bg-card p-6 shadow-xl">
-        <DialogTitle className="mb-6 text-xl font-semibold">
-          {voucher
-            ? "Edit Voucher"
-            : "New Voucher"}
-        </DialogTitle>
-
-        <VoucherForm
-          loading={loading}
-          defaultValues={
-            voucher
-              ? {
-                  invoice_number:
-                    voucher.invoice_number,
-                  invoice_date:
-                    voucher.invoice_date,
-                  vehicle_number:
-                    voucher.vehicle_number ?? "",
-                  customer_name:
-                    voucher.customer_name ?? "",
-                  customer_uuid:
-                    voucher.customer_uuid ?? "",
-                  fuel_type: voucher.fuel_type,
-                  quantity_liters:
-                    voucher.quantity_liters,
-                  rate_per_liter:
-                    voucher.rate_per_liter,
-                  total_amount:
-                    voucher.total_amount,
-                  payment_mode:
-                    voucher.payment_mode,
-                  remarks: voucher.remarks ?? "",
-                }
-              : undefined
-          }
-          onCancel={() =>
-            onOpenChange(false)
-          }
-          onSubmit={handleSubmit}
-        />
-      </DialogContent>
-    </Dialog>
+      <VoucherForm
+        loading={loading}
+        defaultValues={
+          voucher
+            ? {
+                invoice_number:
+                  voucher.invoice_number,
+                invoice_date:
+                  voucher.invoice_date,
+                vehicle_number:
+                  voucher.vehicle_number ?? "",
+                customer_name:
+                  voucher.customer_name ?? "",
+                customer_uuid:
+                  voucher.customer_uuid ?? "",
+                fuel_type: voucher.fuel_type,
+                quantity_liters:
+                  voucher.quantity_liters,
+                rate_per_liter:
+                  voucher.rate_per_liter,
+                total_amount:
+                  voucher.total_amount,
+                payment_mode:
+                  voucher.payment_mode,
+                remarks: voucher.remarks ?? "",
+              }
+            : undefined
+        }
+        onCancel={() =>
+          onOpenChange(false)
+        }
+        onSubmit={handleSubmit}
+      />
+    </ResponsiveSheet>
   );
 }

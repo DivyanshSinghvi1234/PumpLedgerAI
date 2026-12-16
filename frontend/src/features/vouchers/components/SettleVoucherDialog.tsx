@@ -2,14 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/api/client";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -103,19 +96,20 @@ export default function SettleVoucherDialog({
   });
 
   return (
-    <Dialog open={Boolean(voucher)} onOpenChange={onOpenChange}>
-      <DialogContent className="glass border border-hairline sm:max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle className="text-base font-bold text-ink">
-            Settle Voucher #{voucher?.invoice_number}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-ink-muted">
-            {voucher?.customer_name || "Walk-in"} · Balance Due:{" "}
-            <strong className="text-fuel-amber font-mono">
-              {formatCurrency(voucher?.balance_due ?? 0)}
-            </strong>
-          </DialogDescription>
-        </DialogHeader>
+    <ResponsiveSheet
+      open={Boolean(voucher)}
+      onOpenChange={onOpenChange}
+      dialogClassName="glass border border-hairline sm:max-w-[440px]"
+      title={`Settle Voucher #${voucher?.invoice_number ?? ""}`}
+      description={
+        <span>
+          {voucher?.customer_name || "Walk-in"} · Balance Due:{" "}
+          <strong className="text-fuel-amber font-mono tabular-nums">
+            {formatCurrency(Number(voucher?.balance_due ?? 0))}
+          </strong>
+        </span>
+      }
+    >
 
         <form
           onSubmit={(e) => {
@@ -228,20 +222,19 @@ export default function SettleVoucherDialog({
             </div>
           </div>
 
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="text-xs h-9">
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} className="text-xs min-h-[44px] sm:min-h-0 sm:h-9">
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={settleMutation.isPending}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs min-h-[44px] sm:min-h-0 sm:h-9"
             >
               {settleMutation.isPending ? "Settling..." : "Confirm Settlement"}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveSheet>
   );
 }
