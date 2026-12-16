@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import {
   BookOpen,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -32,6 +33,7 @@ import { toast } from "sonner";
 import { pipelineService } from "@/features/pipeline/services/pipelineService";
 import { useVoucherList } from "@/features/vouchers/hooks/useVoucherList";
 import voucherService from "@/features/vouchers/services/voucherService";
+import customerService from "@/features/customers/services/customerService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import inventoryService from "@/features/inventory/services/inventoryService";
 import paymentService from "@/features/payments/services/paymentService";
@@ -183,6 +185,12 @@ export default function RegisterPage() {
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
   const [leftParticulars, setLeftParticulars] = useState("");
+  const [leftCustomerUuid, setLeftCustomerUuid] = useState<string | null>(null);
+  const [leftCustomerSuggestOpen, setLeftCustomerSuggestOpen] = useState(false);
+  const [customerSearchTerm, setCustomerSearchTerm] = useState("");
+  const [setupDismissed, setSetupDismissed] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem("pl_setup_banner_dismissed") === "1"
+  );
   const [leftAmt, setLeftAmt] = useState("");
   const [leftMode, setLeftMode] = useState<LeftEntryMode>("CREDIT");
   const [leftFuel, setLeftFuel] = useState<FuelType>("DIESEL");
@@ -357,6 +365,27 @@ export default function RegisterPage() {
     queryFn: () => inventoryService.getPriceSchedules(),
     enabled: !isOperator,
   });
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setCustomerSearchTerm(leftParticulars.trim()), 200);
+    return () => window.clearTimeout(id);
+  }, [leftParticulars]);
+
+  const { data: customerSuggestData } = useQuery({
+    queryKey: ["register-customer-search", customerSearchTerm],
+    queryFn: () =>
+      customerService.getCustomers({
+        search: customerSearchTerm,
+        page: 1,
+        page_size: 5,
+      }),
+    enabled:
+      !isOperator &&
+      (leftMode === "CREDIT" || leftMode === "LEND_CASH") &&
+      customerSearchTerm.length >= 2,
+    staleTime: 30_000,
+  });
+  const customerMatches = customerSuggestData?.items ?? [];
 
   useEffect(() => {
     if (bankAccounts && bankAccounts.length > 0 && !settlementBankUuid) {
@@ -675,6 +704,7 @@ export default function RegisterPage() {
         invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
         invoice_date: date,
         customer_name: voucherCustomerName,
+        customer_uuid: leftMode === "CREDIT" ? leftCustomerUuid ?? undefined : undefined,
         fuel_type: leftFuel,
         quantity_liters: qtyNum,
         rate_per_liter: ratePerLiter,
@@ -702,6 +732,8 @@ export default function RegisterPage() {
       }
       setLeftQty("");
       setLeftParticulars("");
+      setLeftCustomerUuid(null);
+      setLeftCustomerSuggestOpen(false);
       setLeftAmt("");
       invalidateAll();
       setTimeout(() => leftQtyRef.current?.focus(), 40);
@@ -1307,6 +1339,44 @@ export default function RegisterPage() {
     window.open(getWhatsAppShareUrl(null, lines.join("\n")), "_blank", "noopener,noreferrer");
   };
 
+  const hasCommissionConfigured = profit?.margin_source !== "UNCONFIGURED";
+  const hasNozzlesConfigured = activeNozzles.length > 0;
+  const hasUpiConfigured = (upiAccounts?.length ?? 0) > 0;
+  const needsStationSetup = !hasNozzlesConfigured || !hasUpiConfigured || !hasCommissionConfigured;
+
+  const renderCustomerDropdown = (onPicked?: () => void) => {
+    if (
+      (leftMode !== "CREDIT" && leftMode !== "LEND_CASH") ||
+      !leftCustomerSuggestOpen ||
+      customerMatches.length === 0
+    ) {
+      return null;
+    }
+    return (
+      <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-xl border border-hairline-strong bg-surface-1 shadow-2xl p-1 max-h-48 overflow-y-auto font-sans">
+        {customerMatches.map((c) => (
+          <button
+            key={c.uuid}
+            type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setLeftParticulars(c.name);
+              setLeftCustomerUuid(c.uuid);
+              setLeftCustomerSuggestOpen(false);
+              onPicked?.();
+            }}
+            className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-surface-2 cursor-pointer"
+          >
+            <span className="font-semibold text-ink truncate">{c.name}</span>
+            <span className="font-mono text-[11px] font-bold text-fuel-amber shrink-0">
+              {formatCurrency(c.outstanding_balance ?? 0)}
+            </span>
+          </button>
+        ))}
+      </div>
+    );
+  };
+
   const isWideLayout = mobileBookView === "book" || isBookFullscreen;
   const useCompactNozzleCards = isCompactViewport && !isWideLayout;
   const leftGridCols = isWideLayout
@@ -1551,6 +1621,64 @@ export default function RegisterPage() {
         </div>
       </div>
 
+      {/* First-Time Station Setup Checklist (hidden once configured or dismissed) */}
+      {!isBookFullscreen && !setupDismissed && needsStationSetup && (
+        <div className="rounded-2xl border border-fuel-amber/35 bg-fuel-amber/10 p-3.5 space-y-2.5 no-print">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-ink">
+              <Sparkles size={15} className="text-fuel-amber shrink-0" />
+              <span>{t("Station Setup Checklist")}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSetupDismissed(true);
+                localStorage.setItem("pl_setup_banner_dismissed", "1");
+              }}
+              className="text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer"
+            >
+              {t("Dismiss")}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            {[
+              {
+                done: hasNozzlesConfigured,
+                label: "1. Add Tanks & Nozzles",
+                to: "/dashboard/inventory",
+              },
+              {
+                done: hasUpiConfigured,
+                label: "2. Add UPI Accounts (Paytm/GPay)",
+                to: "/dashboard/money",
+              },
+              {
+                done: hasCommissionConfigured,
+                label: "3. Set Fuel Commission (₹/L)",
+                to: "/dashboard/money?tab=profit",
+              },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                to={item.to}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 font-medium transition ${
+                  item.done
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+                    : "border-hairline bg-surface-1 text-ink hover:border-fuel-amber/50"
+                }`}
+              >
+                <span className="truncate">{item.label}</span>
+                {item.done ? (
+                  <CheckCircle2 size={14} className="shrink-0" />
+                ) : (
+                  <span className="text-[11px] font-bold text-fuel-amber shrink-0">Setup →</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Minimized Register Banner OR Bound Book */}
       {isRegisterMinimized && !isBookFullscreen ? (
         <div className="rounded-xl border border-amber-900/30 bg-[#F7F1E3] text-[#2B2621] px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-sm no-print">
@@ -1700,14 +1828,22 @@ export default function RegisterPage() {
 
           {/* Card 2: Slips, UPI, Cash Income & Expenses */}
           <div data-tour="register-left-entry" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">2</span>
                 <h2 className="text-sm font-bold text-ink">{t("Slips, UPI & Expenses")}</h2>
               </div>
-              <span className="text-xs font-mono font-bold text-ink">
-                {formatCurrency(totalVouchersAndUpi + totalExpensesAmount)}
-              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/dashboard/slips"
+                  className="inline-flex items-center gap-1 rounded-lg border border-fuel-amber/40 bg-fuel-amber/10 px-2 py-1 text-[11px] font-bold text-fuel-amber hover:bg-fuel-amber/20"
+                >
+                  <Camera size={12} /> Scan Photo
+                </Link>
+                <span className="text-xs font-mono font-bold text-ink">
+                  {formatCurrency(totalVouchersAndUpi + totalExpensesAmount)}
+                </span>
+              </div>
             </div>
 
             {!isLocked && (
@@ -1764,13 +1900,26 @@ export default function RegisterPage() {
                   </select>
                 )}
 
-                <Input
-                  type="text"
-                  value={leftParticulars}
-                  placeholder="Customer / Vehicle / Description..."
-                  onChange={(e) => setLeftParticulars(e.target.value)}
-                  className="h-10 text-sm"
-                />
+                <div className="relative">
+                  <Input
+                    type="text"
+                    value={leftParticulars}
+                    placeholder={
+                      leftMode === "CREDIT" || leftMode === "LEND_CASH"
+                        ? "Type customer name (autocomplete)..."
+                        : "Customer / Vehicle / Description..."
+                    }
+                    onFocus={() => setLeftCustomerSuggestOpen(true)}
+                    onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
+                    onChange={(e) => {
+                      setLeftParticulars(e.target.value);
+                      setLeftCustomerUuid(null);
+                      setLeftCustomerSuggestOpen(true);
+                    }}
+                    className="h-10 text-sm"
+                  />
+                  {renderCustomerDropdown()}
+                </div>
 
                 <div className="flex items-center gap-2">
                   <Input
@@ -2248,7 +2397,7 @@ export default function RegisterPage() {
                           />
                         </div>
 
-                        <div className="pl-2 sm:pl-3 pr-1 h-full flex items-center min-w-0">
+                        <div className="pl-2 sm:pl-3 pr-1 h-full flex items-center min-w-0 relative">
                           <input
                             ref={leftParticularsRef}
                             type="text"
@@ -2262,10 +2411,17 @@ export default function RegisterPage() {
                                     ? "Expense..."
                                     : "Particulars..."
                             }
-                            onChange={(e) => setLeftParticulars(e.target.value)}
+                            onFocus={() => setLeftCustomerSuggestOpen(true)}
+                            onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
+                            onChange={(e) => {
+                              setLeftParticulars(e.target.value);
+                              setLeftCustomerUuid(null);
+                              setLeftCustomerSuggestOpen(true);
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
                                 e.preventDefault();
+                                setLeftCustomerSuggestOpen(false);
                                 leftAmtRef.current?.focus();
                               }
                             }}
@@ -2274,6 +2430,7 @@ export default function RegisterPage() {
                               : "text-[#103F91] pl-handwritten-strong placeholder:text-[#103F91]/40"
                               }`}
                           />
+                          {renderCustomerDropdown(() => leftAmtRef.current?.focus())}
                         </div>
 
                         <div className="pr-1 h-full flex items-center gap-1">
@@ -2338,11 +2495,19 @@ export default function RegisterPage() {
                           </select>
                         )}
 
+                        <Link
+                          to="/dashboard/slips"
+                          className="ml-auto h-7 sm:h-5 px-2 rounded border border-[#103F91]/30 bg-white/80 text-[#103F91] font-semibold inline-flex items-center gap-1 hover:bg-white"
+                          title="Scan handwritten slip photo with OCR"
+                        >
+                          <Camera size={11} /> Photo
+                        </Link>
+
                         <button
                           type="button"
                           disabled={saveLeftBookEntryMutation.isPending}
                           onClick={() => saveLeftBookEntryMutation.mutate()}
-                          className="ml-auto h-7 sm:h-5 px-3 sm:px-2 rounded bg-[#A33A32] text-white font-semibold hover:bg-[#8c2e27] cursor-pointer disabled:opacity-50"
+                          className="h-7 sm:h-5 px-3 sm:px-2 rounded bg-[#A33A32] text-white font-semibold hover:bg-[#8c2e27] cursor-pointer disabled:opacity-50"
                         >
                           {saveLeftBookEntryMutation.isPending ? "..." : "+ Add"}
                         </button>
@@ -3237,7 +3402,7 @@ export default function RegisterPage() {
                   />
                 </label>
 
-                <label className="space-y-1 lg:col-span-2">
+                <label className="space-y-1 lg:col-span-2 relative">
                   <span className="text-[11px] font-medium text-ink-muted block">
                     {t("Particulars / Accounts")}
                   </span>
@@ -3245,10 +3410,21 @@ export default function RegisterPage() {
                     type="text"
                     disabled={isLocked}
                     value={leftParticulars}
-                    placeholder="Customer / Description..."
-                    onChange={(e) => setLeftParticulars(e.target.value)}
+                    placeholder={
+                      leftMode === "CREDIT" || leftMode === "LEND_CASH"
+                        ? "Type customer name (autocomplete)..."
+                        : "Customer / Description..."
+                    }
+                    onFocus={() => setLeftCustomerSuggestOpen(true)}
+                    onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
+                    onChange={(e) => {
+                      setLeftParticulars(e.target.value);
+                      setLeftCustomerUuid(null);
+                      setLeftCustomerSuggestOpen(true);
+                    }}
                     className="h-9 text-xs"
                   />
+                  {renderCustomerDropdown()}
                 </label>
 
                 <div className="flex items-end gap-2">
