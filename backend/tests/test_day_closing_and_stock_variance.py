@@ -228,3 +228,241 @@ def test_day_closing_wizard_and_lock_and_stock_variance(client, auth_headers, cu
         },
     )
     assert unblocked_resp.status_code == 201, unblocked_resp.text
+
+
+def test_closing_rate_change_testing_rollover_upi_dues_and_admin_reopen(
+    client, auth_headers, db_session, customer
+):
+    """Covers mid-day 6 AM rate change, testing litres, meter rollover, UPI dues collection
+    expected-cash separation, and Admin-only day reopen with bank reversal + reason."""
+    from app.core.enums import UserRole
+    from app.core.security import hash_password
+    from app.models.pump import Pump
+    from app.models.user import User
+    from app.models.user_pump_access import UserPumpAccess
+
+    target = date.today() - timedelta(days=60)
+    day_before = target - timedelta(days=1)
+
+    # 1. Seed bank account & rate change at 06:00 IST (00:30 UTC on target)
+    ba = client.post(
+        f"{P}/bank-accounts",
+        headers=auth_headers,
+        json={
+            "account_name": "SBI Closing Test",
+            "bank_name": "SBI",
+            "account_type": "CURRENT",
+            "opening_balance": "10000.00",
+        },
+    ).json()
+
+    client.post(
+        f"{P}/price-schedules",
+        headers=auth_headers,
+        json={
+            "fuel_type": "DIESEL",
+            "rate": "90.00",
+            "effective_from": datetime(
+                day_before.year, day_before.month, day_before.day, 0, 0, tzinfo=timezone.utc
+            ).isoformat(),
+        },
+    )
+    client.post(
+        f"{P}/price-schedules",
+        headers=auth_headers,
+        json={
+            "fuel_type": "DIESEL",
+            "rate": "95.00",
+            "effective_from": datetime(
+                target.year, target.month, target.day, 0, 30, tzinfo=timezone.utc
+            ).isoformat(),
+        },
+    )
+
+    tank = client.post(
+        f"{P}/tanks",
+        headers=auth_headers,
+        json={
+            "name": "Phase3 Diesel Tank",
+            "fuel_type": "DIESEL",
+            "capacity_liters": 20000.0,
+            "current_stock_liters": 10000.0,
+        },
+    ).json()
+    disp = client.post(
+        f"{P}/nozzles/dispensers",
+        headers=auth_headers,
+        json={"name": "Dispenser P3", "status": "ACTIVE"},
+    ).json()
+    # Two nozzles: N1 tests 6 AM mid-day rate change + testing liters; N2 tests meter rollover (meter_capacity=1000)
+    n1 = client.post(
+        f"{P}/nozzles/dispensers/{disp['uuid']}/nozzles",
+        headers=auth_headers,
+        json={
+            "name": "N-Rate6AM",
+            "fuel_type": "DIESEL",
+            "tank_uuid": tank["uuid"],
+            "last_reading": 1000.0,
+        },
+    ).json()
+    n2 = client.post(
+        f"{P}/nozzles/dispensers/{disp['uuid']}/nozzles",
+        headers=auth_headers,
+        json={
+            "name": "N-Rollover",
+            "fuel_type": "DIESEL",
+            "tank_uuid": tank["uuid"],
+            "last_reading": 990.0,
+            "meter_capacity": 1000.0,
+        },
+    ).json()
+
+    # Post bulk readings:
+    # N1: open 1000, interim 6am = 1040 (40L @ ₹90 = ₹3600), close 1105 with 5L testing (60L net @ ₹95 = ₹5700) => ₹9300, 100L net
+    # N2: open 990, close 10 with rollover (20L gross, 0 testing @ ₹95 = ₹1900), 20L net
+    # Total meter sales = ₹11,200, tank deducted by 120L -> 9880L
+    bulk_resp = client.post(
+        f"{P}/nozzles/readings/bulk",
+        headers=auth_headers,
+        json={
+            "reading_date": target.isoformat(),
+            "readings": [
+                {
+                    "nozzle_uuid": n1["uuid"],
+                    "opening_reading": 1000.0,
+                    "interim_6am_reading": 1040.0,
+                    "closing_reading": 1105.0,
+                    "testing_liters": 5.0,
+                    "return_testing_to_storage": True,
+                },
+                {
+                    "nozzle_uuid": n2["uuid"],
+                    "opening_reading": 990.0,
+                    "closing_reading": 10.0,
+                    "testing_liters": 0.0,
+                    "is_rollover": True,
+                    "return_testing_to_storage": True,
+                },
+            ],
+        },
+    )
+    assert bulk_resp.status_code == 201, bulk_resp.text
+
+    tanks_after = client.get(f"{P}/tanks", headers=auth_headers).json()
+    p3_tank = next(t for t in tanks_after if t["uuid"] == tank["uuid"])
+    assert p3_tank["current_stock_liters"] == 9880.0
+
+    # 2. Seed UPI dues collection on target date (recovering customer's opening balance, NOT fuel sale)
+    pay_resp = client.post(
+        f"{P}/payments",
+        headers=auth_headers,
+        json={
+            "customer_uuid": customer["uuid"],
+            "amount": "500.00",
+            "payment_mode": "UPI",
+            "payment_date": target.isoformat(),
+            "bank_account_uuid": ba["uuid"],
+        },
+    )
+    assert pay_resp.status_code == 201, pay_resp.text
+
+    # 3. Record today's vouchers: ₹1,900 UPI fuel + ₹1,000 CASH fuel; remaining ₹8,300 is unbilled cash fuel
+    for inv, mode, qty, rate, amt in [
+        (f"P3-UPI-{target.strftime('%Y%m%d')}", "UPI", "20.0", "95.00", "1900.00"),
+        (f"P3-CASH-{target.strftime('%Y%m%d')}", "CASH", "10.0", "100.00", "1000.00"),
+    ]:
+        vr = client.post(
+            f"{P}/vouchers",
+            headers=auth_headers,
+            json={
+                "invoice_number": inv,
+                "invoice_date": target.isoformat(),
+                "fuel_type": "DIESEL",
+                "quantity_liters": qty,
+                "rate_per_liter": rate,
+                "total_amount": amt,
+                "payment_mode": mode,
+                **({"bank_account_uuid": ba["uuid"]} if mode == "UPI" else {}),
+            },
+        )
+        assert vr.status_code == 201, vr.text
+
+    snap = client.get(
+        f"{P}/pipeline/snapshot?target_date={target.isoformat()}",
+        headers=auth_headers,
+    ).json()
+    assert Decimal(str(snap["meters"]["gross_meter_sales"])) == Decimal("11200.00")
+    assert Decimal(str(snap["digital_collections"]["credit_payments_digital"])) == Decimal("500.00")
+    assert Decimal(str(snap["vouchers"]["unbilled_cash_fuel"])) == Decimal("8300.00")
+    # UPI dues ₹500 must NOT inflate or reduce drawer cash; drawer cash = opening_float(0) + cash(1000) + unbilled(8300) = 9300
+    assert Decimal(str(snap["cash_proof"]["expected_drawer_cash"])) == Decimal("9300.00")
+
+    # 4. Close day with auto_balance_cash=True and verify bank synced + balance
+    bal_before_close = Decimal(
+        str(
+            next(
+                a["current_balance"]
+                for a in client.get(f"{P}/bank-accounts", headers=auth_headers).json()
+                if a["uuid"] == ba["uuid"]
+            )
+        )
+    )
+    close_resp = client.post(
+        f"{P}/day-closings",
+        headers=auth_headers,
+        json={
+            "closing_date": target.isoformat(),
+            "notes_500": 18,
+            "notes_100": 3,
+            "cash_to_next_day": "0.00",
+            "auto_balance_cash": True,
+            "settlement_bank_account_uuid": ba["uuid"],
+            "cash_deposited_to_bank": "5000.00",
+        },
+    )
+    assert close_resp.status_code == 201, close_resp.text
+    closed = close_resp.json()
+    assert Decimal(str(closed["expected_cash"])) == Decimal("9300.00")
+
+    # 5. Manager cannot reopen (403); Admin reopens with reason and bank balance reverses cleanly
+    mgr = db_session.query(User).filter(User.username == "p3_mgr").first()
+    if not mgr:
+        mgr = User(
+            username="p3_mgr",
+            full_name="Phase3 Manager",
+            password_hash=hash_password("mgr12345"),
+            role=UserRole.MANAGER,
+            is_active=True,
+        )
+        db_session.add(mgr)
+        db_session.commit()
+        db_session.refresh(mgr)
+        pump = db_session.query(Pump).first()
+        db_session.add(UserPumpAccess(user_id=mgr.id, pump_id=pump.id))
+        db_session.commit()
+    mgr_token = client.post(
+        f"{P}/auth/login", json={"username": "p3_mgr", "password": "mgr12345"}
+    ).json()["access_token"]
+    mgr_headers = {**auth_headers, "Authorization": f"Bearer {mgr_token}"}
+
+    denied = client.post(f"{P}/day-closings/{closed['uuid']}/reopen", headers=mgr_headers)
+    assert denied.status_code == 403
+
+    reopened = client.post(
+        f"{P}/day-closings/{closed['uuid']}/reopen",
+        headers=auth_headers,
+        params={"reason": "Late tanker invoice update"},
+    )
+    assert reopened.status_code == 200
+    assert reopened.json()["status"] == "DRAFT"
+
+    bal_after_reopen = Decimal(
+        str(
+            next(
+                a["current_balance"]
+                for a in client.get(f"{P}/bank-accounts", headers=auth_headers).json()
+                if a["uuid"] == ba["uuid"]
+            )
+        )
+    )
+    assert bal_after_reopen == bal_before_close

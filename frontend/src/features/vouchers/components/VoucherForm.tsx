@@ -6,6 +6,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 
 import settingService from "@/features/settings/services/settingService";
 import type { LubricantItem } from "@/features/inventory/components/LubricantsTab";
+import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { StatusBanner } from "@/components/common/StatusBanner";
 
 import FormActions from "@/components/forms/FormActions";
 import FormInput from "@/components/forms/FormInput";
@@ -147,6 +149,9 @@ export default function VoucherForm({
 }: Props) {
 
   const queryClient = useQueryClient();
+  const { hasRole } = useCurrentUser();
+  const canOverrideLimit = hasRole("ADMIN", "MANAGER");
+  const [overrideReason, setOverrideReason] = useState("");
   const [selectedLubeId, setSelectedLubeId] = useState("");
 
   const {
@@ -305,9 +310,25 @@ export default function VoucherForm({
     data: VoucherFormData
   ) {
 
+    if (data.override_credit_limit && !canOverrideLimit) {
+      toast.error("Manager se poochein — limit exceed override keval Manager/Admin kar sakte hain.");
+      return;
+    }
+    if (data.override_credit_limit && !overrideReason.trim()) {
+      toast.error("Over-limit credit dene ka reason likhein.");
+      return;
+    }
+
     // Empty string from the "None" option → no linked customer.
+    const mergedRemarks =
+      data.override_credit_limit && overrideReason.trim()
+        ? `${data.remarks ? `${data.remarks.trim()} | ` : ""}Limit override: ${overrideReason.trim()}`
+        : data.remarks;
+
     const payload = {
       ...data,
+      remarks: mergedRemarks,
+      override_credit_limit: canOverrideLimit ? Boolean(data.override_credit_limit) : false,
       customer_uuid: data.customer_uuid || null,
       bank_account_uuid:
         data.payment_mode === "BANK" && data.bank_account_uuid
@@ -320,9 +341,9 @@ export default function VoucherForm({
         "VOUCHER",
         "/v1/vouchers",
         payload,
-        `Fuel Voucher #${payload.invoice_number}`
+        `Fuel Slip #${payload.invoice_number}`
       );
-      toast.warning(`📡 Offline Forecourt: Slip queued locally (${item.id.substring(0, 15)}...). Will auto-sync when connected!`);
+      toast.info(`Phone mein saved (${item.id.substring(0, 14)}...). Net aane par server par jayega.`);
       if (onCancel) onCancel();
       return;
     }
@@ -363,10 +384,27 @@ export default function VoucherForm({
       />
 
       {suggestion?.warnings?.some((w) => w.type === "CREDIT_LIMIT_EXCEEDED") && (
-        <label className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-500 cursor-pointer">
-          <input type="checkbox" {...register("override_credit_limit")} />
-          Manager Override: Allow credit voucher above customer credit limit
-        </label>
+        canOverrideLimit ? (
+          <div className="rounded-xl border border-[#B91C1C]/35 bg-[#FEE2E2]/50 p-3 space-y-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-[#B91C1C] cursor-pointer">
+              <input type="checkbox" {...register("override_credit_limit")} />
+              Manager allow karein (Over limit udhaar)
+            </label>
+            <input
+              type="text"
+              value={overrideReason}
+              onChange={(e) => setOverrideReason(e.target.value)}
+              placeholder="Reason likhein (e.g. Owner se phone par baat hui)"
+              className="w-full min-h-[40px] rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm text-[#111827]"
+            />
+          </div>
+        ) : (
+          <StatusBanner
+            tone="problem"
+            title="Manager se poochein"
+            description="Party ki credit limit poori ho chuki hai. Manager ya Admin se approval lein."
+          />
+        )
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

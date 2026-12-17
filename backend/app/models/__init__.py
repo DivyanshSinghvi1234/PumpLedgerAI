@@ -29,6 +29,7 @@ from app.models.stock_variance import StockVariance
 from app.models.recurring_expense import RecurringExpense
 from app.models.employee_attendance import EmployeeAttendance
 from app.models.shift_handover import ShiftHandover
+from app.models.compliance import MorningDensityLog, NozzleDeliveryCheck
 
 __all__ = [
     "Voucher",
@@ -66,5 +67,7 @@ __all__ = [
     "RecurringExpense",
     "EmployeeAttendance",
     "ShiftHandover",
+    "MorningDensityLog",
+    "NozzleDeliveryCheck",
 ]
 

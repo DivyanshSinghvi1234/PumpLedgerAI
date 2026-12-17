@@ -153,14 +153,14 @@ export interface PreExportAuditResult {
 
 export const pipelineService = {
   getSnapshot: async (targetDate?: string): Promise<DailySnapshot> => {
-    const res = await api.get("/pipeline/snapshot", {
+    const res = await api.get("/v1/pipeline/snapshot", {
       params: targetDate ? { target_date: targetDate } : undefined,
     });
     return res.data;
   },
 
   get5PointAudit: async (targetDate?: string): Promise<FivePointAuditResult> => {
-    const res = await api.get("/pipeline/audit-5-point", {
+    const res = await api.get("/v1/pipeline/audit-5-point", {
       params: targetDate ? { target_date: targetDate } : undefined,
     });
     return res.data;
@@ -173,31 +173,31 @@ export const pipelineService = {
     physical_cash_counted?: number;
     cash_to_next_day?: number;
   }): Promise<PreLockCheckResult> => {
-    const res = await api.get("/pipeline/pre-lock-check", { params });
+    const res = await api.get("/v1/pipeline/pre-lock-check", { params });
     return res.data;
   },
 
   autoBalanceCash: async (targetDate?: string) => {
-    const res = await api.post("/pipeline/auto-balance-cash", null, {
+    const res = await api.post("/v1/pipeline/auto-balance-cash", null, {
       params: targetDate ? { target_date: targetDate } : undefined,
     });
     return res.data;
   },
 
   getBooksHealth: async (): Promise<BooksHealthResult> => {
-    const res = await api.get("/pipeline/books-health");
+    const res = await api.get("/v1/pipeline/books-health");
     return res.data;
   },
 
   recalculateBalances: async (customerUuid?: string) => {
-    const res = await api.post("/pipeline/recalculate-balances", {
+    const res = await api.post("/v1/pipeline/recalculate-balances", {
       customer_uuid: customerUuid ?? null,
     });
     return res.data;
   },
 
   fixLegacyEntries: async (bankAccountUuid?: string, onDate?: string) => {
-    const res = await api.post("/pipeline/fix-legacy", {
+    const res = await api.post("/v1/pipeline/fix-legacy", {
       bank_account_uuid: bankAccountUuid ?? null,
       on_date: onDate ?? null,
     });
@@ -208,7 +208,7 @@ export const pipelineService = {
     startDate: string,
     endDate: string
   ): Promise<PreExportAuditResult> => {
-    const res = await api.get("/pipeline/pre-export-audit", {
+    const res = await api.get("/v1/pipeline/pre-export-audit", {
       params: { start_date: startDate, end_date: endDate },
     });
     return res.data;
@@ -217,14 +217,14 @@ export const pipelineService = {
   getTimeline: async (
     targetDate?: string
   ): Promise<{ date: string; count: number; events: TimelineEvent[] }> => {
-    const res = await api.get("/pipeline/timeline", {
+    const res = await api.get("/v1/pipeline/timeline", {
       params: targetDate ? { target_date: targetDate } : undefined,
     });
     return res.data;
   },
 
   matchDayClosing: async (closingDate: string, bankAccountUuid?: string) => {
-    const res = await api.post("/bank-accounts/match-day-closing", null, {
+    const res = await api.post("/v1/bank-accounts/match-day-closing", null, {
       params: {
         closing_date: closingDate,
         ...(bankAccountUuid ? { bank_account_uuid: bankAccountUuid } : {}),

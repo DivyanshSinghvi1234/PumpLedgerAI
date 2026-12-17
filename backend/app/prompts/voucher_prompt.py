@@ -64,6 +64,14 @@ Return JSON exactly matching this schema:
   "payment_mode": "CASH|UPI|CARD|CREDIT|null",
   "remarks": "string|null",
   "confidence": "number|null",  // 0.0-1.0 overall confidence
+  "field_confidences": {
+    "customer_name": "number|null",
+    "vehicle_number": "number|null",
+    "fuel_type": "number|null",
+    "quantity_liters": "number|null",
+    "total_amount": "number|null",
+    "payment_mode": "number|null"
+  },
   "items": [
     {
       "fuel_type": "PETROL|SPEED|DIESEL|LUBRICANT",

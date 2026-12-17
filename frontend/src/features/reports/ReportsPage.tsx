@@ -10,8 +10,9 @@ import DailySalesSection from "./components/DailySalesSection";
 import DebtorAgingSection from "./components/DebtorAgingSection";
 import ProfitLossSection from "./components/ProfitLossSection";
 import CashFlowSection from "./components/CashFlowSection";
+import CAPackCard from "./components/CAPackCard";
 
-type Tab = "vouchers" | "customers" | "ledger" | "daily" | "aging" | "pnl" | "cashflow";
+type Tab = "vouchers" | "customers" | "ledger" | "daily" | "aging" | "pnl" | "cashflow" | "capack";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "vouchers", label: "Vouchers" },
@@ -21,6 +22,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "aging", label: "Debtor Aging" },
   { key: "pnl", label: "Profit & Loss" },
   { key: "cashflow", label: "Cash Flow (In vs Out)" },
+  { key: "capack", label: "CA Pack (.zip)" },
 ];
 
 export default function ReportsPage() {
@@ -47,6 +49,7 @@ export default function ReportsPage() {
       {tab === "aging" && <DebtorAgingSection />}
       {tab === "pnl" && <ProfitLossSection />}
       {tab === "cashflow" && <CashFlowSection />}
+      {tab === "capack" && <CAPackCard />}
     </div>
   );
 }

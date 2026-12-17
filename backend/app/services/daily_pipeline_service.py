@@ -248,7 +248,17 @@ class DailyPipelineService:
             _q(draft.gross_meter_sales) - _q(draft.total_voucher_sales),
         ).quantize(Decimal("0.01"))
 
-        # Include unbilled walk-in cash fuel in live drawer expectation before Day Lock
+        # Expected Drawer Cash Formula (single source of truth):
+        #   expected_drawer_cash =
+        #       opening_float
+        #     + cash_sales               (CASH vouchers + SPLIT.cash_amount)
+        #     + unbilled_cash_fuel       (max(0, gross_meter_sales - total_voucher_sales))
+        #     + cash_other_income        (Income(kind=INCOME, mode=CASH))
+        #     + cash_payments            (Customer dues recovered in CASH + SPLIT.cash_amount)
+        #     - cash_expenses            (Income(kind=EXPENSE, mode=CASH))
+        #     - cash_bank_deposits       (BankTransaction(type=DEPOSIT))
+        #     - cash_to_next_day         (Float retained for tomorrow)
+        # Note: UPI/Card/Bank dues collections go ONLY to digital_collections and are never subtracted twice.
         expected_drawer_cash = (
             _q(draft.opening_float)
             + _q(draft.cash_sales)

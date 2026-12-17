@@ -668,11 +668,18 @@ class FuelTankService:
                 select(PurchaseIndent).where(
                     PurchaseIndent.pump_id == pump_id,
                     PurchaseIndent.is_active.is_(True),
-                    PurchaseIndent.status.in_([IndentStatus.PENDING, IndentStatus.ORDERED]),
+                    PurchaseIndent.status.in_([IndentStatus.INDENTED, IndentStatus.DISPATCHED]),
                 )
             ).all()
         )
-        pending_cost = sum(float(i.estimated_cost or 0.0) for i in pending_indents)
+        pending_cost = sum(
+            float(
+                i.total_invoice_amount
+                if i.total_invoice_amount is not None
+                else float(i.ordered_liters or 0.0) * float(i.procurement_cost_per_liter or 0.0)
+            )
+            for i in pending_indents
+        )
         total_bank_bal = float(
             db.scalar(
                 select(func.coalesce(func.sum(BankAccount.current_balance), 0.0)).where(
@@ -734,16 +741,16 @@ class FuelTankService:
                 PurchaseIndent.pump_id == pump_id,
                 PurchaseIndent.fuel_type == tank.fuel_type,
                 PurchaseIndent.is_active.is_(True),
-                PurchaseIndent.status.in_([IndentStatus.ORDERED, IndentStatus.PENDING]),
+                PurchaseIndent.status.in_([IndentStatus.INDENTED, IndentStatus.DISPATCHED]),
             )
-            .order_by(PurchaseIndent.indent_date.asc(), PurchaseIndent.id.asc())
+            .order_by(PurchaseIndent.expected_delivery_date.asc(), PurchaseIndent.id.asc())
             .limit(1)
         )
         short_delivery_liters = 0.0
         indent_number = None
         if matched_indent is not None:
             indent_number = matched_indent.indent_number
-            short_delivery_liters = round(float(matched_indent.quantity_liters) - float(quantity_liters), 2)
+            short_delivery_liters = round(float(matched_indent.ordered_liters) - float(quantity_liters), 2)
             matched_indent.status = IndentStatus.DELIVERED
 
         remarks = f"OMC Auto-Pilot (Indent: {indent_number})" if indent_number else "OMC Auto-Pilot"

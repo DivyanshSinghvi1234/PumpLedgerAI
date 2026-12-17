@@ -68,13 +68,13 @@ export default function MeterReadingsTab({ isAdminOrManager }: { isAdminOrManage
   ): string => {
     if (isNaN(closeVal) || isNaN(openVal)) return "";
     if (isMeterReplaced) {
-      return Math.max(0, closeVal).toFixed(3);
+      return closeVal.toFixed(3);
     }
-    if (isRollover || closeVal < openVal) {
+    if (isRollover && closeVal < openVal) {
       const rolledSales = (meterCapacity - openVal) + closeVal;
-      return Math.max(0, rolledSales).toFixed(3);
+      return rolledSales.toFixed(3);
     }
-    return Math.max(0, closeVal - openVal).toFixed(3);
+    return (closeVal - openVal).toFixed(3);
   };
 
   // Query: bulk form readings for the selected date
@@ -389,15 +389,27 @@ export default function MeterReadingsTab({ isAdminOrManager }: { isAdminOrManage
             throw new Error(`Reading values for nozzle ${item.nozzle_name} must be numeric.`);
           }
           const isMeterReplaced = Boolean(vals.isMeterReplaced);
-          let isRollover = Boolean(vals.isRollover);
+          const isRollover = Boolean(vals.isRollover);
           const meterCapacity = item.meter_capacity ?? 1000000.0;
 
-          if (closing < opening && !isMeterReplaced) {
-            isRollover = true;
-            const grossSales = (meterCapacity - opening) + closing;
+          if (closing < opening && !isMeterReplaced && !isRollover) {
+            throw new Error(
+              `Closing reading (${closing}) cannot be less than opening (${opening}) for ${item.nozzle_name}. Correct the reading or mark Rollover / Meter Replaced.`
+            );
+          }
+
+          let grossSales = closing - opening;
+          if (isMeterReplaced) {
+            grossSales = closing;
+          } else if (isRollover && closing < opening) {
+            grossSales = (meterCapacity - opening) + closing;
             if (grossSales > meterCapacity * 0.1) {
-              throw new Error(`Final meter reading for nozzle ${item.nozzle_name} cannot be less than initial reading (or exceeds safety rollover limits). Click 'Meter Replaced' if the dispenser meter was replaced.`);
+              throw new Error(`Rollover liters for nozzle ${item.nozzle_name} exceed safety rollover limits.`);
             }
+          }
+
+          if (grossSales < 0) {
+            throw new Error(`Gross sales cannot be negative for nozzle ${item.nozzle_name}.`);
           }
 
           if (interim !== null && (interim < opening || interim > closing) && !isRollover && !isMeterReplaced) {
@@ -405,6 +417,9 @@ export default function MeterReadingsTab({ isAdminOrManager }: { isAdminOrManage
           }
           if (isNaN(testing) || testing < 0) {
             throw new Error(`Testing liters for nozzle ${item.nozzle_name} must be a non-negative number.`);
+          }
+          if (testing > grossSales) {
+            throw new Error(`Testing liters (${testing} L) cannot exceed gross sales (${grossSales.toFixed(2)} L) for ${item.nozzle_name}.`);
           }
 
           return {
@@ -730,7 +745,16 @@ export default function MeterReadingsTab({ isAdminOrManager }: { isAdminOrManage
                                   const prevItem = prev[item.nozzle_uuid] || { opening: "", closing: "", interim6am: "", testing: 0.0, sales: "" };
                                   const openVal = parseFloat(raw || "0");
                                   const closeVal = parseFloat(prevItem.closing?.toString() || "0");
-                                  const salesVal = prevItem.closing === "" ? "" : Math.max(0, closeVal - openVal).toFixed(3);
+                                  const salesVal =
+                                    prevItem.closing === ""
+                                      ? ""
+                                      : computeNozzleSales(
+                                          openVal,
+                                          closeVal,
+                                          item.meter_capacity || 1000000.0,
+                                          Boolean(prevItem.isRollover),
+                                          Boolean(prevItem.isMeterReplaced)
+                                        );
                                   return {
                                     ...prev,
                                     [item.nozzle_uuid]: {
@@ -851,9 +875,44 @@ export default function MeterReadingsTab({ isAdminOrManager }: { isAdminOrManage
                             {closingEntered && (
                               <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
                                 {isNegative && !stateVals.isMeterReplaced && (
-                                  <span className="text-amber-500 font-semibold flex items-center gap-0.5" title="Mechanical meter zeroing detected">
-                                    🔄 Rollover
-                                  </span>
+                                  <>
+                                    {!stateVals.isRollover && (
+                                      <span className="text-red-600 font-semibold">
+                                        ⛔ Closing &lt; Opening
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setFormItems((prev) => {
+                                          const prevItem = prev[item.nozzle_uuid] || { opening: "", closing: "", interim6am: "", testing: 0.0, sales: "" };
+                                          const nextRollover = !prevItem.isRollover;
+                                          const openV = parseFloat(prevItem.opening?.toString() || "0");
+                                          const closeV = parseFloat(prevItem.closing?.toString() || "0");
+                                          const newSales = prevItem.closing === ""
+                                            ? ""
+                                            : computeNozzleSales(openV, closeV, item.meter_capacity || 1000000.0, nextRollover, Boolean(prevItem.isMeterReplaced));
+                                          return {
+                                            ...prev,
+                                            [item.nozzle_uuid]: {
+                                              ...prevItem,
+                                              isRollover: nextRollover,
+                                              sales: newSales,
+                                            },
+                                          };
+                                        });
+                                      }}
+                                      disabled={isDisabled}
+                                      className={`px-1.5 py-0.5 rounded text-[9px] font-medium border transition-colors cursor-pointer ${
+                                        stateVals.isRollover
+                                          ? "bg-amber-500/20 text-amber-700 border-amber-500/40"
+                                          : "bg-surface-2 text-ink-subtle hover:text-ink border-hairline"
+                                      }`}
+                                      title="Explicitly confirm dispenser meter rollover"
+                                    >
+                                      🔄 {stateVals.isRollover ? "Rollover Confirmed" : "Rollover?"}
+                                    </button>
+                                  </>
                                 )}
                                 <button
                                   type="button"

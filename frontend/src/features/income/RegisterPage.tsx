@@ -436,9 +436,7 @@ export default function RegisterPage() {
       if (!local?.net && closeStr !== "") {
         const o = Number(openStr) || 0;
         const c = Number(closeStr);
-        const cap = Number(item.meter_capacity) || 999999;
-        const rawSales = c >= o ? c - o : cap - o + c;
-        netStr = fmtTrim(Math.max(0, rawSales - (Number(testStr) || 0)));
+        netStr = fmtTrim(c - o - (Number(testStr) || 0));
       }
 
       next[item.nozzle_uuid] = {
@@ -505,7 +503,7 @@ export default function RegisterPage() {
     field: "opening" | "closing" | "net" | "interim6am",
     value: string,
     defaultOpening: number,
-    meterCapacity: number
+    _meterCapacity: number
   ) => {
     setNozzleDrafts((prev) => {
       const cur = prev[nozzleUuid] ?? {
@@ -518,24 +516,20 @@ export default function RegisterPage() {
       const nextItem: NozzleDraftItem = { ...cur, [field]: value };
       const o = Number(field === "opening" ? value : cur.opening) || 0;
       const t = Number(cur.testing) || 0;
-      const cap = meterCapacity || 999999;
 
       if (field === "opening" || field === "closing") {
         const cStr = field === "closing" ? value : cur.closing;
         if (cStr !== "" && !Number.isNaN(Number(cStr))) {
           const c = Number(cStr);
-          const raw = c >= o ? c - o : cap - o + c;
-          nextItem.net = fmtTrim(Math.max(0, raw - t));
+          nextItem.net = fmtTrim(c - o - t);
         } else if (field === "closing" && value === "") {
           nextItem.net = "";
         }
       } else if (field === "net") {
         if (value !== "" && !Number.isNaN(Number(value))) {
-          const netVal = Math.max(0, Number(value));
+          const netVal = Number(value);
           const computedClose = o + netVal + t;
-          nextItem.closing = fmtTrim(
-            computedClose >= cap && cap > 0 ? computedClose % cap : computedClose
-          );
+          nextItem.closing = fmtTrim(computedClose);
         } else {
           nextItem.closing = "";
         }
@@ -562,12 +556,28 @@ export default function RegisterPage() {
 
           // If user typed Net without Closing, auto-compute Closing from Opening + Net + Testing
           if (closingNum === null && d?.net !== "" && d?.net !== undefined && !Number.isNaN(Number(d.net))) {
-            const cap = Number(item.meter_capacity) || 999999;
-            const rawClose = openNum + Math.max(0, Number(d.net)) + testNum;
-            closingNum = rawClose >= cap && cap > 0 ? rawClose % cap : rawClose;
+            const netTyped = Number(d.net);
+            if (netTyped < 0) {
+              throw new Error(`Net litres cannot be negative for ${item.nozzle_name}.`);
+            }
+            closingNum = openNum + netTyped + testNum;
           }
 
           if (closingNum === null) return null;
+
+          if (closingNum < openNum) {
+            throw new Error(
+              `Closing reading (${closingNum}) cannot be less than opening (${openNum}) for ${item.nozzle_name}. Check the reading or use Meter Readings tab for a flagged rollover/replacement.`
+            );
+          }
+          if (testNum < 0) {
+            throw new Error(`Testing litres cannot be negative for ${item.nozzle_name}.`);
+          }
+          if (testNum > closingNum - openNum) {
+            throw new Error(
+              `Testing litres (${testNum} L) exceed gross meter litres for ${item.nozzle_name}.`
+            );
+          }
 
           const interimNum =
             rateChanged6am && d?.interim6am !== "" && d?.interim6am !== undefined && !Number.isNaN(Number(d.interim6am))
@@ -837,9 +847,7 @@ export default function RegisterPage() {
           if (cur.closing !== "" && !Number.isNaN(Number(cur.closing))) {
             const o = Number(cur.opening) || 0;
             const c = Number(cur.closing);
-            const cap = Number(item.meter_capacity) || 999999;
-            const raw = c >= o ? c - o : cap - o + c;
-            nextNet = fmtTrim(Math.max(0, raw - Number(updatedTest)));
+            nextNet = fmtTrim(c - o - Number(updatedTest));
           }
           next[item.nozzle_uuid] = { ...cur, testing: updatedTest, net: nextNet };
         }
@@ -1218,13 +1226,11 @@ export default function RegisterPage() {
 
       const rawSales =
         closeNum != null
-          ? closeNum >= openNum
-            ? closeNum - openNum
-            : meterCap - openNum + closeNum
+          ? closeNum - openNum
           : draftItem?.net !== undefined && draftItem.net !== "" && !Number.isNaN(Number(draftItem.net))
-            ? Math.max(0, Number(draftItem.net)) + testingNum
+            ? Number(draftItem.net) + testingNum
             : 0;
-      const netVol = Math.max(0, rawSales - testingNum);
+      const netVol = closeNum != null ? rawSales - testingNum : Math.max(0, rawSales - testingNum);
       const netStr =
         draftItem?.net ?? (closeNum != null ? fmtTrim(netVol) : "");
 
@@ -1397,7 +1403,7 @@ export default function RegisterPage() {
   return (
     <div className="space-y-4 min-w-0 pb-24 lg:pb-0 print-container">
       {/* PetroByte Mobile Royal Blue Hero Dashboard (< sm) */}
-      <section className="sm:hidden rounded-2xl bg-gradient-to-br from-[#0F2744] via-[#1E3A8A] to-[#2563EB] text-white p-4 shadow-md space-y-3.5 no-print">
+      <section className="sm:hidden rounded-2xl bg-gradient-to-br from-[#EA580C] via-[#F97316] to-[#FB923C] text-white p-4 shadow-md space-y-3.5 no-print">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[10px] font-mono uppercase tracking-widest text-sky-200 truncate">
@@ -1458,7 +1464,7 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => setMobileCloseSheetOpen(true)}
-            className="min-h-[40px] rounded-xl bg-white text-[#0F2744] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition"
+            className="min-h-[40px] rounded-xl bg-white text-[#EA580C] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition"
           >
             <Lock className="h-3.5 w-3.5" />
             {isLocked ? "Locked" : "Hyper Shift"}
@@ -1511,7 +1517,7 @@ export default function RegisterPage() {
                 <div className="flex items-center gap-1 ml-1">
                   <Link
                     to="/dashboard/business"
-                    className="rounded-md bg-[#2563EB] text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#1D4ED8] transition"
+                    className="rounded-md bg-[#F97316] text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#EA580C] transition"
                   >
                     5 Dashboards
                   </Link>
@@ -1914,7 +1920,7 @@ export default function RegisterPage() {
                       type="button"
                       onClick={() => setMobileStep(s.step)}
                       className={`flex-1 min-h-[44px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-all cursor-pointer ${mobileStep === s.step
-                        ? "bg-[#2563EB] text-white shadow-xs"
+                        ? "bg-[#F97316] text-white shadow-xs"
                         : "text-ink-muted hover:text-ink"
                         }`}
                     >
@@ -3426,7 +3432,7 @@ export default function RegisterPage() {
                   type="button"
                   onClick={() => setStructuredTab(tab.id)}
                   className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs transition whitespace-nowrap cursor-pointer ${structuredTab === tab.id
-                    ? "bg-[#2563EB] text-white font-semibold shadow-xs"
+                    ? "bg-[#F97316] text-white font-semibold shadow-xs"
                     : "text-ink-muted hover:text-ink font-medium hover:bg-surface-1"
                     }`}
                 >
@@ -3529,43 +3535,44 @@ export default function RegisterPage() {
                     </Button>
                   </div>
                 )}
-                {structuredTab === "entries" && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end text-xs">
-                    <label className="space-y-1">
-                      <span className="text-[11px] font-medium text-ink-muted block">{t("Type")}</span>
-                      <select
-                        disabled={isLocked}
-                        value={leftMode}
-                        onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
-                        className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink font-semibold outline-none"
-                      >
-                        <option value="CREDIT">{t("Credit")}</option>
-                        <option value="CASH">{t("Cash Slip")}</option>
-                        <option value="INC_CASH">{t("Inc ₹")}</option>
-                        <option value="UPI">{t("UPI")}</option>
-                        <option value="CARD">Card</option>
-                        <option value="EXP_CASH">{t("Exp ₹")}</option>
-                        <option value="EXP_BANK">{t("Exp Bk")}</option>
-                        <option value="LEND_CASH">{t("Loan")}</option>
-                      </select>
-                    </label>
+              </div>
+            )}
+            {structuredTab === "entries" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end text-xs">
+                <label className="space-y-1">
+                  <span className="text-[11px] font-medium text-ink-muted block">{t("Type")}</span>
+                  <select
+                    disabled={isLocked}
+                    value={leftMode}
+                    onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
+                    className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink font-semibold outline-none"
+                  >
+                    <option value="CREDIT">{t("Credit")}</option>
+                    <option value="CASH">{t("Cash Slip")}</option>
+                    <option value="INC_CASH">{t("Inc ₹")}</option>
+                    <option value="UPI">{t("UPI")}</option>
+                    <option value="CARD">Card</option>
+                    <option value="EXP_CASH">{t("Exp ₹")}</option>
+                    <option value="EXP_BANK">{t("Exp Bk")}</option>
+                    <option value="LEND_CASH">{t("Loan")}</option>
+                  </select>
+                </label>
 
-                    {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") && (
-                      <label className="space-y-1">
-                        <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
-                        <select
-                          disabled={isLocked}
-                          value={leftFuel}
-                          onChange={(e) => setLeftFuel(e.target.value as FuelType)}
-                          className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
-                        >
-                          <option value="DIESEL">{t("Diesel")}</option>
-                          <option value="PETROL">{t("Petrol")}</option>
-                          <option value="SPEED">{t("Speed")}</option>
-                        </select>
-                      </label>
-                    )}
-                  </div>
+                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") && (
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
+                    <select
+                      disabled={isLocked}
+                      value={leftFuel}
+                      onChange={(e) => setLeftFuel(e.target.value as FuelType)}
+                      className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
+                    >
+                      <option value="DIESEL">{t("Diesel")}</option>
+                      <option value="PETROL">{t("Petrol")}</option>
+                      <option value="SPEED">{t("Speed")}</option>
+                    </select>
+                  </label>
+                )}
 
                 {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
                   <label className="space-y-1">
@@ -3729,7 +3736,7 @@ export default function RegisterPage() {
 
       {/* BELOW REGISTER 2: Shift Profit & Expected Cash Reconciliation Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 tabular-nums no-print">
-        <div className="surface-card border-l-4 border-l-[#2563EB] p-3.5 flex items-center justify-between gap-3">
+        <div className="surface-card border-l-4 border-l-[#F97316] p-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="pl-micro-label block">Expected Drawer Cash</span>
             <p className="mt-0.5 font-mono text-lg font-bold text-ink">
@@ -3771,7 +3778,7 @@ export default function RegisterPage() {
             </p>
             <div className="text-[11px] text-ink-muted truncate">
               {profit?.margin_source === "UNCONFIGURED" ? (
-                <Link to="/dashboard/money?tab=profit" className="text-[#2563EB] hover:underline font-semibold">
+                <Link to="/dashboard/money?tab=profit" className="text-[#F97316] hover:underline font-semibold">
                   Set ₹/L commission →
                 </Link>
               ) : (
@@ -3970,7 +3977,7 @@ export default function RegisterPage() {
                   size="sm"
                   type="button"
                   onClick={() => setMobileCloseSheetOpen(true)}
-                  className="min-h-[44px] px-3.5 text-xs font-bold bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                  className="min-h-[44px] px-3.5 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white"
                 >
                   <Lock className="h-3.5 w-3.5 mr-1" />
                   {isLocked ? t("Locked") : "8 PM Close"}
@@ -4019,7 +4026,7 @@ export default function RegisterPage() {
               size="sm"
               type="button"
               onClick={() => setMobileCloseSheetOpen(true)}
-              className="min-h-[44px] px-3.5 text-xs font-bold bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+              className="min-h-[44px] px-3.5 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white"
             >
               <Lock className="h-3.5 w-3.5 mr-1" />
               {isLocked ? t("Locked") : "8 PM Close"}
@@ -4083,7 +4090,7 @@ export default function RegisterPage() {
                   closeDayMutation.mutate();
                   setMobileCloseSheetOpen(false);
                 }}
-                className="w-full min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm"
+                className="w-full min-h-[44px] bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm"
               >
                 <Lock className="h-4 w-4 mr-2" />
                 {closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}

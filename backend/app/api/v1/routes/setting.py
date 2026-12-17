@@ -45,7 +45,7 @@ def get_setting(
     return {"key": key, "value": val}
 
 
-@router.post("/{key}")
+@router.post("/{key}", dependencies=manager_protected)
 def save_setting(
     key: str,
     data: dict[str, Any],

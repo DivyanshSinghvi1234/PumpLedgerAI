@@ -4,6 +4,17 @@ from pydantic import BaseModel, Field
 from app.core.enums import FuelType, PaymentMode
 
 
+class OCRFieldConfidences(BaseModel):
+    invoice_number: float | None = Field(default=None, ge=0.0, le=1.0)
+    invoice_date: float | None = Field(default=None, ge=0.0, le=1.0)
+    customer_name: float | None = Field(default=None, ge=0.0, le=1.0)
+    vehicle_number: float | None = Field(default=None, ge=0.0, le=1.0)
+    fuel_type: float | None = Field(default=None, ge=0.0, le=1.0)
+    quantity_liters: float | None = Field(default=None, ge=0.0, le=1.0)
+    total_amount: float | None = Field(default=None, ge=0.0, le=1.0)
+    payment_mode: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
 class OCRExtractionItem(BaseModel):
     fuel_type: FuelType = Field(
         description="Fuel type: PETROL, SPEED, DIESEL, or LUBRICANT only."
@@ -58,6 +69,11 @@ class OCRExtraction(BaseModel):
         ge=0.0, 
         le=1.0,
         description="Overall extraction confidence 0.0-1.0. 1.0 = certain, 0.5 = unsure, 0.0 = not found."
+    )
+
+    field_confidences: OCRFieldConfidences | None = Field(
+        default=None,
+        description="Optional per-field confidence scores (0.0-1.0) for key extracted fields."
     )
 
     items: list[OCRExtractionItem] = Field(

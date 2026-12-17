@@ -67,3 +67,6 @@ graphify-out/
 .agents/
 .opencode/
 AGENTS.md
+
+# Local Baseline Backup
+_backup_dealer_app_baseline/

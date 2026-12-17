@@ -21,6 +21,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
+import { VoiceInputButton } from "@/components/common/VoiceInputButton";
+import { ThermalReceiptSheet } from "@/components/common/ThermalReceiptSheet";
+import type { ThermalSlipData } from "@/lib/thermalPrint";
 import inventoryService from "@/features/inventory/services/inventoryService";
 import voucherService from "./services/voucherService";
 import { useVoucherList } from "./hooks/useVoucherList";
@@ -45,7 +48,7 @@ const FUEL_TILES: {
     value: "PETROL",
     label: "MS Petrol",
     sub: "2W / 4W Regular",
-    activeClass: "border-blue-500 bg-blue-500/15 text-blue-600 dark:text-blue-300 shadow-md",
+    activeClass: "border-[#F97316] bg-[#FFF7ED] text-[#EA580C] shadow-md",
   },
   {
     value: "SPEED",
@@ -83,6 +86,8 @@ export default function ForecourtPOSPage() {
   const [upiAccountUuid, setUpiAccountUuid] = useState("");
   const [upiLinkedBankUuid, setUpiLinkedBankUuid] = useState("");
   const [lastIssuedId, setLastIssuedId] = useState<string | null>(null);
+  const [thermalOpen, setThermalOpen] = useState(false);
+  const [issuedSlipSnapshot, setIssuedSlipSnapshot] = useState<ThermalSlipData | null>(null);
 
   // Fetch active rates for all 3 grades
   const { data: petrolRateData } = useQuery({
@@ -162,6 +167,18 @@ export default function ForecourtPOSPage() {
     onSuccess: (created) => {
       if (soundEnabled) playSaveChime();
       setLastIssuedId(created.invoice_number);
+      setIssuedSlipSnapshot({
+        stationName: "PumpLedger Fuel Station",
+        slipNumber: created.invoice_number,
+        dateStr: today,
+        fuelType,
+        quantityLiters: Number(created.quantity_liters ?? calculatedLiters),
+        ratePerLiter: Number(created.rate_per_liter ?? activeRate),
+        totalAmount: Number(created.total_amount ?? numericAmount),
+        paymentMode,
+        vehicleNumber: vehicleNumber.trim() || null,
+        customerName: customerName.trim() || null,
+      });
       toast.success(`Slip ${created.invoice_number} issued (${formatCurrency(created.total_amount)})`);
       setVehicleNumber("");
       queryClient.invalidateQueries({ queryKey: ["vouchers"] });
@@ -214,6 +231,25 @@ export default function ForecourtPOSPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Touch Controls (7 cols) */}
         <div className="lg:col-span-7 space-y-4">
+          <VoiceInputButton
+            onParsed={(parsed) => {
+              const targetFuel = parsed.fuelType ?? fuelType;
+              if (parsed.fuelType) setFuelType(parsed.fuelType);
+              if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
+              if (parsed.amount !== undefined) {
+                setAmountStr(String(parsed.amount));
+              } else if (parsed.liters !== undefined) {
+                const r = Number(rates[targetFuel] ?? activeRate);
+                if (r > 0) setAmountStr(String(Math.round(parsed.liters * r)));
+              }
+              if (parsed.vehicleHint) setVehicleNumber(parsed.vehicleHint);
+              if (parsed.customerHint) {
+                setCustomerName(parsed.customerHint);
+                setCustomerUuid(null);
+              }
+            }}
+          />
+
           {/* Fuel Grade Selector */}
           <div className="grid grid-cols-3 gap-3">
             {FUEL_TILES.map((ft) => {
@@ -415,7 +451,7 @@ export default function ForecourtPOSPage() {
                 type="button"
                 variant="outline"
                 className="h-12"
-                onClick={() => window.print()}
+                onClick={() => setThermalOpen(true)}
               >
                 <Printer size={16} className="mr-1.5" />
                 Print
@@ -431,6 +467,24 @@ export default function ForecourtPOSPage() {
               </Button>
             </div>
           </div>
+
+          <ThermalReceiptSheet
+            open={thermalOpen}
+            onOpenChange={setThermalOpen}
+            slip={
+              issuedSlipSnapshot ?? {
+                stationName: "PumpLedger Fuel Station",
+                dateStr: today,
+                fuelType,
+                quantityLiters: calculatedLiters,
+                ratePerLiter: activeRate,
+                totalAmount: numericAmount,
+                paymentMode,
+                vehicleNumber: vehicleNumber.trim() || null,
+                customerName: customerName.trim() || null,
+              }
+            }
+          />
 
           {/* Today's Last 5 Slips */}
           <div className="bento-card p-4 space-y-2.5">

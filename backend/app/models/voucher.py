@@ -53,6 +53,11 @@ class Voucher(
             "invoice_date",
             name="uq_invoice_number_date",
         ),
+        UniqueConstraint(
+            "pump_id",
+            "idempotency_key",
+            name="uq_voucher_pump_idempotency",
+        ),
     )
 
     # ======================================================
@@ -261,6 +266,12 @@ class Voucher(
     remarks: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
+    )
+
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        index=True,
     )
 
     @property

@@ -62,7 +62,12 @@ api.interceptors.request.use((config) => {
   }
 
   const pumpUuid = localStorage.getItem("active_pump_uuid");
-  if (pumpUuid && pumpUuid !== "undefined" && pumpUuid !== "null") {
+  if (
+    !config.headers["X-Pump-UUID"] &&
+    pumpUuid &&
+    pumpUuid !== "undefined" &&
+    pumpUuid !== "null"
+  ) {
     config.headers["X-Pump-UUID"] = pumpUuid;
   }
 
@@ -73,7 +78,7 @@ api.interceptors.request.use((config) => {
 let isRedirecting = false;
 
 // On 401, drop the stale token and send the user back to login with return path preserved.
-// On 403, redirect to the access-denied page.
+// Background offline-queue sync requests handle 401 by pausing the queue cleanly without forced navigation mid-loop.
 api.interceptors.response.use(
   (response) => {
     notifySyncEnd(true);
@@ -81,10 +86,11 @@ api.interceptors.response.use(
   },
   (error) => {
     notifySyncEnd(false);
+    const isOfflineSync = Boolean(error.config?.headers?.["X-Offline-Queue-Sync"]);
     if (error.response?.status === 401) {
       localStorage.removeItem("token");
 
-      if (window.location.pathname !== "/login" && !isRedirecting) {
+      if (!isOfflineSync && window.location.pathname !== "/login" && !isRedirecting) {
         isRedirecting = true;
         sessionStorage.setItem(
           "redirect_after_login",
@@ -94,7 +100,7 @@ api.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 403) {
+    if (error.response?.status === 403 && !isOfflineSync) {
       if (!window.location.pathname.includes("access-denied")) {
         window.location.href = "/dashboard/access-denied";
       }

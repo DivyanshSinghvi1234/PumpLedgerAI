@@ -17,7 +17,7 @@ export default function PageHeader({
   const [showHelp, setShowHelp] = useState(false);
 
   return (
-    <div className="mb-5 pb-3 border-b border-hairline font-sans space-y-2">
+    <div className="mb-4 rounded-[14px] border border-[#ECEEF2] bg-white p-4 sm:p-5 shadow-[0_1px_3px_rgba(17,24,39,0.04)] font-sans space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">

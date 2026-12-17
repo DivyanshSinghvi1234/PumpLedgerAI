@@ -288,7 +288,18 @@ class VoucherPaymentService:
         vehicle_uuid: str | None = None,
         vehicle_number: str | None = None,
         actor_id: int | None = None,
+        idempotency_key: str | None = None,
     ) -> Payment:
+        clean_key = idempotency_key.strip()[:64] if idempotency_key else None
+        if clean_key:
+            prior = db.scalar(
+                select(Payment).where(
+                    Payment.idempotency_key == clean_key,
+                    Payment.is_active.is_(True),
+                )
+            )
+            if prior is not None:
+                return prior
         """
         Apply a payment to the customer's oldest outstanding vouchers first (FIFO).
         When ``vehicle_uuid`` or ``vehicle_number`` is given, only that vehicle's
@@ -358,6 +369,7 @@ class VoucherPaymentService:
             payment_date=payment_date,
             reference_number=reference_number,
             remarks=remarks or "FIFO settlement",
+            idempotency_key=clean_key,
         )
         db.add(payment)
         db.flush()

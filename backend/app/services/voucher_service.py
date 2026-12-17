@@ -152,7 +152,20 @@ class VoucherService:
         db: Session,
         data: VoucherCreate,
         actor_id: int | None = None,
+        idempotency_key: str | None = None,
     ) -> Voucher:
+        clean_key = idempotency_key.strip()[:64] if idempotency_key else None
+        if clean_key:
+            from sqlalchemy import select
+            prior = db.scalar(
+                select(Voucher).where(
+                    Voucher.idempotency_key == clean_key,
+                    Voucher.is_active.is_(True),
+                )
+            )
+            if prior is not None:
+                return prior
+
         from app.services.day_closing_service import DayClosingService
 
         DayClosingService.ensure_day_open(db, data.invoice_date)
@@ -212,6 +225,7 @@ class VoucherService:
             customer_id=customer.id if customer else None,
             vehicle_id=vehicle.id if vehicle else None,
             verification_status=VerificationStatus.VERIFIED,
+            idempotency_key=clean_key,
             pump_id=getattr(customer, "pump_id", None) if customer else (active_pump_id.get() or 1),
         )
 

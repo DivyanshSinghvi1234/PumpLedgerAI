@@ -3,7 +3,10 @@ import { toast } from "sonner";
 
 import { extractApiError } from "@/api/client";
 import voucherService from "../services/voucherService";
-import { enqueueOfflineTransaction } from "@/lib/offlineQueue";
+import {
+  enqueueOfflineTransaction,
+  generateIdempotencyKey,
+} from "@/lib/offlineQueue";
 import type { CreateVoucherRequest } from "@/types/voucher";
 
 export function useCreateVoucher() {
@@ -11,19 +14,22 @@ export function useCreateVoucher() {
 
   return useMutation({
     mutationFn: async (data: CreateVoucherRequest) => {
+      const idempotencyKey = generateIdempotencyKey();
+
       // If client is explicitly offline, enqueue directly without waiting for HTTP timeout
       if (!navigator.onLine) {
         enqueueOfflineTransaction(
           "VOUCHER",
           "/v1/vouchers",
           data,
-          `Credit Voucher #${data.invoice_number || "Draft"}`
+          `Slip #${data.invoice_number || "Draft"}`,
+          { idempotencyKey }
         );
         return { isOfflineQueued: true };
       }
 
       try {
-        return await voucherService.createVoucher(data);
+        return await voucherService.createVoucher(data, idempotencyKey);
       } catch (err: any) {
         // Fallback for network disconnects, gateway timeouts (502/503/504), or CORS/offline errors
         const isNetworkErr = !err.response || err.code === "ERR_NETWORK" || err.response.status >= 500;
@@ -32,7 +38,8 @@ export function useCreateVoucher() {
             "VOUCHER",
             "/v1/vouchers",
             data,
-            `Credit Voucher #${data.invoice_number || "Draft"}`
+            `Slip #${data.invoice_number || "Draft"}`,
+            { idempotencyKey }
           );
           return { isOfflineQueued: true };
         }
@@ -42,7 +49,7 @@ export function useCreateVoucher() {
 
     onSuccess: (result) => {
       if (result && (result as any).isOfflineQueued) {
-        toast.info("Saved offline! Voucher queued for auto-sync.");
+        toast.info("Phone mein saved! Net aane par server par jayega.");
         return;
       }
 

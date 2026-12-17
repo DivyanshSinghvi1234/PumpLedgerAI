@@ -292,7 +292,7 @@ class SmartVoucherService:
 
         # 7. Customer Credit Limit Guardrail
         if resolved_customer is not None and resolved_customer.credit_limit and resolved_customer.credit_limit > Decimal("0.00"):
-            proj = Decimal(str(resolved_customer.outstanding_balance or 0)) + Decimal(str(payload.total_amount or 0))
+            proj = Decimal(str(resolved_customer.outstanding_balance or 0)) + Decimal(str(req.total_amount or 0))
             if proj > resolved_customer.credit_limit:
                 warnings.append(
                     SuggestionWarning(

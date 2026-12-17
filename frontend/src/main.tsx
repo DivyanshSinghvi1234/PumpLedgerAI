@@ -14,7 +14,7 @@ ReactDOM.createRoot(
   document.getElementById("root")!,
 ).render(
   <React.StrictMode>
-    <ThemeProvider defaultTheme="dark" enableSystem>
+    <ThemeProvider defaultTheme="light" enableSystem={false}>
       <PreferencesProvider>
         <LanguageProvider>
           <QueryClientProvider client={queryClient}>

@@ -109,7 +109,7 @@ function getStepsForRoute(pathname: string, search: string, isOperator: boolean)
   const params = new URLSearchParams(search);
   const tab = params.get("tab") || "";
 
-  if (pathname === "/dashboard" && !isOperator) {
+  if ((pathname === "/dashboard/register" || pathname === "/dashboard/register-sheet") && !isOperator) {
     return REGISTER_STEPS;
   }
 

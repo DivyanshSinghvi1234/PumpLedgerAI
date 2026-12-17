@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
-from app.core.dependencies import get_db
+from app.core.dependencies import get_db, require_roles
 from app.models.customer import Customer
 from app.models.voucher import Voucher
+from app.core.enums import UserRole
 
 router = APIRouter(prefix="/analytics", tags=["Customer Analytics"])
 
@@ -31,7 +32,11 @@ class ChurnAnalyticsResponse(BaseModel):
     customers: list[CustomerRFMDetail]
 
 
-@router.get("/churn", response_model=ChurnAnalyticsResponse)
+@router.get(
+    "/churn",
+    response_model=ChurnAnalyticsResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
 def get_churn_and_rfm_analytics(db: Session = Depends(get_db)):
     # 1. Retrieve all active customers (scoped to current pump automatically)
     customers = db.scalars(

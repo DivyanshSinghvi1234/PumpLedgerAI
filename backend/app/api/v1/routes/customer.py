@@ -30,8 +30,17 @@ router = APIRouter(
 
 service = CustomerService()
 
-# Allow admins, managers, and operators to mutate customers.
-manager = [Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.OPERATOR))]
+from decimal import Decimal
+
+# Manager/Admin only for customer mutations, balances, and analytics.
+manager = [Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))]
+
+
+def _redact_customer_balances_for_operator(item):
+    item.outstanding_balance = Decimal("0.00")
+    item.opening_balance = Decimal("0.00")
+    item.credit_limit = Decimal("0.00")
+    return item
 
 
 @router.post(
@@ -70,6 +79,7 @@ def get_customers(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=1000),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     items, total = service.search(
         db,
@@ -77,6 +87,8 @@ def get_customers(
         page=page,
         page_size=page_size,
     )
+    if current_user.role == UserRole.OPERATOR:
+        items = [_redact_customer_balances_for_operator(c) for c in items]
 
     return CustomerListResponse(
         items=items,
@@ -94,9 +106,11 @@ def search_customers_autocomplete(
     q: str = Query(..., min_length=1, max_length=100, description="Search query"),
     limit: int = Query(default=10, ge=1, le=50),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Autocomplete search for customer selection in payment form."""
     customers = service.search_autocomplete(db, search=q, limit=limit)
+    is_op = current_user.role == UserRole.OPERATOR
     return [
         CustomerAutocompleteItem(
             uuid=c.uuid,
@@ -104,13 +118,13 @@ def search_customers_autocomplete(
             name=c.name,
             customer_code=c.customer_code,
             mobile=c.mobile,
-            outstanding_balance=c.outstanding_balance,
+            outstanding_balance=Decimal("0.00") if is_op else c.outstanding_balance,
         )
         for c in customers
     ]
 
 
-@router.get("/risk-scores")
+@router.get("/risk-scores", dependencies=manager)
 def get_customer_risk_scores(db: Session = Depends(get_db)):
     return service.get_risk_scores(db)
 
@@ -142,6 +156,7 @@ def merge_customers(
 @router.get(
     "/{customer_uuid}/outstanding",
     response_model=CustomerOutstandingResponse,
+    dependencies=manager,
 )
 def get_customer_outstanding(
     customer_uuid: str,
@@ -168,6 +183,7 @@ def get_customer_outstanding(
 @router.get(
     "/{customer_uuid}",
     response_model=CustomerResponse,
+    dependencies=manager,
 )
 def get_customer(
     customer_uuid: str,
@@ -263,4 +279,4 @@ def get_overdue_whatsapp_reminders(
         min_age_days=min_age_days,
         min_balance=min_balance,
         actor_id=current_user.id,
-    )
+    )

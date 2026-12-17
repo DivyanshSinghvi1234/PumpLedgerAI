@@ -97,3 +97,30 @@ def test_smart_voucher_autofill_and_warnings(client, auth_headers):
     fuzzy_warnings = [w for w in fuzzy_data["warnings"] if w["type"] == "FUZZY_CUSTOMER_MATCH"]
     assert len(fuzzy_warnings) == 1
     assert any(c["customer_uuid"] == cust["uuid"] for c in fuzzy_warnings[0]["candidates"])
+
+
+def test_smart_voucher_credit_limit_warning_uses_req_total(client, auth_headers):
+    cust_resp = client.post(
+        f"{P}/customers",
+        headers=auth_headers,
+        json={
+            "name": "Limit Guardrail Transport",
+            "opening_balance": "900.00",
+            "credit_limit": "1000.00",
+        },
+    )
+    assert cust_resp.status_code == 201, cust_resp.text
+    cust = cust_resp.json()
+
+    resp = client.post(
+        f"{P}/vouchers/suggest",
+        headers=auth_headers,
+        json={
+            "customer_uuid": cust["uuid"],
+            "total_amount": "250.00",
+            "invoice_date": date.today().isoformat(),
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    warning_types = {w["type"] for w in resp.json()["warnings"]}
+    assert "CREDIT_LIMIT_EXCEEDED" in warning_types

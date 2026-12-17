@@ -490,21 +490,37 @@ class NozzleService:
             is_rollover = bool(item.is_rollover)
 
             if is_meter_replaced:
+                if item.closing_reading < 0:
+                    raise ValueError(
+                        f"Closing reading for nozzle '{nozzle.name}' cannot be negative."
+                    )
                 gross_sales = item.closing_reading
-            elif is_rollover or item.closing_reading < opening:
+            elif is_rollover:
                 gross_sales = (nozzle.meter_capacity - opening) + item.closing_reading
-                is_rollover = True
+            elif item.closing_reading < opening:
+                raise ValueError(
+                    f"Closing reading ({item.closing_reading}) for nozzle '{nozzle.name}' is below "
+                    f"opening ({opening}). Fix the reading or explicitly flag Rollover / Meter Replaced."
+                )
             else:
                 gross_sales = item.closing_reading - opening
 
             if gross_sales < 0:
-                gross_sales = 0.0
+                raise ValueError(
+                    f"Gross meter sales for nozzle '{nozzle.name}' cannot be negative."
+                )
 
             if not is_meter_replaced and gross_sales > nozzle.meter_capacity * 0.1:
                 raise ValueError(f"Meter sales for nozzle '{nozzle.name}' are implausibly high; review the reading or flag as Meter Replaced.")
 
             testing_liters = item.testing_liters or 0.0
-            sales = max(0.0, gross_sales - testing_liters)
+            if testing_liters < 0:
+                raise ValueError(f"Testing litres for nozzle '{nozzle.name}' cannot be negative.")
+            if testing_liters > gross_sales:
+                raise ValueError(
+                    f"Testing litres ({testing_liters}) for nozzle '{nozzle.name}' exceed gross meter sales ({gross_sales:.2f})."
+                )
+            sales = gross_sales - testing_liters
 
             return_to_storage = item.return_testing_to_storage if item.return_testing_to_storage is not None else True
             tank_drawdown = gross_sales if not return_to_storage else sales

@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Numeric,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -32,6 +33,14 @@ class Payment(
     PumpScopedMixin,
 ):
     __tablename__ = "payments"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "pump_id",
+            "idempotency_key",
+            name="uq_payment_pump_idempotency",
+        ),
+    )
 
     # ======================================================
     # Customer Reference
@@ -108,6 +117,12 @@ class Payment(
         SqlEnum(TallyStatus),
         default=TallyStatus.PENDING,
         nullable=False,
+    )
+
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        index=True,
     )
 
     def __repr__(self) -> str:

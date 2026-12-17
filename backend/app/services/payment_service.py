@@ -34,7 +34,19 @@ class PaymentService:
         db: Session,
         data: PaymentCreate,
         actor_id: int | None = None,
+        idempotency_key: str | None = None,
     ) -> Payment:
+        clean_key = idempotency_key.strip()[:64] if idempotency_key else None
+        if clean_key:
+            from sqlalchemy import select
+            prior = db.scalar(
+                select(Payment).where(
+                    Payment.idempotency_key == clean_key,
+                    Payment.is_active.is_(True),
+                )
+            )
+            if prior is not None:
+                return prior
 
         from app.services.day_closing_service import DayClosingService
         DayClosingService.ensure_day_open(db, data.payment_date)
@@ -58,6 +70,7 @@ class PaymentService:
             payment_date=data.payment_date,
             reference_number=data.reference_number,
             remarks=data.remarks,
+            idempotency_key=clean_key,
         )
 
         # Flush to assign payment.id so the ledger entry can reference it.

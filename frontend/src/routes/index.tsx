@@ -23,11 +23,34 @@ const lazyWithRetry = (componentImport: () => Promise<any>) =>
 
 const LoginPage = lazyWithRetry(() => import("../features/auth/LoginPage"));
 
-// Core 5-page app
+// Core persisted pages
+const DealerDashboardPage = lazyWithRetry(
+  () => import("../features/dashboard/DealerDashboardPage")
+);
 const RegisterPage = lazyWithRetry(
   () => import("../features/income/RegisterPage")
 );
-const SlipsHubPage = lazyWithRetry(() => import("../features/slips/SlipsHubPage"));
+const SlipsHubPage = lazyWithRetry(
+  () => import("../features/slips/SlipsHubPage")
+);
+const QuickEntryPage = lazyWithRetry(
+  () => import("../features/vouchers/QuickEntryPage")
+);
+const PetroDashboardHubPage = lazyWithRetry(
+  () => import("../features/dashboard/PetroDashboardHubPage")
+);
+const ShiftSettlementPage = lazyWithRetry(
+  () => import("../features/shifts/ShiftSettlementPage")
+);
+const CloseDayWizardPage = lazyWithRetry(
+  () => import("../features/day-closing/CloseDayWizardPage")
+);
+const CommandCenterPage = lazyWithRetry(
+  () => import("../features/command-center/CommandCenterPage")
+);
+const ForecourtPOSPage = lazyWithRetry(
+  () => import("../features/vouchers/ForecourtPOSPage")
+);
 const OCRReviewPage = lazyWithRetry(() => import("../features/review/OCRReviewPage"));
 const CustomersHubPage = lazyWithRetry(
   () => import("../features/customers/CustomersHubPage")
@@ -37,11 +60,6 @@ const MoneyProfitHubPage = lazyWithRetry(
   () => import("../features/money/MoneyProfitHubPage")
 );
 const MoreToolsPage = lazyWithRetry(() => import("../features/settings/MoreToolsPage"));
-const PetroDashboardHubPage = lazyWithRetry(() => import("../features/dashboard/PetroDashboardHubPage"));
-const CommandCenterPage = lazyWithRetry(() => import("../features/command-center/CommandCenterPage"));
-const ShiftSettlementPage = lazyWithRetry(() => import("../features/shifts/ShiftSettlementPage"));
-const CloseDayWizardPage = lazyWithRetry(() => import("../features/day-closing/CloseDayWizardPage"));
-const ForecourtPOSPage = lazyWithRetry(() => import("../features/vouchers/ForecourtPOSPage"));
 
 // Detail & print views linked from within the 5 core pages
 const CustomerLedgerPage = lazyWithRetry(
@@ -90,9 +108,26 @@ const router = createBrowserRouter([
     element: <AppLayout />,
     errorElement: <AppErrorPage />,
     children: [
-      /* ─── 1. Daily Register (Home) & 2. Slips / OCR (Open to all roles) ─── */
+      /* ─── 1. Dealer App Dashboard (Home), Register & 2. Slips / OCR (Open to all roles) ─── */
       {
         index: true,
+        element: (
+          <SuspenseWrapper>
+            <DealerDashboardPage />
+          </SuspenseWrapper>
+        ),
+      },
+      /* Legacy /dashboard/dealer/* bookmarks redirected cleanly to real persisted pages */
+      { path: "dealer/sales", element: <Navigate to="/dashboard/register" replace /> },
+      { path: "dealer/purchase", element: <Navigate to="/dashboard/inventory?tab=deliveries" replace /> },
+      { path: "dealer/inventory", element: <Navigate to="/dashboard/inventory" replace /> },
+      { path: "dealer/customers", element: <Navigate to="/dashboard/customers" replace /> },
+      { path: "dealer/expenses", element: <Navigate to="/dashboard/money" replace /> },
+      { path: "dealer/reports", element: <Navigate to="/dashboard/money?tab=reports" replace /> },
+      { path: "dealer/request", element: <Navigate to="/dashboard/slips" replace /> },
+      { path: "dealer/settings", element: <Navigate to="/dashboard/settings" replace /> },
+      {
+        path: "register",
         element: (
           <SuspenseWrapper>
             <RegisterPage />
@@ -104,6 +139,14 @@ const router = createBrowserRouter([
         element: (
           <SuspenseWrapper>
             <SlipsHubPage />
+          </SuspenseWrapper>
+        ),
+      },
+      {
+        path: "quick-slip",
+        element: (
+          <SuspenseWrapper>
+            <QuickEntryPage />
           </SuspenseWrapper>
         ),
       },
@@ -237,11 +280,10 @@ const router = createBrowserRouter([
               </SuspenseWrapper>
             ),
           },
-          { path: "register-sheet", element: <Navigate to="/dashboard" replace /> },
+          { path: "register-sheet", element: <Navigate to="/dashboard/register" replace /> },
 
           /* ─── Legacy overlapping routes redirected cleanly ─── */
-          { path: "register", element: <Navigate to="/dashboard" replace /> },
-          { path: "income", element: <Navigate to="/dashboard" replace /> },
+          { path: "income", element: <Navigate to="/dashboard/register" replace /> },
           { path: "vehicles", element: <Navigate to="/dashboard/customers?tab=vehicles" replace /> },
           { path: "payments", element: <Navigate to="/dashboard/customers?tab=payments" replace /> },
           { path: "bank-accounts", element: <Navigate to="/dashboard/money" replace /> },

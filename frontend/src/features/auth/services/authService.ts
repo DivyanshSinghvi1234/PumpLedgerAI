@@ -57,6 +57,10 @@ export async function login(
     clearActivePumpUuid();
   }
 
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("pumpledger:user-changed"));
+  }
+
   return response.data;
 }
 
@@ -64,6 +68,9 @@ export function logout(): void {
   localStorage.removeItem("token");
   localStorage.removeItem(USER_KEY);
   clearActivePumpUuid();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("pumpledger:user-changed"));
+  }
 }
 
 export function isAuthenticated(): boolean {

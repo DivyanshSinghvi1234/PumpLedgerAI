@@ -1,9 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap');
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
-
-@custom-variant dark (&:is(.dark *));
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/500.css";
+@import "@fontsource/noto-sans-devanagari/600.css";
+@import "@fontsource/noto-sans-devanagari/700.css";
 
 /* Hide number input spinners (up/down arrow steppers) globally */
 input[type="number"]::-webkit-outer-spin-button,
@@ -19,7 +20,7 @@ input[type="number"] {
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', Inter, system-ui, -apple-system, sans-serif;
+    --font-sans: 'Geist Variable', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
 
     /* ── Theme-responsive surface & ink tokens — values come from :root / .dark ── */
@@ -36,10 +37,14 @@ input[type="number"] {
     --color-ink-subtle:        var(--pl-ink-subtle);
     --color-ink-tertiary:      var(--pl-ink-tertiary);
     
-    /* ── PetroByte / PetrolSoft Brand Accent — Royal Cobalt Blue ── */
-    --color-fuel-amber: #2563eb;
-    --color-fuel-orange: #1d4ed8;
-    --color-fuel-gold: #3b82f6;
+    /* ── Dealer App / PumpLedgerAI Brand Accent — High-contrast #C2410C actions + #F97316 decorative brand ── */
+    --color-fuel-amber: #F97316;
+    --color-fuel-orange: #C2410C;
+    --color-fuel-gold: #FB923C;
+
+    --color-btn-primary: #C2410C;
+    --color-btn-primary-hover: #9A3412;
+    --color-brand-accent: #F97316;
     
     /* ── Semantic status colors ── */
     --color-success: var(--pl-success);
@@ -52,12 +57,12 @@ input[type="number"] {
     --color-info-muted: var(--pl-info-muted);
     
     /* ── Fuel-themed chart colors ── */
-    --color-petrol-blue: #2563eb;
-    --color-diesel-amber: #d97706;
-    --color-lube-emerald: #16a34a;
+    --color-petrol-blue: #1D4ED8;
+    --color-diesel-amber: #F59E0B;
+    --color-lube-emerald: #15803D;
     
-    --color-primary-hover: #1d4ed8;
-    --color-primary-focus: #1e40af;
+    --color-primary-hover: #9A3412;
+    --color-primary-focus: #9A3412;
 
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -98,159 +103,90 @@ input[type="number"] {
     --radius-xl: 16px;
     --radius-xxl: 24px;
     --radius-pill: 9999px;
-    
-    --spacing-xxs: 4px;
-    --spacing-xs: 8px;
-    --spacing-sm: 12px;
-    --spacing-md: 16px;
-    --spacing-lg: 24px;
-    --spacing-xl: 32px;
-    --spacing-xxl: 48px;
-    --spacing-section: 96px;
 }
 
-/* ☀️☀️ Light theme (default — PetroByte / PetrolSoft Royal Blue & Clean White ERP) ☀️☀️ */
+/* ☀️☀️ Light theme (default — Dealer App Vibrant Orange & Warm White ERP) ☀️☀️ */
 :root {
     /* ── Shadcn / Radix base tokens ── */
-    --background: #F1F5F9;
-    --foreground: #0F172A;
+    --background: #F5F6F8;
+    --foreground: #111827;
     --card: #FFFFFF;
-    --card-foreground: #0F172A;
+    --card-foreground: #111827;
     --popover: #FFFFFF;
-    --popover-foreground: #0F172A;
-    --primary: #2563EB;
+    --popover-foreground: #111827;
+    --primary: #C2410C;
     --primary-foreground: #FFFFFF;
-    --secondary: #EFF6FF;
-    --secondary-foreground: #1E3A8A;
-    --muted: #F1F5F9;
-    --muted-foreground: #64748B;
-    --accent: #EFF6FF;
-    --accent-foreground: #1E3A8A;
-    --destructive: #DC2626;
-    --border: #E2E8F0;
-    --input: #CBD5E1;
-    --ring: #2563EB;
-    --radius: 0.625rem;
-    --chart-1: #2563EB;
-    --chart-2: #16A34A;
-    --chart-3: #D97706;
-    --chart-4: #4F46E5;
-    --chart-5: #DB2777;
-    --sidebar: #0F2744;
-    --sidebar-foreground: #F8FAFC;
-    --sidebar-primary: #3B82F6;
+    --secondary: #FFF7ED;
+    --secondary-foreground: #C2410C;
+    --muted: #F5F6F8;
+    --muted-foreground: #4B5563;
+    --accent: #FFF7ED;
+    --accent-foreground: #C2410C;
+    --destructive: #B91C1C;
+    --border: #D1D5DB;
+    --input: #D1D5DB;
+    --ring: #C2410C;
+    --radius: 0.875rem;
+    --chart-1: #F97316;
+    --chart-2: #1D4ED8;
+    --chart-3: #15803D;
+    --chart-4: #F59E0B;
+    --chart-5: #C2410C;
+    --sidebar: #FFFFFF;
+    --sidebar-foreground: #111827;
+    --sidebar-primary: #C2410C;
     --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #1E3A5F;
-    --sidebar-accent-foreground: #FFFFFF;
-    --sidebar-border: rgba(255, 255, 255, 0.10);
-    --sidebar-ring: #3B82F6;
+    --sidebar-accent: #FFF7ED;
+    --sidebar-accent-foreground: #C2410C;
+    --sidebar-border: #D1D5DB;
+    --sidebar-ring: #C2410C;
+
+    /* ── Typography & layout scale tokens (Blueprint Section 4) ── */
+    --pl-text-caption: 14px;
+    --pl-text-body: 16px;
+    --pl-text-section: 20px;
+    --pl-text-money: 28px;
+    --pl-text-closing: 36px;
+    --pl-card-radius: 14px;
+    --pl-card-pad: 16px;
 
     /* ── PumpLedger surface & ink — LIGHT values ── */
-    --pl-canvas:            #F1F5F9;
+    --pl-canvas:            #F5F6F8;
     --pl-surface-1:         #FFFFFF;
-    --pl-surface-2:         #F8FAFC;
-    --pl-surface-3:         #E2E8F0;
-    --pl-surface-4:         #CBD5E1;
-    --pl-hairline:          #E2E8F0;
-    --pl-hairline-strong:   #CBD5E1;
-    --pl-hairline-tertiary: #94A3B8;
-    --pl-ink:               #0F172A;
-    --pl-ink-muted:         #475569;
-    --pl-ink-subtle:        #64748B;
-    --pl-ink-tertiary:      #94A3B8;
+    --pl-surface-2:         #F9FAFB;
+    --pl-surface-3:         #F3F4F6;
+    --pl-surface-4:         #E5E7EB;
+    --pl-hairline:          #D1D5DB;
+    --pl-hairline-strong:   #9CA3AF;
+    --pl-hairline-tertiary: #6B7280;
+    --pl-ink:               #111827;
+    --pl-ink-muted:         #4B5563;
+    --pl-ink-subtle:        #4B5563;
+    --pl-ink-tertiary:      #6B7280;
 
-    --pl-bg:                #F1F5F9;
-    --pl-accent:            #2563EB;
-    --pl-focus-ring:        0 0 0 2px var(--pl-bg), 0 0 0 4px var(--pl-accent);
+    --pl-bg:                #F5F6F8;
+    --pl-accent:            #F97316;
+    --pl-btn-primary:       #C2410C;
+    --pl-focus-ring:        0 0 0 2px var(--pl-bg), 0 0 0 4px var(--pl-btn-primary);
 
-    /* Semantic status colors in light mode */
-    --pl-success:           #16A34A;
-    --pl-success-muted:     rgba(22, 163, 74, 0.10);
-    --pl-success-border:    rgba(22, 163, 74, 0.25);
-    --pl-error:             #DC2626;
-    --pl-error-muted:       rgba(220, 38, 38, 0.08);
-    --pl-error-border:      rgba(220, 38, 38, 0.25);
-    --pl-warning:           #D97706;
-    --pl-warning-muted:     rgba(217, 119, 6, 0.10);
-    --pl-warning-border:    rgba(217, 119, 6, 0.28);
-    --pl-info:              #2563EB;
-    --pl-info-muted:        rgba(37, 99, 235, 0.10);
-    --pl-info-border:       rgba(37, 99, 235, 0.25);
+    /* Semantic status colors (WCAG-safe) */
+    --pl-success:           #15803D;
+    --pl-success-muted:     rgba(21, 128, 61, 0.10);
+    --pl-success-border:    rgba(21, 128, 61, 0.30);
+    --pl-error:             #B91C1C;
+    --pl-error-muted:       rgba(185, 28, 28, 0.08);
+    --pl-error-border:      rgba(185, 28, 28, 0.30);
+    --pl-warning:           #92400E;
+    --pl-warning-muted:     #FEF3C7;
+    --pl-warning-border:    rgba(146, 64, 14, 0.35);
+    --pl-info:              #1D4ED8;
+    --pl-info-muted:        rgba(29, 78, 216, 0.10);
+    --pl-info-border:       rgba(29, 78, 216, 0.28);
 }
 
-/* 🌑🌑 Dark theme (.dark class) — PetroByte Midnight Blue ── 🌑🌑 */
+/* Remove dark theme override until every component uses design tokens cleanly. */
 .dark {
-    /* ── Shadcn / Radix base tokens ── */
-    --background: #0B1120;
-    --foreground: #F8FAFC;
-    --card: #111827;
-    --card-foreground: #F8FAFC;
-    --popover: #1E293B;
-    --popover-foreground: #F8FAFC;
-    --primary: #3B82F6;
-    --primary-foreground: #FFFFFF;
-    --secondary: #1E293B;
-    --secondary-foreground: #F8FAFC;
-    --muted: #1E293B;
-    --muted-foreground: #94A3B8;
-    --accent: #1E293B;
-    --accent-foreground: #F8FAFC;
-    --destructive: #EF4444;
-    --border: rgba(255, 255, 255, 0.09);
-    --input: rgba(255, 255, 255, 0.12);
-    --ring: #3B82F6;
-    --chart-1: #3B82F6;
-    --chart-2: #22C55E;
-    --chart-3: #F59E0B;
-    --chart-4: #818CF8;
-    --chart-5: #F472B6;
-    --sidebar: #091326;
-    --sidebar-foreground: #F8FAFC;
-    --sidebar-primary: #3B82F6;
-    --sidebar-primary-foreground: #FFFFFF;
-    --sidebar-accent: #172542;
-    --sidebar-accent-foreground: #F8FAFC;
-    --sidebar-border: rgba(255, 255, 255, 0.09);
-    --sidebar-ring: #3B82F6;
-
-    /* ── PumpLedger surface & ink — DARK values ── */
-    --pl-canvas:            #0B1120;
-    --pl-surface-1:         #111827;
-    --pl-surface-2:         #1E293B;
-    --pl-surface-3:         #293548;
-    --pl-surface-4:         #334155;
-    --pl-hairline:          rgba(255, 255, 255, 0.09);
-    --pl-hairline-strong:   rgba(255, 255, 255, 0.16);
-    --pl-hairline-tertiary: rgba(255, 255, 255, 0.25);
-    --pl-ink:               #F8FAFC;
-    --pl-ink-muted:         #94A3B8;
-    --pl-ink-subtle:        #64748B;
-    --pl-ink-tertiary:      #475569;
-
-    /* Extra semantic/accent maps */
-    --pl-accent:            #3B82F6;
-    --pl-accent-hover:      #60A5FA;
-    --pl-on-accent:         #FFFFFF;
-    --pl-text-primary:      #F8FAFC;
-    --pl-text-secondary:    #94A3B8;
-    --pl-text-muted:        #64748B;
-    --pl-border-strong:     rgba(255, 255, 255, 0.16);
-    --pl-bg:                #0B1120;
-    --pl-focus-ring:        0 0 0 2px var(--pl-bg), 0 0 0 4px var(--pl-accent);
-
-    /* Semantic status colors in dark mode */
-    --pl-success:           #4ADE80;
-    --pl-success-muted:     rgba(34, 197, 94, 0.14);
-    --pl-success-border:    rgba(74, 222, 128, 0.25);
-    --pl-error:             #F87171;
-    --pl-error-muted:       rgba(239, 68, 68, 0.14);
-    --pl-error-border:      rgba(248, 113, 113, 0.25);
-    --pl-warning:           #FBBF24;
-    --pl-warning-muted:     rgba(245, 158, 11, 0.14);
-    --pl-warning-border:    rgba(251, 191, 36, 0.28);
-    --pl-info:              #60A5FA;
-    --pl-info-muted:        rgba(59, 130, 246, 0.14);
-    --pl-info-border:       rgba(96, 165, 250, 0.25);
+    color-scheme: light;
 }
 
 @layer base {
@@ -982,35 +918,34 @@ tr.table-row-hover:hover {
 }
 
 .pl-handwritten {
-  font-family: 'Patrick Hand', cursive;
-  color: #103F91; /* blue gel pen ink */
-  font-weight: 400;
-  font-size: 14px;
-  letter-spacing: 0.2px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: #103F91;
+  font-weight: 500;
+  font-size: 13.5px;
 }
 
 .pl-handwritten-strong {
-  font-family: 'Patrick Hand', cursive;
-  color: #103F91; /* blue gel pen ink */
-  font-weight: 400;
-  font-size: 14px;
-  letter-spacing: 0.2px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: #103F91;
+  font-weight: 600;
+  font-size: 13.5px;
 }
 
 .pl-handwritten-header {
-  font-family: 'Patrick Hand', cursive;
-  color: #103F91; /* blue gel pen ink */
-  font-weight: 400;
-  font-size: 18px;
-  letter-spacing: 0.2px;
+  font-family: var(--font-sans);
+  color: #103F91;
+  font-weight: 700;
+  font-size: 16px;
 }
 
 .pl-handwritten-red {
-  font-family: 'Patrick Hand', cursive;
-  color: #A33A32; /* red-ink structural highlight */
-  font-weight: 400;
-  font-size: 14px;
-  letter-spacing: 0.2px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: #A33A32;
+  font-weight: 600;
+  font-size: 13.5px;
 }
 
 /* Monospaced ledger totals divider */
@@ -1280,6 +1215,11 @@ tr.table-row-hover:hover {
   }
 }
 
+html[lang="hi"],
+html[lang="hi"] body {
+  line-height: 1.6;
+}
+
 /* ── Global Accessibility & Forecourt Modes ── */
 html.easy-read {
   font-size: 18px;
@@ -1292,14 +1232,41 @@ html.density-compact table th {
   font-size: 0.75rem !important;
 }
 
+/* Dhoop Mode (Outdoor Sunlight High-Contrast): pure white bg, near-black text, 2px borders, zero shadows/tints, text one size up */
 html.sunlight-mode {
+  font-size: 18px;
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --muted: #ffffff;
+  --muted-foreground: #111827;
+  --border: #111827;
   --pl-canvas: #ffffff;
   --pl-surface-1: #ffffff;
-  --pl-surface-2: #f1f5f9;
-  --pl-surface-3: #e2e8f0;
+  --pl-surface-2: #ffffff;
+  --pl-surface-3: #ffffff;
   --pl-ink: #000000;
-  --pl-ink-muted: #1e293b;
-  --pl-hairline: #94a3b8;
+  --pl-ink-muted: #111827;
+  --pl-ink-subtle: #111827;
+  --pl-hairline: #111827;
+  --pl-hairline-strong: #000000;
+}
+
+html.sunlight-mode * {
+  box-shadow: none !important;
+}
+
+html.sunlight-mode [class*="border"],
+html.sunlight-mode .pl-card {
+  border-width: 2px !important;
+  border-color: #111827 !important;
+}
+
+html.sunlight-mode main,
+html.sunlight-mode aside,
+html.sunlight-mode header {
+  background-color: #ffffff !important;
 }
 
 /* Sticky table headers across all data tables */
@@ -1432,7 +1399,8 @@ input[type="number"],
 .surface-card {
   background: var(--pl-surface-1);
   border: 1px solid var(--pl-hairline);
-  border-radius: 1rem;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04);
 }
 .dark .surface-card {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);

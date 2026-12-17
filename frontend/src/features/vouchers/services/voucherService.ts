@@ -53,11 +53,15 @@ class VoucherService {
   }
 
   async createVoucher(
-    data: CreateVoucherRequest
+    data: CreateVoucherRequest,
+    idempotencyKey?: string
   ): Promise<Voucher> {
     const response = await api.post<Voucher>(
       "/v1/vouchers",
-      data
+      data,
+      idempotencyKey
+        ? { headers: { "Idempotency-Key": idempotencyKey } }
+        : undefined
     );
 
     return response.data;

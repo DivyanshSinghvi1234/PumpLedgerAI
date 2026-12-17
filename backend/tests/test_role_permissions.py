@@ -115,3 +115,23 @@ class TestRolePermissions:
             }
         )
         assert resp.status_code != 403
+
+    def test_operator_blocked_from_sensitive_endpoints(self, client, operator_headers):
+        # Customer mutations, risk scores, dashboard, churn, settings write, and stock variances are Manager+ only
+        assert client.post("/api/v1/customers", headers=operator_headers, json={"name": "X"}).status_code == 403
+        assert client.get("/api/v1/customers/risk-scores", headers=operator_headers).status_code == 403
+        assert client.get("/api/v1/dashboard", headers=operator_headers).status_code == 403
+        assert client.get("/api/v1/analytics/churn", headers=operator_headers).status_code == 403
+        assert client.get("/api/v1/stock-variances/daily", headers=operator_headers).status_code == 403
+        assert client.post(
+            "/api/v1/settings/fuel_commission_rates",
+            headers=operator_headers,
+            json={"value": {"PETROL": 5}},
+        ).status_code == 403
+        assert client.post("/api/v1/vehicles", headers=operator_headers, json={"vehicle_number": "RJ14XX0001"}).status_code == 403
+
+        # Customer list for slip picker must redact outstanding_balance for OPERATOR
+        cust_resp = client.get("/api/v1/customers", headers=operator_headers)
+        assert cust_resp.status_code == 200
+        for item in cust_resp.json().get("items", []):
+            assert float(item["outstanding_balance"]) == 0.0

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.common.pagination import build_pagination
@@ -45,11 +45,17 @@ manager = [Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))]
 )
 def create_payment(
     data: PaymentCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return service.create(db, data, actor_id=current_user.id)
+        return service.create(
+            db,
+            data,
+            actor_id=current_user.id,
+            idempotency_key=idempotency_key,
+        )
     except CustomerNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -70,6 +76,7 @@ def create_payment(
 )
 def allocate_payment_fifo(
     data: PaymentFifoAllocateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -90,6 +97,7 @@ def allocate_payment_fifo(
             ),
             vehicle_number=data.vehicle_number,
             actor_id=current_user.id,
+            idempotency_key=idempotency_key,
         )
     except CustomerNotFoundError as exc:
         raise HTTPException(

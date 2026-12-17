@@ -6,7 +6,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 
 import FormActions from "@/components/forms/FormActions";
 import FormInput from "@/components/forms/FormInput";
-import FormSelect from "@/components/forms/FormSelect";
 import FormTextarea from "@/components/forms/FormTextarea";
 import FormDatePicker from "@/components/forms/FormDatePicker";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
@@ -26,6 +25,9 @@ interface CustomerOption {
 
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
+import { ConfirmSheet } from "@/components/common/ConfirmSheet";
+import { StatusBanner } from "@/components/common/StatusBanner";
+import { formatCurrency } from "@/lib/utils";
 
 // Enum values mirror the backend (app/core/enums.py).
 const PAYMENT_OPTIONS: { label: string; value: PaymentMode }[] = [
@@ -140,6 +142,7 @@ export default function PaymentForm({
   const [selectedUpiUuid, setSelectedUpiUuid] = useState("");
   const [customerBalance, setCustomerBalance] = useState<number | null>(null);
   const [dupRefWarning, setDupRefWarning] = useState<string | null>(null);
+  const [pendingSubmit, setPendingSubmit] = useState<PaymentFormData | null>(null);
 
   // Fetch customer's live outstanding balance for Overpayment warning
   useEffect(() => {
@@ -168,7 +171,7 @@ export default function PaymentForm({
       return;
     }
     const t = setTimeout(() => {
-      api.get("/pipeline/check-duplicate", { params: { reference_number: trimmed } })
+      api.get("/v1/pipeline/check-duplicate", { params: { reference_number: trimmed } })
         .then((res) => {
           if (res.data?.duplicate_reference) {
             setDupRefWarning(`Duplicate UTR/Ref # detected: ${(res.data.matches || []).join(", ")}`);
@@ -181,9 +184,40 @@ export default function PaymentForm({
     return () => clearTimeout(t);
   }, [refNum]);
 
+  function buildPaymentConfirmSummary(
+    custName: string,
+    amt: number,
+    mode: PaymentMode,
+    balance: number | null
+  ) {
+    const modeLabel =
+      mode === "CASH"
+        ? "cash"
+        : mode === "BANK"
+          ? "bank"
+          : mode;
+    const paidFmt = formatCurrency(amt);
+    if (balance === null) {
+      return `${custName || "Party"} se ${paidFmt} ${modeLabel} mila.`;
+    }
+    const remaining = balance - amt;
+    if (remaining < -0.01) {
+      const adv = formatCurrency(Math.abs(remaining));
+      return `${custName || "Party"} se ${paidFmt} ${modeLabel} mila. ${adv} advance rahega. Theek?`;
+    }
+    return `${custName || "Party"} se ${paidFmt} ${modeLabel} mila. Baaki ${formatCurrency(Math.max(0, remaining))} rahega.`;
+  }
+
   function submitForm(
     data: PaymentFormData
   ) {
+    setPendingSubmit(data);
+  }
+
+  function confirmPostPayment() {
+    if (!pendingSubmit) return;
+    const data = pendingSubmit;
+    setPendingSubmit(null);
     return onSubmit({
       customer_uuid: data.customer_uuid,
       amount: data.amount,
@@ -268,8 +302,22 @@ export default function PaymentForm({
         )}
 
         {customerBalance !== null && totalAmt > customerBalance && (
-          <div className="col-span-1 sm:col-span-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-            <strong>Overpayment — will stay as Advance:</strong> Customer due is ₹{customerBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}, so ₹{(totalAmt - customerBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })} will be recorded as unallocated advance.
+          <div className="col-span-1 sm:col-span-2">
+            <StatusBanner
+              tone="warning"
+              title={`${formatCurrency(totalAmt - customerBalance)} advance rahega. Theek?`}
+              description={`Customer baaki ${formatCurrency(customerBalance)} hai — extra paisa unallocated advance mein jayega.`}
+            />
+          </div>
+        )}
+
+        {customerUuid && totalAmt > 0 && (
+          <div className="col-span-1 sm:col-span-2">
+            <StatusBanner
+              tone={customerBalance !== null && totalAmt > customerBalance ? "warning" : "good"}
+              title={buildPaymentConfirmSummary(customerName, totalAmt, paymentMode, customerBalance)}
+              description="Purane bills FIFO order mein apne-aap settle honge."
+            />
           </div>
         )}
 
@@ -279,12 +327,29 @@ export default function PaymentForm({
           </div>
         )}
 
-        <FormSelect
-          label="Payment Mode"
-          options={PAYMENT_OPTIONS}
-          error={errors.payment_mode?.message}
-          {...register("payment_mode")}
-        />
+        <div className="col-span-1 sm:col-span-2 space-y-2">
+          <span className="block text-sm font-medium text-[#111827]">Payment Mode</span>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {PAYMENT_OPTIONS.map((opt) => {
+              const active = paymentMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setValue("payment_mode", opt.value, { shouldValidate: true })}
+                  className={`min-h-[48px] rounded-[12px] border px-2.5 text-sm font-bold transition cursor-pointer ${
+                    active
+                      ? "bg-[#C2410C] text-white border-[#C2410C]"
+                      : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#FFF7ED]"
+                  }`}
+                >
+                  {opt.value === "BANK" ? "Bank" : opt.value === "SPLIT" ? "Split" : opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <input type="hidden" {...register("payment_mode")} />
+        </div>
 
         {(paymentMode === "SPLIT") && (
           <>
@@ -360,6 +425,33 @@ export default function PaymentForm({
         submitLabel="Save Payment"
       />
 
+      <ConfirmSheet
+        open={Boolean(pendingSubmit)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setPendingSubmit(null);
+        }}
+        title="Paisa mila — pakka karein"
+        description={
+          pendingSubmit
+            ? buildPaymentConfirmSummary(
+                pendingSubmit.customer_name || customerName,
+                pendingSubmit.amount,
+                pendingSubmit.payment_mode,
+                customerBalance
+              )
+            : ""
+        }
+        consequenceNote="Purane credit bills FIFO se settle honge. Galat entry hone par Payments list se reverse kar sakte hain."
+        tone={
+          pendingSubmit && customerBalance !== null && pendingSubmit.amount > customerBalance
+            ? "warning"
+            : "good"
+        }
+        confirmLabel="Haan, save karein"
+        cancelLabel="Wapas jayein"
+        loading={loading}
+        onConfirm={confirmPostPayment}
+      />
     </form>
   );
 }

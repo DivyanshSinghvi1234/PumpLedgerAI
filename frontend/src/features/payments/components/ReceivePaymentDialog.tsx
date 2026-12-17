@@ -6,7 +6,7 @@ import PaymentForm from "./PaymentForm";
 
 import { useCreatePayment } from "../hooks/useCreatePayment";
 
-import type { CreatePaymentRequest } from "../types/payment";
+import type { CreatePaymentRequest, PaymentMode } from "../types/payment";
 
 interface CustomerOption {
   label: string;
@@ -17,12 +17,21 @@ interface Props {
   open: boolean;
   onOpenChange(open: boolean): void;
   customerOptions: CustomerOption[];
+  defaultValues?: {
+    customer_uuid?: string;
+    customer_name?: string;
+    amount?: number;
+    payment_mode?: PaymentMode;
+    vehicle_uuid?: string;
+    vehicle_number?: string;
+  };
 }
 
 export default function ReceivePaymentDialog({
   open,
   onOpenChange,
   customerOptions,
+  defaultValues,
 }: Props) {
   const createMutation = useCreatePayment();
 
@@ -44,12 +53,14 @@ export default function ReceivePaymentDialog({
     <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Receive Payment"
+      title={defaultValues?.customer_name ? `Paisa mila — ${defaultValues.customer_name}` : "Receive Payment"}
       dialogClassName="max-w-3xl bg-card p-6 shadow-xl"
     >
       <PaymentForm
+        key={`${defaultValues?.customer_uuid || "blank"}-${open ? "open" : "closed"}`}
         loading={createMutation.isPending}
         customerOptions={customerOptions}
+        defaultValues={defaultValues}
         onCancel={() =>
           onOpenChange(false)
         }

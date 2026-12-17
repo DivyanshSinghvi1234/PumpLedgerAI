@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { useTallyPreview, useExportTally, useMarkTallySynced, getStoredTallyMappings, getStoredTallyVoucherTypes } from "./hooks/useTally";
 import TallySettingsDialog from "./components/TallySettingsDialog";
+import CAPackCard from "@/features/reports/components/CAPackCard";
 import tallyService from "./services/tallyService";
 import type { TallyExportRequest } from "./types";
 
@@ -266,6 +267,8 @@ export default function TallyExportPage() {
           Configure Ledgers
         </button>
       </div>
+
+      <CAPackCard />
 
       {/* Mode Navigation tabs */}
       <div className="flex border-b border-border gap-2">

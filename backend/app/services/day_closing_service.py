@@ -719,7 +719,13 @@ class DayClosingService:
             db.delete(txn)
         closing.synced_bank_txn_ids = None
 
-    def reopen_closing(self, db: Session, closing_uuid: str, actor_id: int | None = None) -> DayClosing:
+    def reopen_closing(
+        self,
+        db: Session,
+        closing_uuid: str,
+        actor_id: int | None = None,
+        reason: str | None = None,
+    ) -> DayClosing:
         closing = db.scalar(select(DayClosing).where(DayClosing.uuid == closing_uuid))
         if not closing:
             raise ValueError("Day closing record not found.")
@@ -747,7 +753,11 @@ class DayClosingService:
             target_table="day_closings",
             target_id=str(closing.id),
             actor_id=actor_id,
-            new_values={"closing_date": closing.closing_date.isoformat(), "status": "DRAFT"},
+            new_values={
+                "closing_date": closing.closing_date.isoformat(),
+                "status": "DRAFT",
+                **({"reason": reason.strip()} if reason and reason.strip() else {}),
+            },
         )
         return closing
 

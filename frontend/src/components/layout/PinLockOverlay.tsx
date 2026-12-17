@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Lock, Delete } from "lucide-react";
 import { usePreferences } from "@/lib/preferences";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
@@ -14,51 +15,80 @@ export function PinLockOverlay({ locked, onUnlock }: Props) {
   const [entered, setEntered] = useState("");
   const [error, setError] = useState(false);
 
-  if (!locked) return null;
-
   const pushDigit = (d: string) => {
-    if (entered.length >= 4) return;
-    const next = entered + d;
-    setEntered(next);
-    setError(false);
-    if (next.length === 4) {
-      if (next === (pinCode || "1234")) {
-        setEntered("");
-        onUnlock();
-      } else {
-        setError(true);
-        setTimeout(() => setEntered(""), 450);
+    setEntered((prev) => {
+      if (prev.length >= 4) return prev;
+      const next = prev + d;
+      setError(false);
+      if (next.length === 4) {
+        if (next === (pinCode || "1234")) {
+          setTimeout(() => {
+            setEntered("");
+            onUnlock();
+          }, 0);
+        } else {
+          setError(true);
+          setTimeout(() => setEntered(""), 450);
+        }
       }
-    }
+      return next;
+    });
   };
 
-  return (
+  useEffect(() => {
+    if (!locked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) {
+        pushDigit(e.key);
+      } else if (e.key === "Backspace") {
+        setEntered((p) => p.slice(0, -1));
+      } else if (e.key === "Escape") {
+        setEntered("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [locked, pinCode]);
+
+  if (!locked) return null;
+
+  const overlay = (
     <div
-      className="fixed inset-0 flex items-center justify-center bg-canvas/95 backdrop-blur-md p-4"
+      className="fixed inset-0 flex items-center justify-center bg-[#F5F6F8]/95 backdrop-blur-md p-4"
       style={{ zIndex: 10000 }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Shift Quick-Switch Lock"
     >
-      <div className="w-full max-w-xs rounded-2xl border border-hairline bg-surface-1 p-6 shadow-2xl text-center space-y-5">
-        <div className="mx-auto h-12 w-12 rounded-2xl bg-fuel-amber/15 text-fuel-amber flex items-center justify-center">
+      <div className="w-full min-w-[290px] max-w-[340px] shrink-0 rounded-[16px] border border-[#D1D5DB] bg-white p-6 shadow-2xl text-center space-y-5">
+        <div className="mx-auto h-12 w-12 rounded-2xl bg-[#FFF7ED] text-[#C2410C] border border-[#C2410C]/20 flex items-center justify-center">
           <Lock size={22} />
         </div>
-        <div>
-          <h2 className="text-base font-bold text-ink">Shift Quick-Switch Lock</h2>
-          <p className="text-xs text-ink-muted mt-0.5">
-            {user?.full_name || user?.username} · Enter 4-digit PIN (default: 1234)
+        <div className="space-y-1">
+          <h2 className="text-lg font-bold text-[#111827] whitespace-nowrap">
+            Shift Quick-Switch Lock
+          </h2>
+          <p className="text-xs text-[#4B5563]">
+            {user?.full_name || user?.username || "User"} · Enter 4-digit PIN (default: 1234)
           </p>
+          {error && (
+            <p className="text-xs font-bold text-[#B91C1C]">
+              Galat PIN — dobara daalein
+            </p>
+          )}
         </div>
 
         {/* Dots */}
-        <div className="flex justify-center gap-3">
+        <div className="flex items-center justify-center gap-3.5 py-1">
           {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
-              className={`h-3.5 w-3.5 rounded-full border transition ${
+              className={`h-4 w-4 shrink-0 rounded-full border-2 transition ${
                 error
-                  ? "bg-rose-500 border-rose-500"
+                  ? "bg-[#B91C1C] border-[#B91C1C]"
                   : i < entered.length
-                  ? "bg-fuel-amber border-fuel-amber"
-                  : "border-hairline bg-surface-2"
+                    ? "bg-[#C2410C] border-[#C2410C]"
+                    : "border-[#D1D5DB] bg-[#F5F6F8]"
               }`}
             />
           ))}
@@ -71,7 +101,7 @@ export function PinLockOverlay({ locked, onUnlock }: Props) {
               key={n}
               type="button"
               onClick={() => pushDigit(n)}
-              className="h-12 rounded-xl border border-hairline bg-surface-2 text-base font-mono font-bold text-ink hover:bg-surface-3 cursor-pointer"
+              className="h-13 w-full rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] text-lg font-mono font-bold text-[#111827] hover:bg-[#FFF7ED] hover:border-[#C2410C]/40 active:scale-95 transition cursor-pointer"
             >
               {n}
             </button>
@@ -79,26 +109,32 @@ export function PinLockOverlay({ locked, onUnlock }: Props) {
           <button
             type="button"
             onClick={() => setEntered("")}
-            className="h-12 rounded-xl border border-hairline bg-surface-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+            className="h-13 w-full rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] text-xs font-bold text-[#4B5563] hover:text-[#111827] hover:bg-[#FEE2E2]/50 cursor-pointer"
           >
             Clear
           </button>
           <button
             type="button"
             onClick={() => pushDigit("0")}
-            className="h-12 rounded-xl border border-hairline bg-surface-2 text-base font-mono font-bold text-ink hover:bg-surface-3 cursor-pointer"
+            className="h-13 w-full rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] text-lg font-mono font-bold text-[#111827] hover:bg-[#FFF7ED] hover:border-[#C2410C]/40 active:scale-95 transition cursor-pointer"
           >
             0
           </button>
           <button
             type="button"
+            aria-label="Backspace"
             onClick={() => setEntered((p) => p.slice(0, -1))}
-            className="h-12 rounded-xl border border-hairline bg-surface-2 flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+            className="h-13 w-full rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] flex items-center justify-center text-[#4B5563] hover:text-[#111827] hover:bg-[#FFF7ED] cursor-pointer"
           >
-            <Delete size={18} />
+            <Delete size={20} />
           </button>
         </div>
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(overlay, document.body);
+  }
+  return overlay;
 }

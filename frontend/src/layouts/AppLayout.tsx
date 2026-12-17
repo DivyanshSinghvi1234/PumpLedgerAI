@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
-  BookOpen,
+  Camera,
+  ChevronRight,
+  Download,
+  FlaskConical,
   Fuel,
-  LayoutGrid,
+  Home,
+  Loader2,
+  Maximize2,
   Menu,
   Plus,
-  Maximize2,
-  Download,
-  Loader2,
-  FlaskConical,
-  ChevronRight,
+  ReceiptText,
+  Truck,
+  Users,
+  Wallet,
+  X,
 } from "lucide-react";
 
 import Sidebar from "../components/layout/Sidebar";
@@ -23,12 +28,16 @@ import { isAuthenticated } from "../features/auth/services/authService";
 import { useCurrentUser } from "../features/auth/hooks/useCurrentUser";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { usePreferences } from "@/lib/preferences";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function AppLayout() {
-  const { t } = useLanguage();
-  const { user } = useCurrentUser();
+  const { lang, setLang, t, needsLanguagePrompt, dismissLanguagePrompt } = useLanguage();
+  const { role } = useCurrentUser();
+  const isOperator = role === "OPERATOR";
+  const isOwner = role === "ADMIN";
   const location = useLocation();
   const { focusMode, setFocusMode, demoMode, setDemoMode } = usePreferences();
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
@@ -39,13 +48,6 @@ export default function AppLayout() {
       return saved !== null ? JSON.parse(saved) : true;
     } catch {
       return true;
-    }
-  });
-  const [sidebarMini, setSidebarMini] = useState(() => {
-    try {
-      return localStorage.getItem("sidebar_mini") === "true";
-    } catch {
-      return false;
     }
   });
 
@@ -87,223 +89,357 @@ export default function AppLayout() {
     };
   }, []);
 
-  const handleToggleSidebar = () => {
-    if (window.innerWidth >= 768) {
-      setSidebarMini((prev) => {
-        const next = !prev;
-        localStorage.setItem("sidebar_mini", String(next));
-        return next;
-      });
-      if (!sidebarOpen) setSidebarOpen(true);
-    } else {
-      setSidebarOpen((prev: boolean) => {
-        const next = !prev;
-        localStorage.setItem("sidebar_open", JSON.stringify(next));
-        return next;
-      });
-    }
-  };
-
   if (!isAuthenticated()) {
     return <Navigate to="/login" replace />;
-  }
-
-  // Role-based home redirect for Operators landing on /dashboard
-  if (user?.role === "OPERATOR" && location.pathname === "/dashboard") {
-    return <Navigate to="/dashboard/quick-entry" replace />;
   }
 
   const segments = location.pathname.split("/").filter(Boolean);
 
   return (
-    <div className="flex h-[100dvh] w-full max-w-full bg-canvas overflow-hidden">
+    <div className="flex flex-col h-[100dvh] w-full max-w-full bg-[#F5F6F8] dark:bg-canvas overflow-hidden">
       {!focusMode && (
-        <Sidebar
-          isOpen={sidebarOpen}
-          isMini={sidebarMini}
-          onClose={() => setSidebarOpen(false)}
+        <Navbar
+          onOpenCmdK={() => setCmdOpen(true)}
+          onLockPin={() => setPinLocked(true)}
         />
       )}
 
-      <div className="flex flex-1 min-w-0 flex-col overflow-hidden transition-all duration-300">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         {!focusMode && (
-          <Navbar
-            onMenuClick={handleToggleSidebar}
-            isSidebarOpen={sidebarOpen}
-            onOpenCmdK={() => setCmdOpen(true)}
-            onLockPin={() => setPinLocked(true)}
+          <Sidebar
+            isOpen={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
           />
         )}
 
-        <OfflineBanner />
+        <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
+          <OfflineBanner />
 
-        {/* Render Cold-Start Wake-Up Banner */}
-        {slowServer && (
-          <div className="bg-amber-500/15 border-b border-amber-500/30 px-3 py-2 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-300 flex items-center justify-center gap-2 text-center no-print">
-            <Loader2 size={14} className="animate-spin shrink-0" />
-            <span>Waking up server (~20s on free tier)... Your data is safe.</span>
-          </div>
-        )}
-
-        {/* Demo / Practice Mode Banner */}
-        {demoMode && (
-          <div className="bg-indigo-500/15 border-b border-indigo-500/30 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-indigo-500 flex flex-wrap items-center justify-between gap-2 no-print">
-            <span className="flex items-center gap-1.5">
-              <FlaskConical size={13} className="shrink-0" /> Practice / Demo Mode Active
-            </span>
-            <button
-              type="button"
-              onClick={() => setDemoMode(false)}
-              className="underline cursor-pointer"
-            >
-              Exit Practice Mode
-            </button>
-          </div>
-        )}
-
-        {/* PWA Install App Banner */}
-        {installPrompt && !installDismissed && (
-          <div className="bg-emerald-500/10 border-b border-emerald-500/30 px-3 py-2 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-2 no-print">
-            <span className="font-semibold text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
-              <Download size={14} className="shrink-0" /> Install PumpLedgerAI for native speed.
-            </span>
-            <div className="flex items-center gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={async () => {
-                  await installPrompt.prompt();
-                  setInstallPrompt(null);
-                }}
-                className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
-              >
-                Install App
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInstallDismissed(true);
-                  localStorage.setItem("pwa_install_dismissed", "true");
-                }}
-                className="text-ink-muted hover:text-ink cursor-pointer"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
-
-        <main className="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-canvas p-3 sm:p-5 lg:p-7">
-
-          {/* Focus Mode Exit Pill */}
-          {focusMode && (
-            <button
-              type="button"
-              onClick={() => setFocusMode(false)}
-              className="fixed top-3 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-1 px-3 py-1.5 text-xs font-bold text-ink shadow-lg hover:bg-surface-2 cursor-pointer no-print"
-            >
-              <Maximize2 size={12} /> Exit Focus Mode
-            </button>
-          )}
-
-          {/* Quick-Jump Breadcrumbs */}
-          {segments.length > 1 && !focusMode && (
-            <div className="relative z-10 mb-3 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted no-print">
-              <Link to="/dashboard" className="hover:text-ink font-medium">
-                {t("Dashboard")}
-              </Link>
-              {segments.slice(1).map((seg, i) => {
-                const to = "/" + segments.slice(0, i + 2).join("/");
-                const label = seg.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-                const isLast = i === segments.length - 2;
-                return (
-                  <span key={to} className="flex items-center gap-1.5">
-                    <ChevronRight size={11} />
-                    {isLast ? (
-                      <span className="font-semibold text-ink">{label}</span>
-                    ) : (
-                      <Link to={to} className="hover:text-ink">
-                        {label}
-                      </Link>
-                    )}
-                  </span>
-                );
-              })}
+          {/* Render Cold-Start Wake-Up Banner */}
+          {slowServer && (
+            <div className="bg-amber-500/15 border-b border-amber-500/30 px-3 py-2 text-[11px] sm:text-xs font-semibold text-amber-700 flex items-center justify-center gap-2 text-center no-print">
+              <Loader2 size={14} className="animate-spin shrink-0" />
+              <span>Waking up server (~20s on free tier)... Your data is safe.</span>
             </div>
           )}
 
-          <div
-            key={location.pathname}
-            className="relative page-enter min-w-0 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0"
-          >
-            <Outlet />
-          </div>
-        </main>
+          {/* Demo / Practice Mode Banner */}
+          {demoMode && (
+            <div className="bg-indigo-500/15 border-b border-indigo-500/30 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-indigo-600 flex flex-wrap items-center justify-between gap-2 no-print">
+              <span className="flex items-center gap-1.5">
+                <FlaskConical size={13} className="shrink-0" /> Practice / Demo Mode Active
+              </span>
+              <button
+                type="button"
+                onClick={() => setDemoMode(false)}
+                className="underline cursor-pointer"
+              >
+                Exit Practice Mode
+              </button>
+            </div>
+          )}
 
-        {/* PetroByte Mobile 5-Slot Bottom Navigation (Dashboards | Register | + Slip | Tanks | Modules) */}
-        {!focusMode && (
-          <nav className="md:hidden fixed bottom-2 left-2.5 right-2.5 z-40 flex items-center justify-around rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-1.5 py-1.5 mb-[env(safe-area-inset-bottom)] shadow-lg no-print">
-            {user?.role !== "OPERATOR" && (
+          {/* PWA Install App Banner */}
+          {installPrompt && !installDismissed && (
+            <div className="bg-emerald-500/10 border-b border-emerald-500/30 px-3 py-2 text-[11px] sm:text-xs flex flex-wrap items-center justify-between gap-2 no-print">
+              <span className="font-semibold text-emerald-700 flex items-center gap-1.5">
+                <Download size={14} className="shrink-0" /> Install PumpLedgerAI for native speed.
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await installPrompt.prompt();
+                    setInstallPrompt(null);
+                  }}
+                  className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                >
+                  Install App
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInstallDismissed(true);
+                    localStorage.setItem("pwa_install_dismissed", "true");
+                  }}
+                  className="text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          <main className="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#F5F6F8] p-3.5 sm:p-5 lg:p-6">
+            {/* First-Launch Per-User Language Picker */}
+            {needsLanguagePrompt && (
+              <div
+                data-no-translate="true"
+                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#F97316]/40 bg-[#FFF7ED] px-4 py-3 text-sm text-[#111827] no-print"
+              >
+                <span className="font-semibold">
+                  अपनी भाषा चुनें / Bhasha chunein / Choose language:
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(
+                    [
+                      { code: "hi", label: "हिंदी" },
+                      { code: "hinglish", label: "Hinglish" },
+                      { code: "en", label: "English" },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => setLang(opt.code)}
+                      className={`min-h-[40px] rounded-xl px-4 text-sm font-bold border transition cursor-pointer ${
+                        lang === opt.code
+                          ? "bg-[#C2410C] text-white border-[#C2410C]"
+                          : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#FFEDD5]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={dismissLanguagePrompt}
+                    aria-label="Dismiss language prompt"
+                    className="p-2 text-[#4B5563] hover:text-[#111827] cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {focusMode && (
+              <button
+                type="button"
+                onClick={() => setFocusMode(false)}
+                className="fixed top-3 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-1 px-3 py-1.5 text-xs font-bold text-ink shadow-lg hover:bg-surface-2 cursor-pointer no-print"
+              >
+                <Maximize2 size={12} /> Exit Focus Mode
+              </button>
+            )}
+
+            {/* Quick-Jump Breadcrumbs on secondary ERP pages */}
+            {segments.length > 1 && !focusMode && (
+              <div className="relative z-10 mb-3 flex flex-wrap items-center gap-1.5 text-[11px] text-[#6B7280] no-print">
+                <Link to="/dashboard" className="hover:text-[#F97316] font-medium">
+                  {t("Dashboard")}
+                </Link>
+                {segments.slice(1).map((seg, i) => {
+                  const to = "/" + segments.slice(0, i + 2).join("/");
+                  const label = seg.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+                  const isLast = i === segments.length - 2;
+                  return (
+                    <span key={to} className="flex items-center gap-1.5">
+                      <ChevronRight size={11} />
+                      {isLast ? (
+                        <span className="font-semibold text-[#111827] dark:text-ink">{label}</span>
+                      ) : (
+                        <Link to={to} className="hover:text-[#F97316]">
+                          {label}
+                        </Link>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            <div
+              key={location.pathname}
+              className="relative page-enter min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0"
+            >
+              <Outlet />
+            </div>
+          </main>
+        </div>
+      </div>
+
+      {/* Role-Based Mobile Bottom Navigation (Blueprint Section 2) */}
+      {!focusMode && (
+        <nav
+          aria-label="Mobile Navigation"
+          data-no-translate="true"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-[#D1D5DB] bg-white px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(17,24,39,0.06)] no-print"
+        >
+          {isOperator ? (
+            <>
               <NavLink
-                to="/dashboard/business"
+                to="/dashboard/slips"
+                data-tour="nav-slips"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl transition-colors ${
-                    isActive ? "bg-blue-600/10 text-[#2563EB] dark:text-sky-400" : "text-ink-muted"
+                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
-                <LayoutGrid size={17} />
-                <span>Dashboards</span>
+                <ReceiptText size={20} />
+                <span>Slip lo · पर्ची</span>
               </NavLink>
-            )}
 
-            <NavLink
-              to="/dashboard"
-              end
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl transition-colors ${
-                  isActive ? "bg-blue-600/10 text-[#2563EB] dark:text-sky-400" : "text-ink-muted"
-                }`
-              }
-            >
-              <BookOpen size={17} />
-              <span>{t("Register")}</span>
-            </NavLink>
-
-            <NavLink
-              to="/dashboard/slips"
-              data-tour="nav-slips"
-              aria-label="Scan or Quick Slip"
-              className="flex h-11 w-12 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm active:scale-95 transition-transform"
-              title="Scan or Quick Slip"
-            >
-              <Plus size={20} strokeWidth={2.5} />
-            </NavLink>
-
-            {user?.role !== "OPERATOR" && (
+              <NavLink
+                to="/dashboard"
+                end
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Home size={20} />
+                <span>Meri shift · मेरी शिफ्ट</span>
+              </NavLink>
+            </>
+          ) : isOwner ? (
+            <>
+              <NavLink
+                to="/dashboard"
+                end
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Home size={19} />
+                <span>Home</span>
+              </NavLink>
+              <NavLink
+                to="/dashboard/money"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Wallet size={19} />
+                <span>Paisa</span>
+              </NavLink>
+              <NavLink
+                to="/dashboard/customers"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Users size={19} />
+                <span>Udhaar</span>
+              </NavLink>
               <NavLink
                 to="/dashboard/inventory"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl transition-colors ${
-                    isActive ? "bg-blue-600/10 text-[#2563EB] dark:text-sky-400" : "text-ink-muted"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
-                <Fuel size={17} />
-                <span>{t("Tanks")}</span>
+                <Fuel size={19} />
+                <span>Tank</span>
               </NavLink>
-            )}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
+              >
+                <Menu size={19} />
+                <span>Aur</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <NavLink
+                to="/dashboard"
+                end
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Home size={19} />
+                <span>Aaj</span>
+              </NavLink>
+              <NavLink
+                to="/dashboard/customers"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Users size={19} />
+                <span>Udhaar</span>
+              </NavLink>
+              <button
+                type="button"
+                onClick={() => setQuickAddOpen(true)}
+                aria-label="Quick Add"
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-[#C2410C] text-white shadow-md hover:bg-[#9A3412] cursor-pointer"
+              >
+                <Plus size={22} />
+              </button>
+              <NavLink
+                to="/dashboard/inventory"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
+                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Fuel size={19} />
+                <span>Tank</span>
+              </NavLink>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
+              >
+                <Menu size={19} />
+                <span>Aur</span>
+              </button>
+            </>
+          )}
+        </nav>
+      )}
 
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl text-ink-muted hover:text-ink cursor-pointer"
-            >
-              <Menu size={17} />
-              <span>Modules</span>
-            </button>
-          </nav>
-        )}
-      </div>
+      {/* Manager Quick Add Sheet */}
+      <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>
+        <DialogContent className="bg-white border border-[#D1D5DB] rounded-[16px] sm:max-w-[400px] p-5">
+          <DialogHeader>
+            <DialogTitle className="text-[20px] font-bold text-[#111827]">Add Entry</DialogTitle>
+          </DialogHeader>
+          <div className="grid grid-cols-1 gap-2.5 pt-2">
+            {[
+              { label: "Slip photo", sub: "Camera / Upload slip", to: "/dashboard/slips", icon: Camera },
+              { label: "Udhaar diya", sub: "Credit sale entry", to: "/dashboard/slips?tab=quick", icon: ReceiptText },
+              { label: "Paisa mila", sub: "Record payment received", to: "/dashboard/customers?tab=payments", icon: Wallet },
+              { label: "Kharcha", sub: "Daily register expense", to: "/dashboard/register", icon: Plus },
+              { label: "Tanker aaya", sub: "Tanker delivery entry", to: "/dashboard/inventory?tab=deliveries", icon: Truck },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  onClick={() => setQuickAddOpen(false)}
+                  className="flex items-center gap-3 rounded-[14px] border border-[#D1D5DB] bg-white px-4 py-3 hover:bg-[#FFF7ED] transition min-h-[52px]"
+                >
+                  <Icon size={20} className="text-[#C2410C] shrink-0" />
+                  <div>
+                    <p className="text-base font-bold text-[#111827]">{item.label}</p>
+                    <p className="text-xs text-[#4B5563]">{item.sub}</p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
       <PinLockOverlay locked={pinLocked} onUnlock={() => setPinLocked(false)} />

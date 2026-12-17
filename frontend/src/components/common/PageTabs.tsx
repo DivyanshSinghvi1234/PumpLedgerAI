@@ -40,8 +40,8 @@ export function PageTabs<T extends string>({
       className={cn(
         "no-scrollbar flex items-center gap-1 overflow-x-auto max-w-full",
         variant === "underline"
-          ? "rounded-xl border border-hairline bg-surface-2/70 p-1 md:rounded-none md:border-0 md:border-b md:border-hairline md:bg-transparent md:p-0 md:gap-5"
-          : "rounded-xl border border-hairline bg-surface-2/85 p-1 sm:w-fit",
+          ? "rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1 md:rounded-none md:border-0 md:border-b md:border-[#E5E7EB] md:bg-transparent md:p-0 md:gap-5"
+          : "rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1 sm:w-fit",
         className
       )}
     >
@@ -81,8 +81,8 @@ export function PageTabs<T extends string>({
                 : cn(
                     "rounded-lg px-3.5 sm:min-h-[36px] py-2 sm:py-1.5",
                     isActive
-                      ? "bg-[#2563EB] text-white font-semibold shadow-xs"
-                      : "text-ink-muted hover:text-ink font-medium hover:bg-surface-1"
+                      ? "bg-[#F97316] text-white font-semibold shadow-xs"
+                      : "text-[#6B7280] hover:text-[#111827] font-medium hover:bg-white"
                   )
             )}
           >

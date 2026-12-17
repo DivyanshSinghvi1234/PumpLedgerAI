@@ -66,6 +66,8 @@ export interface TankerDeliveryCreate {
   payment_mode?: string;
   bank_account_uuid?: string | null;
   ignore_capacity?: boolean;
+  dip_before_liters?: number;
+  dip_after_liters?: number;
 }
 
 export interface PriceSchedule {

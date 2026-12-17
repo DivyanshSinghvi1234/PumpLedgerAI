@@ -1,25 +1,30 @@
 import { useRef, useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Upload,
   Camera,
   Sparkles,
   FileImage,
+  Flashlight,
+  Keyboard,
   X,
 } from "lucide-react";
 
 import PageHeader from "@/components/common/PageHeader";
+import { BigButton, StatusBanner } from "@/components/common";
 
 import {
   uploadInvoices,
   uploadErrorMessage,
 } from "./services/uploadService";
+import { checkSlipImageQuality, type SlipQualityResult } from "./utils/imageQuality";
 
 const MAX_BATCH_SIZE = 30;
 
 type SelectedImage = {
   file: File;
   preview: string;
+  quality?: SlipQualityResult;
 };
 
 export default function UploadPage() {
@@ -38,14 +43,17 @@ export default function UploadPage() {
 
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraLoading, setCameraLoading] = useState(false);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
 
   useEffect(() => {
     return () => {
       stopCamera();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function handleFiles(files: Iterable<File>) {
+  async function handleFiles(files: Iterable<File>) {
     const incoming = Array.from(files).filter((file) => file.type.startsWith("image/"));
     const remaining = MAX_BATCH_SIZE - images.length;
 
@@ -58,34 +66,34 @@ export default function UploadPage() {
       return;
     }
 
-    const accepted = incoming.slice(0, remaining).map((file) => ({
-      file,
-      preview: URL.createObjectURL(file),
-    }));
-    setImages((current) => [...current, ...accepted]);
+    const slice = incoming.slice(0, remaining);
+    const evaluated = await Promise.all(
+      slice.map(async (file) => ({
+        file,
+        preview: URL.createObjectURL(file),
+        quality: await checkSlipImageQuality(file),
+      }))
+    );
+    setImages((current) => [...current, ...evaluated]);
     setError("");
     stopCamera();
 
     if (incoming.length > remaining) {
-      setError(`Only the first ${remaining} image${remaining === 1 ? "" : "s"} were added; the batch limit is ${MAX_BATCH_SIZE}.`);
+      setError(
+        `Only the first ${remaining} image${remaining === 1 ? "" : "s"} were added; the batch limit is ${MAX_BATCH_SIZE}.`
+      );
     }
   }
 
-  function handleChange(
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) {
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files?.length) return;
-
-    handleFiles(e.target.files);
-
+    void handleFiles(e.target.files);
     e.target.value = "";
   }
 
   async function openCamera() {
     setError("");
-    const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    
-    if (isMobile) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       cameraInputRef.current?.click();
       return;
     }
@@ -96,14 +104,35 @@ export default function UploadPage() {
         video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
       });
       setCameraStream(stream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
+      const videoTrack = stream.getVideoTracks()[0];
+      const caps = (videoTrack?.getCapabilities?.() ?? {}) as { torch?: boolean };
+      setTorchSupported(Boolean(caps.torch));
+      setTorchOn(false);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      }, 40);
     } catch (err) {
-      console.error("Webcam stream access failed, using file fallback:", err);
-      fileInputRef.current?.click();
+      console.error("Camera stream unavailable, using file capture fallback:", err);
+      cameraInputRef.current?.click();
     } finally {
       setCameraLoading(false);
+    }
+  }
+
+  async function toggleTorch() {
+    if (!cameraStream) return;
+    const track = cameraStream.getVideoTracks()[0];
+    if (!track?.applyConstraints) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
     }
   }
 
@@ -111,6 +140,8 @@ export default function UploadPage() {
     if (cameraStream) {
       cameraStream.getTracks().forEach((t) => t.stop());
       setCameraStream(null);
+      setTorchOn(false);
+      setTorchSupported(false);
     }
   }
 
@@ -125,24 +156,25 @@ export default function UploadPage() {
     if (!ctx) return;
     ctx.drawImage(video, 0, 0);
 
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const file = new File([blob], `capture-${Date.now()}.jpg`, {
-        type: "image/jpeg",
-      });
-      handleFiles([file]);
-    }, "image/jpeg", 0.92);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const file = new File([blob], `capture-${Date.now()}.jpg`, {
+          type: "image/jpeg",
+        });
+        void handleFiles([file]);
+      },
+      "image/jpeg",
+      0.92
+    );
   }
 
-  function handleDrop(
-    e: React.DragEvent<HTMLDivElement>,
-  ) {
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setDragActive(false);
 
     if (!e.dataTransfer.files?.length) return;
-
-    handleFiles(e.dataTransfer.files);
+    void handleFiles(e.dataTransfer.files);
   }
 
   async function handleUpload() {
@@ -152,13 +184,11 @@ export default function UploadPage() {
       setLoading(true);
       setError("");
 
-      // Compress and resize image client-side to save bandwidth and reduce upload latency
       const resizedImages = await Promise.all(
-        images.map(({ file }) => resizeImage(file, 1600)),
+        images.map(({ file }) => resizeImage(file, 1600))
       );
       const results = await uploadInvoices(resizedImages);
 
-      // Clean storage on successful upload
       sessionStorage.removeItem("saved_image_base64");
       sessionStorage.removeItem("saved_image_name");
       sessionStorage.removeItem("saved_image_type");
@@ -182,20 +212,40 @@ export default function UploadPage() {
     setError("");
   }
 
-  return (
-    <div className="space-y-6 sm:space-y-8 max-w-3xl">
+  const qualityIssues = images.filter((img) => img.quality && !img.quality.ok);
 
+  return (
+    <div className="space-y-5 max-w-3xl">
       <PageHeader
-        title="Upload Invoice"
-        description="Drag & drop or capture an invoice image for AI-powered OCR extraction."
+        title="Scan Slip / Camera"
+        description="Seedha photo lein, blur/roshni check karein, aur verify karke save karein."
       />
 
-      {/* Drop zone */}
+      {/* Primary Camera Shutter + Always-visible Manual Fallback */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <BigButton
+          variant="primary"
+          fullWidth
+          loading={cameraLoading}
+          onClick={openCamera}
+          icon={<Camera size={22} />}
+        >
+          {cameraLoading ? "Camera khul raha hai..." : "Camera se photo lein"}
+        </BigButton>
+
+        <Link to="/dashboard/slips?tab=quick">
+          <BigButton variant="secondary" fullWidth icon={<Keyboard size={20} />}>
+            Haath se bharein
+          </BigButton>
+        </Link>
+      </div>
+
+      {/* Drop / Gallery Zone */}
       <div
-        className={`surface-card relative flex min-h-[168px] cursor-pointer flex-col items-center justify-center border-2 border-dashed p-5 text-center transition-all duration-200 ${
+        className={`rounded-[14px] relative flex min-h-[148px] cursor-pointer flex-col items-center justify-center border-2 border-dashed bg-white p-5 text-center transition-all ${
           dragActive
-            ? "drag-zone-active border-primary"
-            : "border-hairline-strong hover:border-ink-tertiary"
+            ? "border-[#C2410C] bg-[#FFF7ED]"
+            : "border-[#D1D5DB] hover:border-[#9CA3AF]"
         }`}
         onClick={() => fileInputRef.current?.click()}
         onDrop={handleDrop}
@@ -205,94 +255,79 @@ export default function UploadPage() {
         }}
         onDragLeave={() => setDragActive(false)}
       >
-        <div className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-          dragActive ? "bg-primary/15 text-primary" : "bg-surface-2 border border-hairline text-ink-subtle"
-        }`}>
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
           <Upload size={20} />
         </div>
 
-        <p className="mt-3 text-sm font-semibold text-ink">
-          Tap to pick from Gallery or drag &amp; drop up to {MAX_BATCH_SIZE} slips
+        <p className="mt-3 text-base font-semibold text-[#111827]">
+          Gallery se chunein ya yahan drop karein (max {MAX_BATCH_SIZE})
         </p>
 
-        <p className="mt-1.5 text-[10px] font-mono text-ink-subtle uppercase tracking-wider">
-          Supports JPG, PNG, WEBP · Max 10MB
+        <p className="mt-1 text-xs text-[#4B5563]">
+          JPG, PNG, WEBP · Max 10MB
         </p>
       </div>
 
-      {/* Scan with camera button */}
-      <div className="w-full">
-        <button
-          type="button"
-          onClick={openCamera}
-          disabled={cameraLoading}
-          className="flex w-full min-h-[56px] items-center justify-center gap-3 rounded-xl border border-primary/35 bg-primary/10 hover:bg-primary/15 text-primary px-5 py-4 text-base sm:text-lg font-bold transition cursor-pointer disabled:opacity-50"
-        >
-          {cameraLoading ? (
-            <svg className="h-6 w-6 animate-spin text-fuel-amber" viewBox="0 0 24 24" fill="none">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-            </svg>
-          ) : (
-            <Camera size={24} />
-          )}
-          {cameraLoading ? "Opening camera..." : "Scan with Camera"}
-        </button>
-      </div>
-
-      {/* Camera preview */}
+      {/* Full-Screen Slip-Framed Camera Overlay */}
       {cameraStream && (
-        <div className="rounded-xl border border-hairline bg-surface-1 overflow-hidden animate-fade-in-up">
-          <div className="flex items-center justify-between border-b border-hairline px-5 py-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-fuel-amber/10 text-fuel-amber">
-                <Camera size={16} />
-              </div>
-              <p className="text-sm font-medium text-ink">Camera preview</p>
+        <div className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between">
+          <div className="flex items-center justify-between px-4 py-3 bg-black/70">
+            <span className="text-base font-bold">Slip ko orange frame mein rakhein</span>
+            <div className="flex items-center gap-2">
+              {torchSupported && (
+                <button
+                  type="button"
+                  onClick={toggleTorch}
+                  className={`min-h-[44px] min-w-[44px] rounded-xl px-3 flex items-center gap-1.5 text-sm font-semibold border cursor-pointer ${
+                    torchOn
+                      ? "bg-[#F97316] text-white border-[#F97316]"
+                      : "bg-white/10 text-white border-white/30"
+                  }`}
+                >
+                  <Flashlight size={18} />
+                  <span>Torch</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={stopCamera}
+                aria-label="Close camera"
+                className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 flex items-center justify-center cursor-pointer"
+              >
+                <X size={20} />
+              </button>
             </div>
-            <button
-              onClick={stopCamera}
-              className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-surface-3 text-ink-subtle hover:text-ink transition cursor-pointer"
-            >
-              <X size={14} />
-            </button>
           </div>
 
-          <div className="p-4">
+          <div className="relative flex-1 flex items-center justify-center overflow-hidden p-4">
             <video
               ref={videoRef}
               autoPlay
               playsInline
-              className="max-h-[50vh] w-full rounded-lg object-contain bg-black"
+              className="h-full w-full object-contain"
+            />
+            {/* Slip-shaped viewfinder guide */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 sm:inset-x-auto sm:w-[340px] top-8 bottom-8 rounded-2xl border-2 border-[#F97316] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
             />
           </div>
 
-          <div className="border-t border-hairline px-5 py-4">
-            <button
+          <div className="p-4 bg-black/80 flex items-center justify-center">
+            <BigButton
+              variant="primary"
               onClick={captureSnapshot}
-              className="shine mx-auto flex items-center gap-2 rounded-lg bg-gradient-to-r from-fuel-amber to-fuel-orange hover:from-fuel-gold hover:to-fuel-amber px-6 py-2.5 text-sm font-bold text-canvas transition shadow-lg shadow-fuel-amber/20 cursor-pointer"
+              icon={<Camera size={22} />}
+              className="w-full max-w-sm"
             >
-              <Camera size={16} />
-              Capture Photo
-            </button>
+              Photo lein (Capture)
+            </BigButton>
           </div>
-          {loading && (
-            <div className="space-y-1.5 pt-2">
-              <div className="flex justify-between text-xs text-ink-muted font-mono">
-                <span>Scanning {images.length} slip(s) with Gemini AI...</span>
-                <span>Please wait</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                <div className="h-full w-2/3 bg-fuel-amber animate-pulse rounded-full" />
-              </div>
-            </div>
-          )}
         </div>
       )}
 
       <canvas ref={canvasRef} hidden />
 
-      {/* Hidden inputs */}
       <input
         ref={fileInputRef}
         hidden
@@ -310,78 +345,99 @@ export default function UploadPage() {
         onChange={handleChange}
       />
 
+      {qualityIssues.length > 0 && (
+        <StatusBanner
+          tone="warning"
+          title="Dobara photo lein — kuch photos saaf nahi hain"
+          description={qualityIssues[0]?.quality?.message || undefined}
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setImages((curr) => curr.filter((img) => !img.quality || img.quality.ok));
+              }}
+              className="rounded-xl border border-[#92400E]/35 bg-white px-3 py-1.5 text-xs font-bold text-[#92400E] cursor-pointer"
+            >
+              Kharaab photos hatayein
+            </button>
+          }
+        />
+      )}
+
       {/* Preview card */}
       {images.length > 0 && (
-        <div className="rounded-xl border border-hairline bg-surface-1 overflow-hidden animate-fade-in-up">
-          {/* Preview header */}
-          <div className="flex items-center justify-between border-b border-hairline px-5 py-3">
+        <div className="rounded-[14px] border border-[#D1D5DB] bg-white overflow-hidden">
+          <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-fuel-amber/10 text-fuel-amber">
-                <FileImage size={16} />
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF7ED] text-[#C2410C]">
+                <FileImage size={18} />
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-ink">{images.length} image{images.length === 1 ? "" : "s"} ready to scan</p>
-                <p className="text-[11px] text-ink-subtle font-mono">They will be processed one at a time.</p>
+              <div>
+                <p className="text-base font-bold text-[#111827]">
+                  {images.length} photo taiyar
+                </p>
+                <p className="text-xs text-[#4B5563]">
+                  Scan karke 4 main fields verify karein.
+                </p>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
-            {images.map(({ file, preview }, index) => (
-              <div key={preview} className="relative overflow-hidden rounded-lg border border-hairline bg-surface-2">
-                <img src={preview} alt={`Invoice ${index + 1} preview`} className="h-32 w-full object-cover" />
-                <div className="p-2 pr-8">
-                  <p className="truncate text-xs font-medium text-ink">{file.name}</p>
-                  <p className="text-[10px] text-ink-subtle">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+            {images.map(({ file, preview, quality }, index) => {
+              const bad = quality && !quality.ok;
+              return (
+                <div
+                  key={preview}
+                  className={`relative overflow-hidden rounded-[12px] border bg-[#F9FAFB] ${
+                    bad ? "border-[#92400E] ring-2 ring-[#FEF3C7]" : "border-[#D1D5DB]"
+                  }`}
+                >
+                  <img
+                    src={preview}
+                    alt={`Invoice ${index + 1} preview`}
+                    className="h-36 w-full object-cover"
+                  />
+                  <div className="p-2 pr-8 space-y-0.5">
+                    <p className="truncate text-xs font-semibold text-[#111827]">{file.name}</p>
+                    {bad ? (
+                      <p className="text-[11px] font-bold text-[#92400E]">
+                        ⚠ Dobara photo lein
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[#15803D] font-semibold">✓ Saaf hai</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeImage(index)}
+                    aria-label={`Remove ${file.name}`}
+                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg bg-white/95 text-[#111827] border border-[#D1D5DB] cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
                 </div>
-                <button type="button" onClick={() => removeImage(index)} aria-label={`Remove ${file.name}`} className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-md bg-surface-1/90 text-ink-subtle hover:text-ink">
-                  <X size={14} />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          {/* Action bar */}
-          <div className="border-t border-hairline px-5 py-4 flex items-center justify-between gap-4">
-            {error && (
-              <div className="flex-1 rounded-lg bg-error-muted border border-error/20 px-3 py-2 text-xs font-medium text-error flex items-center gap-2">
-                <span className="flex h-1.5 w-1.5 rounded-full bg-error" />
-                {error}
-              </div>
-            )}
+          <div className="border-t border-[#E5E7EB] px-4 py-4 space-y-3">
+            {error && <StatusBanner tone="problem" title={error} />}
 
-            <button
-              onClick={handleUpload}
-              disabled={loading}
-              className="shine ml-auto flex items-center gap-2 rounded-lg bg-gradient-to-r from-fuel-amber to-fuel-orange hover:from-fuel-gold hover:to-fuel-amber px-6 py-2.5 text-sm font-bold text-canvas disabled:opacity-50 transition shadow-lg shadow-fuel-amber/20 cursor-pointer"
-            >
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Processing {images.length} image{images.length === 1 ? "" : "s"}...
-                </span>
-              ) : (
-                <>
-                  <Sparkles size={16} />
-                  PROCESS {images.length} INVOICE{images.length === 1 ? "" : "S"}
-                </>
-              )}
-            </button>
-          </div>
-          {loading && (
-            <div className="space-y-1.5 pt-2">
-              <div className="flex justify-between text-xs text-ink-muted font-mono">
-                <span>Scanning {images.length} slip(s) with Gemini AI...</span>
-                <span>Please wait</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-                <div className="h-full w-2/3 bg-fuel-amber animate-pulse rounded-full" />
-              </div>
+            <div className="flex flex-col sm:flex-row gap-3 justify-end">
+              <BigButton
+                variant="primary"
+                loading={loading}
+                onClick={handleUpload}
+                icon={<Sparkles size={18} />}
+                className="sm:min-w-[240px]"
+              >
+                {loading
+                  ? `Scan ho raha hai (${images.length})...`
+                  : `Slip scan karein (${images.length})`}
+              </BigButton>
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>
@@ -390,12 +446,9 @@ export default function UploadPage() {
 
 /**
  * Client-side image resizing and compression utility.
- * Shrinks images to a maximum dimension while maintaining aspect ratio
- * and compresses them to JPEG to save upload bandwidth.
  */
 function resizeImage(file: File, maxDimension: number): Promise<File> {
   return new Promise((resolve) => {
-    // If the file is not an image or is already small, skip resizing
     if (!file.type.startsWith("image/") || file.size < 200 * 1024) {
       resolve(file);
       return;
@@ -442,7 +495,7 @@ function resizeImage(file: File, maxDimension: number): Promise<File> {
             resolve(resizedFile);
           },
           "image/jpeg",
-          0.85 // 85% JPEG quality gives optimal clarity vs file size ratio
+          0.85
         );
       };
       img.onerror = () => resolve(file);

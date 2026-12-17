@@ -400,6 +400,11 @@ export default function CustomerLedgerPage() {
             open={payDialogOpen}
             onOpenChange={setPayDialogOpen}
             customerOptions={[{ label: data.customer_name, value: customerUuid }]}
+            defaultValues={{
+              customer_uuid: customerUuid,
+              customer_name: data.customer_name,
+              amount: Number(data.closing_balance) > 0 ? Number(data.closing_balance) : undefined,
+            }}
           />
         </>
       )}

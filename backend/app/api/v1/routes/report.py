@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.common.csv_export import csv_streaming_response
@@ -18,6 +18,7 @@ from app.schemas.report import (
     PnLReportResponse,
     VoucherReportResponse,
 )
+from app.services.ca_pack_service import CAPackService
 from app.services.report_service import ReportService
 
 router = APIRouter(
@@ -304,3 +305,48 @@ def cash_flow_report(
     db: Session = Depends(get_db),
 ):
     return service.cash_flow_report(db, from_date=from_date, to_date=to_date)
+
+
+ca_pack_service = CAPackService()
+
+
+@router.get(
+    "/ca-pack/preflight",
+    dependencies=manager,
+)
+def ca_pack_preflight(
+    month: str | None = Query(default=None, description="Billing month YYYY-MM"),
+    db: Session = Depends(get_db),
+):
+    try:
+        return ca_pack_service.get_preflight(db, month=month)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/ca-pack/download",
+    dependencies=manager,
+)
+def ca_pack_download(
+    month: str | None = Query(default=None, description="Billing month YYYY-MM"),
+    db: Session = Depends(get_db),
+):
+    try:
+        filename, payload = ca_pack_service.build_ca_pack_zip(db, month=month)
+        return Response(
+            content=payload,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f"attachment; filename={filename}",
+                "Access-Control-Expose-Headers": "Content-Disposition",
+            },
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc

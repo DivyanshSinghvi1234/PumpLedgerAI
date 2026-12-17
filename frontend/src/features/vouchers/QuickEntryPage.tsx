@@ -2,11 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Zap, Camera, Fuel, CheckCircle2, Moon, AlertTriangle, CloudOff, Hand, Calculator } from "lucide-react";
+import { Zap, Camera, Fuel, CheckCircle2, Moon, AlertTriangle, CloudOff, Hand, Calculator, Printer } from "lucide-react";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
+import { VoiceInputButton } from "@/components/common/VoiceInputButton";
+import { ThermalReceiptSheet } from "@/components/common/ThermalReceiptSheet";
+import type { ThermalSlipData } from "@/lib/thermalPrint";
 import { usePreferences } from "@/lib/preferences";
 import { evalMathExpression, formatVehiclePlate, numberToIndianWords, playSaveChime } from "@/lib/formatters";
-import { enqueueOfflineTransaction, getOfflineQueue, subscribeOfflineQueue } from "@/lib/offlineQueue";
+import {
+  enqueueOfflineTransaction,
+  generateIdempotencyKey,
+  getOfflineQueue,
+  subscribeOfflineQueue,
+} from "@/lib/offlineQueue";
 
 import PageHeader from "@/components/common/PageHeader";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
@@ -66,6 +74,8 @@ export default function QuickEntryPage() {
   const [keypadOpen, setKeypadOpen] = useState(false);
   const [saveFlash, setSaveFlash] = useState(false);
   const [offlineCount, setOfflineCount] = useState<number>(() => getOfflineQueue().length);
+  const [thermalSlip, setThermalSlip] = useState<ThermalSlipData | null>(null);
+  const [thermalOpen, setThermalOpen] = useState(false);
 
   useEffect(() => {
     return subscribeOfflineQueue((q) => setOfflineCount(q.length));
@@ -145,11 +155,14 @@ export default function QuickEntryPage() {
     const items = nozzleForm?.items ?? [];
     const byFuel: Record<string, number> = {};
     for (const n of items) {
+      if (n.closing_reading == null) continue;
       const open = Number(n.opening_reading ?? 0);
-      const close = Number(n.closing_reading ?? open);
+      const close = Number(n.closing_reading);
       const test = Number(n.testing ?? 0);
-      const net = Math.max(0, close - open - test);
-      byFuel[n.fuel_type] = (byFuel[n.fuel_type] || 0) + net;
+      const net = close - open - test;
+      if (net >= 0) {
+        byFuel[n.fuel_type] = (byFuel[n.fuel_type] || 0) + net;
+      }
     }
     return Object.entries(byFuel);
   }, [nozzleForm]);
@@ -174,15 +187,28 @@ export default function QuickEntryPage() {
         vehicle_number: vehicleNumber.trim() ? formatVehiclePlate(vehicleNumber.trim()) : undefined,
         bank_account_uuid: paymentMode === "UPI" && bankUuid ? bankUuid : undefined,
       };
+      const idempotencyKey = generateIdempotencyKey();
       if (!navigator.onLine) {
-        enqueueOfflineTransaction("VOUCHER", "/v1/vouchers", payload, `Quick slip ${payload.invoice_number}`);
+        enqueueOfflineTransaction(
+          "VOUCHER",
+          "/v1/vouchers",
+          payload,
+          `Quick slip ${payload.invoice_number}`,
+          { idempotencyKey }
+        );
         return { ...payload, uuid: "", __offline: true } as any;
       }
       try {
-        return await voucherService.createVoucher(payload);
+        return await voucherService.createVoucher(payload, idempotencyKey);
       } catch (err: any) {
-        if (!err?.response) {
-          enqueueOfflineTransaction("VOUCHER", "/v1/vouchers", payload, `Quick slip ${payload.invoice_number}`);
+        if (!err?.response || err.response.status >= 500) {
+          enqueueOfflineTransaction(
+            "VOUCHER",
+            "/v1/vouchers",
+            payload,
+            `Quick slip ${payload.invoice_number}`,
+            { idempotencyKey }
+          );
           return { ...payload, uuid: "", __offline: true } as any;
         }
         throw err;
@@ -192,6 +218,18 @@ export default function QuickEntryPage() {
       playSaveChime(soundEnabled);
       setSaveFlash(true);
       setTimeout(() => setSaveFlash(false), 700);
+      setThermalSlip({
+        stationName: "PumpLedger Fuel Station",
+        slipNumber: (created as any)?.invoice_number || undefined,
+        dateStr: businessDate,
+        fuelType,
+        quantityLiters: Number(liters || 0),
+        ratePerLiter: Number(rate || 0),
+        totalAmount: Number(totalAmount || 0),
+        paymentMode,
+        vehicleNumber: vehicleNumber.trim() || null,
+        customerName: customerName.trim() || null,
+      });
       if (vehicleNumber.trim()) {
         try {
           const map = JSON.parse(localStorage.getItem("vehicle_fuel_map") || "{}");
@@ -200,7 +238,7 @@ export default function QuickEntryPage() {
         } catch { /* ignore */ }
       }
       if ((created as any)?.__offline) {
-        toast.info("Offline: Slip queued and will auto-sync when online.");
+        toast.info("Phone mein saved! Net aane par server par jayega.");
       } else {
         toast.success("Slip saved! Ready for next vehicle.", {
           duration: 8000,
@@ -283,6 +321,29 @@ export default function QuickEntryPage() {
               )}
               <button
                 type="button"
+                onClick={() => {
+                  if (!thermalSlip) {
+                    setThermalSlip({
+                      stationName: "PumpLedger Fuel Station",
+                      dateStr: businessDate,
+                      fuelType,
+                      quantityLiters: Number(liters || 0),
+                      ratePerLiter: Number(rate || 0),
+                      totalAmount: Number(totalAmount || 0),
+                      paymentMode,
+                      vehicleNumber: vehicleNumber.trim() || null,
+                      customerName: customerName.trim() || null,
+                    });
+                  }
+                  setThermalOpen(true);
+                }}
+                className="min-h-[36px] rounded-lg border border-hairline bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink hover:bg-surface-3 cursor-pointer"
+                title="Thermal Print / Share Slip"
+              >
+                <Printer size={12} className="inline mr-1 text-[#C2410C]" />Print
+              </button>
+              <button
+                type="button"
                 onClick={() => setKeypadOpen((v) => !v)}
                 className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${keypadOpen ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-surface-2 text-ink-muted border-hairline"}`}
                 title="Toggle Large Numeric Keypad"
@@ -310,6 +371,28 @@ export default function QuickEntryPage() {
               }}
               className="space-y-4"
             >
+              <VoiceInputButton
+                onParsed={(parsed) => {
+                  if (parsed.fuelType) setFuelType(parsed.fuelType);
+                  if (parsed.paymentMode) setPaymentMode(parsed.paymentMode);
+                  const targetFuel = parsed.fuelType ?? fuelType;
+                  const targetRate =
+                    Number(schedules?.find((s) => s.fuel_type === targetFuel && s.is_applied)?.rate ?? rate) || 0;
+                  if (parsed.amount !== undefined) {
+                    setTotalAmount(String(parsed.amount));
+                    if (targetRate > 0) setLiters((parsed.amount / targetRate).toFixed(2));
+                  } else if (parsed.liters !== undefined) {
+                    setLiters(String(parsed.liters));
+                    if (targetRate > 0) setTotalAmount((parsed.liters * targetRate).toFixed(2));
+                  }
+                  if (parsed.vehicleHint) setVehicleNumber(parsed.vehicleHint);
+                  if (parsed.customerHint) {
+                    setCustomerName(parsed.customerHint);
+                    setCustomerUuid("");
+                  }
+                }}
+              />
+
               {/* Night-Shift Business Date Toggle (12 AM - 6 AM) */}
               <div className="flex items-center justify-between rounded-lg border border-hairline bg-surface-2 px-3 py-2 text-xs">
                 <div className="flex items-center gap-2">
@@ -608,6 +691,12 @@ export default function QuickEntryPage() {
           </Card>
         </div>
       </div>
+
+      <ThermalReceiptSheet
+        open={thermalOpen}
+        onOpenChange={setThermalOpen}
+        slip={thermalSlip}
+      />
     </div>
   );
 }

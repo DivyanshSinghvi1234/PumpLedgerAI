@@ -334,3 +334,57 @@ class TestFuelTankExtensions:
         assert summary_resp.status_code == 200
         summary_data = summary_resp.json()
         assert float(summary_data["total_expenses"]) == 8000.0
+
+    def test_tank_analytics_and_omc_autopilot_match_indent_fields(self, client, auth_headers, db_session):
+        from datetime import date
+        from app.models.purchase_indent import IndentStatus, OMCCompany, PurchaseIndent
+        from app.models.pump import Pump
+        from app.services.fuel_tank_service import FuelTankService
+
+        pump = db_session.query(Pump).first()
+        tank_resp = client.post(
+            "/api/v1/tanks",
+            headers=auth_headers,
+            json={
+                "name": "Autopilot Diesel Tank",
+                "fuel_type": "DIESEL",
+                "capacity_liters": 20000.0,
+                "current_stock_liters": 3000.0,
+            },
+        )
+        assert tank_resp.status_code == 201
+        tank = tank_resp.json()
+
+        indent = PurchaseIndent(
+            indent_number="IND-AUTO-01",
+            omc_company=OMCCompany.BPCL,
+            terminal_name="BPCL Depot",
+            fuel_type="DIESEL",
+            ordered_liters=12000.0,
+            expected_delivery_date=date(2026, 12, 18),
+            status=IndentStatus.INDENTED,
+            procurement_cost_per_liter=88.0,
+            pump_id=pump.id,
+        )
+        db_session.add(indent)
+        db_session.commit()
+
+        svc = FuelTankService()
+        analytics = svc.get_margin_analytics(db_session, pump_id=pump.id)
+        assert analytics["indent_bank_alert"]["pending_indent_count"] >= 1
+        assert analytics["indent_bank_alert"]["pending_indent_cost"] >= 1056000.0
+
+        res = svc.omc_invoice_ocr_autopilot(
+            db_session,
+            pump_id=pump.id,
+            tank_uuid=tank["uuid"],
+            invoice_number="BPCL-INV-99",
+            delivery_date=date(2026, 12, 17),
+            quantity_liters=11950.0,
+            total_amount=1051600.0,
+            payment_mode="CREDIT",
+        )
+        assert res["matched_indent_number"] == "IND-AUTO-01"
+        assert res["short_delivery_liters"] == 50.0
+        db_session.refresh(indent)
+        assert indent.status == IndentStatus.DELIVERED

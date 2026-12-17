@@ -360,3 +360,36 @@ def test_nozzle_meter_rollover_and_replacement(db_session):
     assert readings2[0].is_meter_replaced is True
     assert readings2[0].sales == 50.0
 
+    # 3. Closing < Opening WITHOUT rollover/replacement flag must raise ValueError (not silently roll over or clamp to 0)
+    with pytest.raises(ValueError, match="below opening"):
+        service.post_bulk_readings(
+            db_session,
+            BulkNozzleReadingCreate(
+                reading_date=date(2026, 7, 27),
+                readings=[
+                    NozzleReadingCreate(
+                        nozzle_uuid=nozzle.uuid,
+                        opening_reading=500.0,
+                        closing_reading=450.0,
+                    )
+                ],
+            ),
+        )
+
+    # 4. Testing > Gross sales must raise ValueError (not silently clamp net sales to 0)
+    with pytest.raises(ValueError, match="exceed gross"):
+        service.post_bulk_readings(
+            db_session,
+            BulkNozzleReadingCreate(
+                reading_date=date(2026, 7, 27),
+                readings=[
+                    NozzleReadingCreate(
+                        nozzle_uuid=nozzle.uuid,
+                        opening_reading=500.0,
+                        closing_reading=510.0,
+                        testing_liters=20.0,
+                    )
+                ],
+            ),
+        )
+

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useCreateVoucher } from "../../vouchers/hooks/useCreateVoucher";
 import { uploadErrorMessage } from "../../upload/services/uploadService";
@@ -11,9 +11,9 @@ import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
 import FormDatePicker from "@/components/forms/FormDatePicker";
 import { getTodayDateString } from "@/lib/utils";
-import AppDialog from "@/components/common/AppDialog";
 import { useVoucherSuggestion } from "../../vouchers/hooks/useVoucherSuggestion";
 import VoucherSuggestionBanner from "../../vouchers/components/VoucherSuggestionBanner";
+import { BigButton, ConfirmSheet, StatusBanner } from "@/components/common";
 
 type Props = {
   data: any;
@@ -42,11 +42,23 @@ export default function OCRReviewForm({
 
   const [showImage, setShowImage] = useState(false);
   const [showConfirmSave, setShowConfirmSave] = useState(false);
+  const [amountConfirmed, setAmountConfirmed] = useState(false);
   const [ocrBankUuid, setOcrBankUuid] = useState("");
   const [ocrUpiUuid, setOcrUpiUuid] = useState("");
 
   // The backend returns { ocr, validation, ready_to_save }.
   const ocr = data?.ocr ?? {};
+  const fieldConfidences: Record<string, number> = ocr.field_confidences ?? {};
+  const overallConfidence: number = Number(ocr.confidence ?? 1);
+  const isFieldDoubtful = (fieldKey: string, value: unknown): boolean => {
+    if (fieldKey === "total_amount") return !amountConfirmed;
+    if (value === null || value === undefined || String(value).trim() === "" || Number(value) === 0) {
+      return true;
+    }
+    const fc = fieldConfidences[fieldKey];
+    if (typeof fc === "number" && fc < 0.85) return true;
+    return overallConfidence < 0.85;
+  };
 
   const validation = data?.validation ?? {
     warnings: [],
@@ -244,6 +256,9 @@ export default function OCRReviewForm({
     if (!(Number(formData.total_amount) > 0)) {
       errors.total_amount =
         "Total amount must be greater than 0.";
+    } else if (!amountConfirmed) {
+      errors.amount_confirmed =
+        "Handwritten/printed amount verify karke tick lagayein.";
     }
 
     // A CREDIT sale must be tied to a customer to post to the ledger.
@@ -315,12 +330,27 @@ export default function OCRReviewForm({
   }
 
   // Shared input classes; red ring + border when the field has an error.
-  function inputClass(field: string) {
-    return `w-full rounded border border-hairline bg-surface-2 px-4 py-3 text-sm text-ink ${
+  function inputClass(field: string, doubtful = false) {
+    return `w-full rounded-[12px] border bg-white px-4 py-3 text-base text-[#111827] ${
       fieldErrors[field]
-        ? "border-red-500 focus:ring-red-500"
-        : ""
+        ? "border-[#B91C1C] ring-2 ring-[#FEE2E2]"
+        : doubtful
+          ? "border-[#92400E] bg-[#FEF3C7]/45 ring-1 ring-[#92400E]/30"
+          : "border-[#D1D5DB]"
     }`;
+  }
+
+  function CheckLabel({ doubtful, label }: { doubtful: boolean; label: string }) {
+    return (
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <label className="text-sm font-semibold text-[#111827]">{label}</label>
+        {doubtful && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-xs font-bold text-[#92400E]">
+            ⚠ Check karein
+          </span>
+        )}
+      </div>
+    );
   }
 
   function FieldError({ field }: { field: string }) {
@@ -333,43 +363,44 @@ export default function OCRReviewForm({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Slip Photo on Top (Blueprint Section 3.2) */}
+      {imageUrl && (
+        <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-[#111827]">Slip Photo</span>
+            <button
+              type="button"
+              onClick={() => setShowImage(true)}
+              className="text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+            >
+              Bada photo dekhein
+            </button>
+          </div>
+          <img
+            src={imageUrl}
+            alt="Scanned fuel slip"
+            onClick={() => setShowImage(true)}
+            className="max-h-56 w-full rounded-xl object-contain bg-[#F5F6F8] cursor-pointer"
+          />
+        </div>
+      )}
+
       {(validation.errors?.length > 0 ||
         validation.warnings?.length > 0) && (
         <div className="space-y-2">
           {validation.errors?.map(
             (msg: string, i: number) => (
-              <p
-                key={`e-${i}`}
-                className="rounded bg-red-50 px-4 py-2 text-red-700"
-              >
-                {msg}
-              </p>
+              <StatusBanner key={`e-${i}`} tone="problem" title={msg} />
             )
           )}
 
           {validation.warnings?.map(
             (msg: string, i: number) => (
-              <p
-                key={`w-${i}`}
-                className="rounded bg-amber-50 px-4 py-2 text-amber-700"
-              >
-                {msg}
-              </p>
+              <StatusBanner key={`w-${i}`} tone="warning" title={msg} />
             )
           )}
         </div>
-      )}
-
-      {/* View the uploaded invoice image alongside the extracted fields. */}
-      {imageUrl && (
-        <button
-          type="button"
-          onClick={() => setShowImage(true)}
-          className="rounded border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted"
-        >
-          🖼 View invoice image
-        </button>
       )}
 
       <VoucherSuggestionBanner
@@ -384,58 +415,13 @@ export default function OCRReviewForm({
         }}
       />
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+      {/* Top 4 Core Fields Card: Party, Vehicle, Fuel/Litres, Invoice Meta */}
+      <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label>Invoice Number *</label>
-
-          <input
-            className={inputClass("invoice_number")}
-            value={formData.invoice_number}
-            onChange={(e) =>
-              updateField(
-                "invoice_number",
-                e.target.value
-              )
-            }
+          <CheckLabel
+            doubtful={isFieldDoubtful("customer_name", formData.customer_name)}
+            label="1. Party / Customer"
           />
-          <FieldError field="invoice_number" />
-        </div>
-
-        <div>
-          <FormDatePicker
-            label="Invoice Date"
-            required
-            value={formData.invoice_date}
-            onChange={(e) =>
-              updateField("invoice_date", e.target.value)
-            }
-          />
-          <FieldError field="invoice_date" />
-        </div>
-
-        <div>
-          <VehicleAutocomplete
-            value={formData.vehicle_number}
-            error={fieldErrors.vehicle_number}
-            onChange={(number, vehicle) => {
-              setFormData((prev) => ({
-                ...prev,
-                vehicle_number: number,
-                // Picking an existing vehicle auto-fills its owning customer
-                // and defaults to a credit sale.
-                ...(vehicle
-                  ? {
-                      customer_name: vehicle.customer_name,
-                      customer_uuid: vehicle.customer_uuid,
-                      payment_mode: "CREDIT",
-                    }
-                  : {}),
-              }));
-            }}
-          />
-        </div>
-
-        <div>
           <CustomerAutocomplete
             value={formData.customer_name}
             customerUuid={formData.customer_uuid}
@@ -455,6 +441,60 @@ export default function OCRReviewForm({
               });
             }}
           />
+        </div>
+
+        <div>
+          <CheckLabel
+            doubtful={isFieldDoubtful("vehicle_number", formData.vehicle_number)}
+            label="2. Vehicle Number"
+          />
+          <VehicleAutocomplete
+            value={formData.vehicle_number}
+            error={fieldErrors.vehicle_number}
+            onChange={(number, vehicle) => {
+              setFormData((prev) => ({
+                ...prev,
+                vehicle_number: number,
+                ...(vehicle
+                  ? {
+                      customer_name: vehicle.customer_name,
+                      customer_uuid: vehicle.customer_uuid,
+                      payment_mode: "CREDIT",
+                    }
+                  : {}),
+              }));
+            }}
+          />
+        </div>
+
+        <div>
+          <CheckLabel
+            doubtful={isFieldDoubtful("invoice_number", formData.invoice_number)}
+            label="Invoice / Slip Number *"
+          />
+          <input
+            className={inputClass(
+              "invoice_number",
+              isFieldDoubtful("invoice_number", formData.invoice_number)
+            )}
+            value={formData.invoice_number}
+            onChange={(e) =>
+              updateField("invoice_number", e.target.value)
+            }
+          />
+          <FieldError field="invoice_number" />
+        </div>
+
+        <div>
+          <FormDatePicker
+            label="Invoice Date"
+            required
+            value={formData.invoice_date}
+            onChange={(e) =>
+              updateField("invoice_date", e.target.value)
+            }
+          />
+          <FieldError field="invoice_date" />
         </div>
 
         <div className="sm:col-span-2 space-y-4">
@@ -600,39 +640,65 @@ export default function OCRReviewForm({
           </div>
         )}
 
-        <div className="sm:col-span-2 border border-border/40 rounded-xl p-4 bg-muted/10">
+        <div
+          className={`sm:col-span-2 rounded-[14px] border p-4 space-y-3 ${
+            !amountConfirmed
+              ? "border-[#92400E] bg-[#FEF3C7]/45"
+              : "border-[#15803D]/35 bg-[#DCFCE7]/25"
+          }`}
+        >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* LEFT: Scanned/Handwritten Total — editable, this is what gets saved */}
+            {/* LEFT: Scanned/Handwritten Total — editable, always confirmed by human */}
             <div>
-              <label className="block text-sm font-medium mb-1">Scanned / Handwritten Invoice Total *</label>
+              <CheckLabel
+                doubtful={isFieldDoubtful("total_amount", formData.total_amount)}
+                label="4. Total Amount (₹) *"
+              />
               <input
                 type="number"
                 step="0.01"
-                className={inputClass("total_amount")}
+                className={inputClass(
+                  "total_amount",
+                  isFieldDoubtful("total_amount", formData.total_amount)
+                )}
                 value={formData.total_amount}
-                onChange={(e) =>
-                  updateField(
-                    "total_amount",
-                    Number(e.target.value)
-                  )
-                }
+                onChange={(e) => {
+                  setAmountConfirmed(false);
+                  updateField("total_amount", Number(e.target.value));
+                }}
               />
               <FieldError field="total_amount" />
-              <p className="mt-1 text-xs text-muted-foreground">
-                Enter the total as printed on the invoice.
-              </p>
+              <label className="mt-2.5 flex items-center gap-2.5 text-sm font-bold text-[#111827] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={amountConfirmed}
+                  onChange={(e) => {
+                    setAmountConfirmed(e.target.checked);
+                    setFieldErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.amount_confirmed;
+                      return next;
+                    });
+                  }}
+                  className="h-5 w-5 accent-[#15803D]"
+                />
+                <span>Maine slip photo se ₹{totalAmount.toLocaleString("en-IN")} check kar liya</span>
+              </label>
+              <FieldError field="amount_confirmed" />
             </div>
 
             {/* RIGHT: Grand Total (Qty × Rate) — auto-computed, read-only */}
             <div>
-              <label className="block text-sm font-medium mb-1 text-muted-foreground">Grand Total (Qty × Rate) — Auto-computed</label>
-              <div className="w-full rounded border border-input bg-muted px-4 py-3 text-sm font-semibold select-all flex items-center h-[46px] font-mono">
+              <label className="block text-sm font-semibold mb-1 text-[#4B5563]">
+                Litres × Rate Hissab (Auto)
+              </label>
+              <div className="w-full rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] px-4 py-3 text-base font-bold select-all flex items-center h-[48px] tabular-nums">
                 ₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </div>
               <div className="mt-1.5 space-y-1">
                 {isMismatch && (
-                  <p className="text-xs font-semibold text-amber-500 flex items-center gap-1">
-                    ⚠️ Scanned total (₹{totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}) differs from computed (₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}).
+                  <p className="text-xs font-bold text-[#92400E] flex items-center gap-1">
+                    ⚠ Check karein: Slip ₹{totalAmount.toLocaleString("en-IN")} vs Litres × Rate ₹{grandTotal.toLocaleString("en-IN")}
                   </p>
                 )}
               </div>
@@ -641,11 +707,11 @@ export default function OCRReviewForm({
         </div>
 
         <div className="sm:col-span-2">
-          <label>Remarks</label>
+          <label className="block text-sm font-semibold text-[#111827] mb-1">Remarks</label>
 
           <textarea
-            rows={4}
-            className="w-full rounded border border-hairline bg-surface-2 px-4 py-3 text-sm text-ink"
+            rows={3}
+            className="w-full rounded-[12px] border border-[#D1D5DB] bg-white px-4 py-3 text-sm text-[#111827]"
             value={formData.remarks}
             onChange={(e) =>
               updateField(
@@ -656,21 +722,28 @@ export default function OCRReviewForm({
           />
         </div>
 
-        <div className="sm:col-span-2">
-          <button
+        <div className="sm:col-span-2 flex flex-col sm:flex-row gap-3 pt-1">
+          <BigButton
+            variant="primary"
             onClick={handleSave}
-            disabled={createMutation.isPending}
-            className="w-full rounded bg-primary px-6 py-3 text-primary-foreground disabled:bg-muted-foreground sm:w-auto"
+            loading={createMutation.isPending}
+            className="sm:flex-1"
           >
-            {createMutation.isPending ? "Saving..." : "Save Voucher"}
-          </button>
+            Slip save karein
+          </BigButton>
 
-          {error && (
-            <p className="mt-4 text-red-600">
-              {error}
-            </p>
-          )}
+          <Link to="/dashboard/slips?tab=quick" className="sm:w-56">
+            <BigButton variant="secondary" fullWidth>
+              Haath se bharein
+            </BigButton>
+          </Link>
         </div>
+
+        {error && (
+          <div className="sm:col-span-2">
+            <StatusBanner tone="problem" title={error} />
+          </div>
+        )}
       </div>
 
       <InvoiceImageDialog
@@ -680,65 +753,23 @@ export default function OCRReviewForm({
         invoiceNumber={formData.invoice_number}
       />
 
-      <AppDialog
+      <ConfirmSheet
         open={showConfirmSave}
         onOpenChange={setShowConfirmSave}
-        title="Confirm Save Voucher"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Are you sure you want to save this voucher? Please verify the details below before proceeding:
-          </p>
-
-          <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-3">
-            <div className="grid grid-cols-2 gap-y-2 text-sm">
-              <span className="text-muted-foreground font-medium">Invoice Number:</span>
-              <span className="font-semibold text-foreground text-right">{formData.invoice_number || "(Empty)"}</span>
-
-              <span className="text-muted-foreground font-medium">Invoice Date:</span>
-              <span className="font-semibold text-foreground text-right">{formData.invoice_date}</span>
-
-              <span className="text-muted-foreground font-medium">Payment Mode:</span>
-              <span className="font-semibold text-foreground text-right">{formData.payment_mode || "(Empty)"}</span>
-
-              <span className="text-muted-foreground font-semibold text-foreground">Total Amount:</span>
-              <span className="font-bold text-foreground text-right">
-                ₹{Number(formData.total_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            {/* Warn inside confirmation dialog if totals mismatch */}
-            {isMismatch && (
-              <div className="mt-3 rounded-md bg-amber-500/10 border border-amber-500/25 p-3 space-y-1">
-                <h4 className="text-xs font-bold text-amber-500 flex items-center gap-1">
-                  ⚠️ Verification Warning
-                </h4>
-                <p className="text-xs text-amber-500/90">
-                  • Scanned/handwritten total (₹{totalAmount.toLocaleString("en-IN", { minimumFractionDigits: 2 })}) differs from computed Grand Total (₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}).
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-3 mt-6">
-            <button
-              type="button"
-              onClick={() => setShowConfirmSave(false)}
-              className="rounded border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirmSave}
-              disabled={createMutation.isPending}
-              className="rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:bg-muted-foreground"
-            >
-              {createMutation.isPending ? "Saving..." : "Confirm & Save"}
-            </button>
-          </div>
-        </div>
-      </AppDialog>
+        title="Slip save karein?"
+        description={`${formData.customer_name || "Customer"} · ${formData.payment_mode} · ₹${Number(
+          formData.total_amount
+        ).toLocaleString("en-IN")}`}
+        consequenceNote={
+          isMismatch
+            ? `⚠ Slip ₹${totalAmount.toLocaleString("en-IN")} aur Litres × Rate ₹${grandTotal.toLocaleString("en-IN")} alag hain.`
+            : "Save karne ke baad galat hone par Slip list se delete ya reverse kar sakte hain."
+        }
+        tone={isMismatch ? "warning" : "good"}
+        confirmLabel="Slip save karein"
+        loading={createMutation.isPending}
+        onConfirm={handleConfirmSave}
+      />
     </div>
   );
 }

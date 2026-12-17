@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Truck, Plus, CheckCircle, Clock, AlertCircle, ShieldCheck } from "lucide-react";
+import { Truck, Plus, CheckCircle, Clock, AlertCircle } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
+import { getTodayDateString } from "@/lib/utils";
 import inventoryService from "../services/inventoryService";
+import TankerChecklistModal from "./TankerChecklistModal";
 import type {
   PurchaseIndent,
   PurchaseIndentCreate,
@@ -24,6 +27,8 @@ import type {
 
 export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrManager: boolean }) {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const todayStr = getTodayDateString();
 
   // Modal States
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -36,7 +41,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   const [terminalName, setTerminalName] = useState("Koyali Terminal");
   const [fuelType, setFuelType] = useState<FuelType>("PETROL");
   const [orderedLiters, setOrderedLiters] = useState("");
-  const [expectedDate, setExpectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [expectedDate, setExpectedDate] = useState(todayStr);
   const [procurementCost, setProcurementCost] = useState("");
   const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("CREDIT");
   const [createBankUuid, setCreateBankUuid] = useState("");
@@ -46,15 +51,17 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   // Form Fields - Dispatch
   const [tankTruckNum, setTankTruckNum] = useState("");
 
-  // Form Fields - Deliver & Decant
-  const [actualDate, setActualDate] = useState(new Date().toISOString().split("T")[0]);
-  const [decantedTankUuid, setDecantedTankUuid] = useState("");
-  const [density15c, setDensity15c] = useState("");
-  const [invoiceNum, setInvoiceNum] = useState("");
-  const [totalInvoiceAmt, setTotalInvoiceAmt] = useState("");
-  const [deliverPaymentMode, setDeliverPaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("CREDIT");
-  const [deliverBankUuid, setDeliverBankUuid] = useState("");
-  const [deliverRemarks, setDeliverRemarks] = useState("");
+  // Auto-open "Order karein" dialog when navigated with ?order_fuel=DIESEL
+  useEffect(() => {
+    const orderFuel = searchParams.get("order_fuel");
+    if (orderFuel === "PETROL" || orderFuel === "DIESEL" || orderFuel === "SPEED") {
+      setFuelType(orderFuel);
+      setCreateDialogOpen(true);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("order_fuel");
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Queries
   const { data: indents, isLoading, isError, refetch } = useQuery({
@@ -122,12 +129,6 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
 
   const openDeliver = (indent: PurchaseIndent) => {
     setSelectedIndent(indent);
-    // Auto-select tank matching fuel_type if available
-    const matchingTank = tanks?.find((t) => t.fuel_type === indent.fuel_type);
-    setDecantedTankUuid(matchingTank ? matchingTank.uuid : tanks?.[0]?.uuid || "");
-    setDensity15c(indent.density_at_15c ? String(indent.density_at_15c) : "");
-    setInvoiceNum(indent.invoice_number || indent.indent_number);
-    setTotalInvoiceAmt(indent.total_invoice_amount ? String(indent.total_invoice_amount) : "");
     setDeliverDialogOpen(true);
   };
 
@@ -570,174 +571,37 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
         </DialogContent>
       </Dialog>
 
-      {/* Deliver & Decant Dialog */}
-      <Dialog open={deliverDialogOpen} onOpenChange={setDeliverDialogOpen}>
-        <DialogContent className="glass border border-hairline sm:max-w-[480px]">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold tracking-tight text-ink flex items-center gap-2">
-              <ShieldCheck size={18} className="text-emerald-500" /> Decant TT & Receive Stock Delivery
-            </DialogTitle>
-            <DialogDescription className="text-xs text-ink-subtle">
-              Verify TT fuel quality density at 15°C and decant into destination storage tank
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!selectedIndent) return;
-              if (!decantedTankUuid) {
-                toast.error("Please select a destination fuel tank for decanting.");
-                return;
-              }
-              const density = density15c.trim() ? parseFloat(density15c) : undefined;
-              const totalAmt = totalInvoiceAmt.trim() ? parseFloat(totalInvoiceAmt) : undefined;
-
-              updateStatusMutation.mutate({
-                uuid: selectedIndent.uuid,
-                data: {
-                  status: "DELIVERED",
-                  actual_delivery_date: actualDate,
-                  decanted_tank_uuid: decantedTankUuid,
-                  density_at_15c: density,
-                  invoice_number: invoiceNum.trim() || undefined,
-                  total_invoice_amount: totalAmt,
-                  payment_mode: deliverPaymentMode,
-                  bank_account_uuid:
-                    deliverPaymentMode !== "CREDIT" && deliverBankUuid ? deliverBankUuid : undefined,
-                  remarks: deliverRemarks.trim() || undefined,
-                },
-              });
-            }}
-            className="space-y-4 py-2"
-          >
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-ink-muted">Destination Fuel Tank (Decanting Into)</Label>
-              <select
-                value={decantedTankUuid}
-                onChange={(e) => setDecantedTankUuid(e.target.value)}
-                className="w-full bg-surface-2 border border-hairline rounded-md px-3 py-2 text-xs text-ink outline-none"
-                required
-              >
-                {tanks?.map((t) => (
-                  <option key={t.uuid} value={t.uuid}>
-                    {t.name} ({t.fuel_type}) — Current Stock: {Number(t.current_stock_liters ?? 0).toFixed(0)} L / Cap: {Number(t.capacity_liters ?? 0).toFixed(0)} L
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Actual Delivery Date</Label>
-                <Input
-                  type="date"
-                  value={actualDate}
-                  onChange={(e) => setActualDate(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Verified Density at 15°C (kg/m³)</Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  placeholder="e.g. 745.5 (Petrol) or 832.0 (Diesel)"
-                  value={density15c}
-                  onChange={(e) => setDensity15c(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink font-semibold"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">OMC Invoice #</Label>
-                <Input
-                  placeholder="e.g. INV-908123"
-                  value={invoiceNum}
-                  onChange={(e) => setInvoiceNum(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Total Invoice Amount (₹)</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="e.g. 1062000.00"
-                  value={totalInvoiceAmt}
-                  onChange={(e) => setTotalInvoiceAmt(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Payment Mode</Label>
-                <select
-                  value={deliverPaymentMode}
-                  onChange={(e) => {
-                    const mode = e.target.value as "CREDIT" | "BANK" | "UPI";
-                    setDeliverPaymentMode(mode);
-                    if (mode === "CREDIT") {
-                      setDeliverBankUuid("");
-                    }
-                  }}
-                  className="w-full bg-surface-2 border border-hairline rounded-md px-3 py-2 text-xs text-ink outline-none"
-                >
-                  <option value="CREDIT">OMC Credit</option>
-                  <option value="BANK">Bank Transfer (Deduct Bank)</option>
-                  <option value="UPI">UPI (Deduct Bank)</option>
-                </select>
-              </div>
-              <BankAccountSelect
-                value={deliverBankUuid}
-                onChange={(uuid) => {
-                  setDeliverBankUuid(uuid);
-                  if (uuid && deliverPaymentMode === "CREDIT") {
-                    setDeliverPaymentMode("BANK");
-                  }
-                }}
-                label="Deduct From Bank Account"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-ink-muted">Delivery Remarks <span className="font-normal text-ink-subtle">(optional)</span></Label>
-              <Input
-                placeholder="e.g. TT decanted cleanly, seal verified"
-                value={deliverRemarks}
-                onChange={(e) => setDeliverRemarks(e.target.value)}
-                className="bg-surface-2 border-hairline text-xs text-ink"
-              />
-            </div>
-
-            {selectedIndent && decantedTankUuid && (
-
-              <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-lg text-xs space-y-1 font-mono">
-                <p className="font-bold text-[11px] uppercase tracking-wider mb-0.5">Automated Stock Increase Preview:</p>
-                <p>
-                  Adding <strong>+{selectedIndent.ordered_liters.toLocaleString()} L</strong> to{" "}
-                  {tanks?.find((t) => t.uuid === decantedTankUuid)?.name || "Selected Tank"}.
-                </p>
-              </div>
-            )}
-
-            <DialogFooter className="pt-3 border-t border-hairline">
-              <Button type="button" variant="ghost" onClick={() => setDeliverDialogOpen(false)} className="text-xs h-9 cursor-pointer">
-                Cancel
-              </Button>
-              <Button type="submit" disabled={updateStatusMutation.isPending} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 cursor-pointer">
-                {updateStatusMutation.isPending ? "Decanting..." : "Confirm & Decant Stock"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* MDG 2024 Guided Deliver & Decant Modal */}
+      <TankerChecklistModal
+        open={deliverDialogOpen}
+        onOpenChange={setDeliverDialogOpen}
+        tanks={tanks ?? []}
+        indent={selectedIndent}
+        loading={updateStatusMutation.isPending}
+        onSubmit={(payload) => {
+          if (!selectedIndent) return;
+          const mappedMode: "CREDIT" | "BANK" | "UPI" =
+            payload.paymentMode === "UPI"
+              ? "UPI"
+              : payload.paymentMode === "BANK" || payload.paymentMode === "CARD"
+                ? "BANK"
+                : "CREDIT";
+          updateStatusMutation.mutate({
+            uuid: selectedIndent.uuid,
+            data: {
+              status: "DELIVERED",
+              actual_delivery_date: payload.deliveryDate,
+              decanted_tank_uuid: payload.tankUuid,
+              density_at_15c: payload.observedDensity15c,
+              invoice_number: payload.invoiceNumber || undefined,
+              total_invoice_amount: payload.totalInvoiceAmount,
+              payment_mode: mappedMode,
+              bank_account_uuid: payload.bankAccountUuid,
+              remarks: payload.remarks || undefined,
+            },
+          });
+        }}
+      />
     </div>
   );
 }

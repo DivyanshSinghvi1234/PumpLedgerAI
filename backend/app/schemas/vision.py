@@ -23,6 +23,8 @@ class OCRResult(BaseModel):
 
     confidence: float = 1.0
 
+    field_confidences: dict[str, float] | None = None
+
     invoice_number: str | None = None
 
     invoice_date: str | None = None

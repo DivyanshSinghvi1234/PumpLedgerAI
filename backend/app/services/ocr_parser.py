@@ -34,6 +34,15 @@ class OCRParser:
                 )
             )
 
+        field_conf_dict = (
+            {
+                k: float(v)
+                for k, v in extraction.field_confidences.model_dump(exclude_none=True).items()
+            }
+            if getattr(extraction, "field_confidences", None) is not None
+            else None
+        )
+
         return OCRResult(
             provider=AIProvider.GEMINI,
             confidence=(
@@ -41,6 +50,7 @@ class OCRParser:
                 if extraction.confidence is not None
                 else 1.0
             ),
+            field_confidences=field_conf_dict,
 
             invoice_number=(
                 extraction.invoice_number.strip()

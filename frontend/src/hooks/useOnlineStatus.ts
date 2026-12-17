@@ -59,10 +59,17 @@ export function useOnlineStatus() {
     toast.info("Cleared offline sync queue.");
   };
 
+  const pausedAuthCount = queue.filter((q) => q.status === "paused_auth").length;
+  const pausedPumpCount = queue.filter((q) => q.status === "paused_pump").length;
+  const failedCount = queue.filter((q) => q.status === "failed_validation").length;
+
   return {
     isOnline,
     pendingCount: queue.length,
     pendingQueue: queue,
+    pausedAuthCount,
+    pausedPumpCount,
+    failedCount,
     isSyncing,
     triggerSync,
     clearQueue,

@@ -64,10 +64,13 @@ def get_day_closing(
 )
 def reopen_day_closing(
     closing_uuid: str,
+    reason: str | None = Query(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return service.reopen_closing(db, closing_uuid, actor_id=current_user.id)
+        return service.reopen_closing(
+            db, closing_uuid, actor_id=current_user.id, reason=reason
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

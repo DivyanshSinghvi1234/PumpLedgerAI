@@ -1,76 +1,38 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 
-type Theme = "light" | "dark" | "system";
+type Theme = "light";
 
 interface ThemeContextType {
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  resolvedTheme: "light" | "dark";
+  resolvedTheme: "light";
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({
   children,
-  defaultTheme = "light",
-  enableSystem = true,
 }: {
   children: ReactNode;
-  defaultTheme?: Theme;
+  defaultTheme?: string;
   enableSystem?: boolean;
 }) {
-  const [theme, setTheme] = useState<Theme>(defaultTheme);
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(defaultTheme === "dark" ? "dark" : "light");
-  const [mounted, setMounted] = useState(false);
-
   useEffect(() => {
-    setMounted(true);
-    const stored = localStorage.getItem("theme") as Theme | null;
-    if (stored) {
-      setTheme(stored);
+    document.documentElement.classList.remove("dark");
+    document.documentElement.classList.add("light");
+    try {
+      localStorage.removeItem("theme");
+    } catch {
+      // ignore
     }
   }, []);
 
-  useEffect(() => {
-    if (!mounted) return;
-
-    let resolved: "light" | "dark" = "light";
-
-    if (theme === "system" && enableSystem) {
-      resolved = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    } else {
-      resolved = theme === "dark" ? "dark" : "light";
-    }
-
-    setResolvedTheme(resolved);
-    document.documentElement.classList.remove("light", "dark");
-    document.documentElement.classList.add(resolved);
-    localStorage.setItem("theme", theme);
-  }, [theme, enableSystem, mounted]);
-
-  useEffect(() => {
-    if (!enableSystem || !mounted) return;
-
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleChange = () => {
-      if (theme === "system") {
-        const resolved = mediaQuery.matches ? "dark" : "light";
-        setResolvedTheme(resolved);
-        document.documentElement.classList.remove("light", "dark");
-        document.documentElement.classList.add(resolved);
-      }
-    };
-
-    mediaQuery.addEventListener("change", handleChange);
-    return () => mediaQuery.removeEventListener("change", handleChange);
-  }, [theme, enableSystem, mounted]);
-
-  const value = {
-    theme,
-    setTheme,
-    resolvedTheme,
+  const value: ThemeContextType = {
+    theme: "light",
+    setTheme: () => {},
+    resolvedTheme: "light",
   };
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

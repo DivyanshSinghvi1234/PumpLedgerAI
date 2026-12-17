@@ -1,20 +1,53 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { HI_TRANSLATIONS, type AppLanguage } from "./translations";
+import { getCurrentUser } from "@/features/auth/services/authService";
+import { translateText, type AppLanguage } from "./translations";
 
 interface LanguageContextValue {
   lang: AppLanguage;
   setLang: (lang: AppLanguage) => void;
   toggleLang: () => void;
   t: (text: string) => string;
+  needsLanguagePrompt: boolean;
+  dismissLanguagePrompt: () => void;
 }
 
-const STORAGE_KEY = "pumpledger_lang";
+const FALLBACK_KEY = "pumpledger_lang_default";
+
+function getUserLangKey(): string {
+  const user = getCurrentUser();
+  return user?.uuid ? `pumpledger_lang_${user.uuid}` : FALLBACK_KEY;
+}
+
+function readStoredLang(): AppLanguage {
+  try {
+    const saved = localStorage.getItem(getUserLangKey());
+    if (saved === "hi" || saved === "hinglish" || saved === "en") {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  return "en";
+}
+
+function hasChosenLanguageForCurrentUser(): boolean {
+  const user = getCurrentUser();
+  if (!user?.uuid) return true;
+  try {
+    return localStorage.getItem(getUserLangKey()) !== null ||
+      localStorage.getItem(`pumpledger_lang_dismissed_${user.uuid}`) === "true";
+  } catch {
+    return true;
+  }
+}
 
 const LanguageContext = createContext<LanguageContextValue>({
   lang: "en",
   setLang: () => {},
   toggleLang: () => {},
   t: (text: string) => text,
+  needsLanguagePrompt: false,
+  dismissLanguagePrompt: () => {},
 });
 
 // Stores original English text and last translated text per DOM node so dynamic React updates translate accurately.
@@ -49,8 +82,8 @@ function translateTextNode(node: Text, lang: AppLanguage) {
 
   const trimmed = orig.trim();
   if (!trimmed) return;
-  const translated = HI_TRANSLATIONS[trimmed];
-  if (translated) {
+  const translated = translateText(trimmed, lang);
+  if (translated && translated !== trimmed) {
     const leading = orig.match(/^\s*/)?.[0] ?? "";
     const trailing = orig.match(/\s*$/)?.[0] ?? "";
     const nextVal = `${leading}${translated}${trailing}`;
@@ -58,6 +91,9 @@ function translateTextNode(node: Text, lang: AppLanguage) {
     if (node.nodeValue !== nextVal) {
       node.nodeValue = nextVal;
     }
+  } else if (node.nodeValue !== orig) {
+    node.nodeValue = orig;
+    lastTranslatedMap.delete(node);
   }
 }
 
@@ -70,19 +106,32 @@ function walkAndTranslate(root: Node, lang: AppLanguage) {
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<AppLanguage>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved === "hi" ? "hi" : "en";
-    } catch {
-      return "en";
-    }
-  });
+  const [lang, setLangState] = useState<AppLanguage>(() => readStoredLang());
+  const [needsLanguagePrompt, setNeedsLanguagePrompt] = useState<boolean>(
+    () => !hasChosenLanguageForCurrentUser()
+  );
+
+  // Reload per-user language on login / user switch
+  useEffect(() => {
+    const onUserChanged = () => {
+      setLangState(readStoredLang());
+      setNeedsLanguagePrompt(!hasChosenLanguageForCurrentUser());
+    };
+    window.addEventListener("pumpledger:user-changed", onUserChanged);
+    window.addEventListener("storage", onUserChanged);
+    return () => {
+      window.removeEventListener("pumpledger:user-changed", onUserChanged);
+      window.removeEventListener("storage", onUserChanged);
+    };
+  }, []);
 
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === "hi" ? "hi" : "en-IN";
     try {
-      localStorage.setItem(STORAGE_KEY, lang);
+      const user = getCurrentUser();
+      if (user?.uuid || localStorage.getItem(FALLBACK_KEY) !== null || lang !== "en") {
+        localStorage.setItem(getUserLangKey(), lang);
+      }
     } catch {
       // ignore storage errors
     }
@@ -113,16 +162,40 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     return () => observer.disconnect();
   }, [lang]);
 
-  const setLang = (next: AppLanguage) => setLangState(next);
-  const toggleLang = () => setLangState((prev) => (prev === "en" ? "hi" : "en"));
-
-  const t = (text: string): string => {
-    if (lang === "en") return text;
-    return HI_TRANSLATIONS[text] ?? text;
+  const setLang = (next: AppLanguage) => {
+    try {
+      localStorage.setItem(getUserLangKey(), next);
+    } catch {
+      // ignore
+    }
+    setLangState(next);
+    setNeedsLanguagePrompt(false);
   };
 
+  const toggleLang = () => {
+    const order: AppLanguage[] = ["en", "hinglish", "hi"];
+    const idx = order.indexOf(lang);
+    setLang(order[(idx + 1) % order.length]);
+  };
+
+  const dismissLanguagePrompt = () => {
+    const user = getCurrentUser();
+    if (user?.uuid) {
+      try {
+        localStorage.setItem(`pumpledger_lang_dismissed_${user.uuid}`, "true");
+      } catch {
+        // ignore
+      }
+    }
+    setNeedsLanguagePrompt(false);
+  };
+
+  const t = (text: string): string => translateText(text, lang);
+
   return (
-    <LanguageContext.Provider value={{ lang, setLang, toggleLang, t }}>
+    <LanguageContext.Provider
+      value={{ lang, setLang, toggleLang, t, needsLanguagePrompt, dismissLanguagePrompt }}
+    >
       {children}
     </LanguageContext.Provider>
   );

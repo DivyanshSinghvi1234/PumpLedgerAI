@@ -27,8 +27,12 @@ class DayClosingService {
     return res.data;
   }
 
-  async reopenClosing(closingUuid: string): Promise<DayClosingResponse> {
-    const res = await api.post<DayClosingResponse>(`/v1/day-closings/${closingUuid}/reopen`);
+  async reopenClosing(closingUuid: string, reason?: string): Promise<DayClosingResponse> {
+    const res = await api.post<DayClosingResponse>(
+      `/v1/day-closings/${closingUuid}/reopen`,
+      null,
+      reason?.trim() ? { params: { reason: reason.trim() } } : undefined
+    );
     return res.data;
   }
 

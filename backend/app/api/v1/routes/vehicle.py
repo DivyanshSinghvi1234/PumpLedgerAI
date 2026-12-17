@@ -24,8 +24,8 @@ router = APIRouter(
 
 service = VehicleService()
 
-# Allow admins, managers, and operators to mutate vehicles.
-manager = [Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER, UserRole.OPERATOR))]
+# Only admins and managers may mutate vehicles or inspect vehicle credit ledgers.
+manager = [Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))]
 
 
 @router.post(
@@ -79,6 +79,7 @@ def get_vehicles(
 @router.get(
     "/{vehicle_uuid}/ledger",
     response_model=VehicleLedgerResponse,
+    dependencies=manager,
 )
 def get_vehicle_ledger(
     vehicle_uuid: str,

@@ -51,6 +51,7 @@ from app.api.v1.routes.stock_variance import router as stock_variance_router
 from app.api.v1.routes.recurring_expense import router as recurring_expense_router
 from app.api.v1.routes.command_center import router as command_center_router
 from app.api.v1.routes.pipeline import router as pipeline_router
+from app.api.v1.routes.compliance import router as compliance_router
 
 
 
@@ -346,6 +347,11 @@ app.include_router(
     command_center_router,
     prefix="/api/v1",
     dependencies=manager_protected,
+)
+app.include_router(
+    compliance_router,
+    prefix="/api/v1",
+    dependencies=protected,
 )
 
 

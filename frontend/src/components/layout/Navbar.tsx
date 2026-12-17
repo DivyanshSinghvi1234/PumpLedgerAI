@@ -1,75 +1,98 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  LogOut,
-  Menu,
-  Building2,
+  Bell,
+  BookOpen,
   Calculator,
+  Calendar,
+  Camera,
+  ChevronDown,
+  ClipboardCheck,
   HelpCircle,
-  Command,
-  Search,
-  SlidersHorizontal,
   Lock,
+  LogOut,
+  Search,
+  Sun,
+  User,
 } from "lucide-react";
 
-import { logout } from "../../features/auth/services/authService";
+import { logout } from "@/features/auth/services/authService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { usePreferences } from "@/lib/preferences";
-import { formatCurrency } from "@/lib/utils";
+import {
+  formatCurrency,
+  getTodayDateString,
+  getTodayDisplayDateString,
+} from "@/lib/utils";
+import PumpSwitcher from "./PumpSwitcher";
 
 interface NavbarProps {
-  onMenuClick(): void;
-  isSidebarOpen?: boolean;
   onOpenCmdK?: () => void;
   onLockPin?: () => void;
 }
 
+function PumpBrandLogo({ className = "text-[#F97316]" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 36 36"
+      className={`h-8 w-8 shrink-0 ${className}`}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M15.5 5.5c2.2 0 4.5 1.8 6.4 4.2 2.4 3 4.1 6.2 4.1 9.5a8.5 8.5 0 1 1-17 0c0-3.3 1.7-6.5 4.1-9.5 1.9-2.4 4.2-4.2 2.4-4.2Z"
+        fill="currentColor"
+        opacity="0.16"
+      />
+      <path
+        d="M10.5 27.5V11.2c0-1.1.9-2 2-2h7.2c1.1 0 2 .9 2 2v16.3m-11.2 0h11.2m-11.2 0H9m12.7 0h1.5m-1.5-11h2.3c1 0 1.8.8 1.8 1.8v5.5a1.8 1.8 0 0 0 3.6 0V14l-2.3-2.5"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="13.2" y="12.2" width="5.8" height="4.2" rx="0.8" fill="currentColor" />
+    </svg>
+  );
+}
+
+function formatIsoToDisplay(iso: string): string {
+  const parts = iso.split("-");
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
 export default function Navbar({
-  onMenuClick,
-  isSidebarOpen,
   onOpenCmdK,
   onLockPin,
 }: NavbarProps) {
   const navigate = useNavigate();
-  const location = useLocation();
-  const queryClient = useQueryClient();
-  const { user, activePump } = useCurrentUser();
-  const { lang, toggleLang, t } = useLanguage();
-  const {
-    easyRead,
-    setEasyRead,
-    density,
-    setDensity,
-    sunlightMode,
-    setSunlightMode,
-    focusMode,
-    setFocusMode,
-    demoMode,
-    setDemoMode,
-    soundEnabled,
-    setSoundEnabled,
-  } = usePreferences();
+  const { user, activePump, hasRole } = useCurrentUser();
+  const isAdminOrManager = hasRole("ADMIN", "MANAGER");
+  const { lang, setLang, t } = useLanguage();
+  const { sunlightMode, setSunlightMode } = usePreferences();
 
-  const [cashCalcOpen, setCashCalcOpen] = useState(false);
-  const [prefsOpen, setPrefsOpen] = useState(false);
+  const todayIso = getTodayDateString();
+  const [workingDateIso, setWorkingDateIso] = useState(todayIso);
+  const isNotToday = workingDateIso !== todayIso;
+  const selectedDisplayDate =
+    workingDateIso === todayIso
+      ? getTodayDisplayDateString()
+      : formatIsoToDisplay(workingDateIso);
+
+  const [openMenu, setOpenMenu] = useState<"date" | "alerts" | "profile" | "cash" | null>(null);
   const [calcNotes, setCalcNotes] = useState({ n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0 });
-  const [syncState, setSyncState] = useState<{ ok: boolean; at: number }>({
-    ok: true,
-    at: Date.now(),
-  });
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onSync = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { ok: boolean; at: number };
-      setSyncState(detail);
+    const onOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
     };
-    window.addEventListener("pumpledger:sync-status", onSync);
-    return () => {
-      window.removeEventListener("pumpledger:sync-status", onSync);
-    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
   }, []);
 
   const calcTotal =
@@ -80,327 +103,383 @@ export default function Navbar({
     calcNotes.n20 * 20 +
     calcNotes.n10 * 10;
 
-  const pageTitle = (() => {
-    const path = location.pathname;
-    if (path === "/dashboard" || path === "/dashboard/") return t("Daily Register");
-    if (path.includes("/slips") || path.includes("/review")) return t("Slips & OCR");
-    if (path.includes("/customers") || path.includes("/vehicles")) return t("Customers & Fleet");
-    if (path.includes("/inventory")) return t("Tanks & Pricing");
-    if (path.includes("/money")) return t("Money & Profit");
-    if (path.includes("/settings")) return t("Settings & Tools");
-    return "PumpLedger";
-  })();
-
-  const todayLabel = new Date().toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-  });
+  const toggleMenu = (key: "date" | "alerts" | "profile" | "cash") =>
+    setOpenMenu((prev) => (prev === key ? null : key));
 
   function handleLogout() {
+    setOpenMenu(null);
     logout();
     navigate("/login");
   }
 
-  const initials = (user?.full_name || user?.username || "U")
-    .split(" ")
-    .map((s) => s[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
   return (
-    <header className="sticky top-0 z-40 shrink-0 w-full min-w-0 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-background/80 backdrop-blur-md px-3 sm:px-4 md:px-6 font-sans">
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-        {/* Toggle Sidebar Menu Button */}
-        <button
-          onClick={onMenuClick}
-          className="shrink-0 rounded-lg min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center -ml-1 hover:bg-surface-2 text-ink cursor-pointer transition-colors"
-          aria-label={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
-          title={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
+    <header ref={containerRef} className="sticky top-0 z-40 shrink-0 w-full">
+      {/* Non-today working date warning tint */}
+      {isNotToday && (
+        <div
+          role="status"
+          className="bg-[#FEF3C7] border-b border-[#92400E]/30 px-4 py-1 text-center text-xs font-semibold text-[#92400E]"
         >
-          <Menu size={19} />
-        </button>
+          ⚠ Viewing past date {selectedDisplayDate} (Today is {getTodayDisplayDateString()} IST)
+          <button
+            type="button"
+            onClick={() => setWorkingDateIso(todayIso)}
+            className="ml-2 underline font-bold cursor-pointer"
+          >
+            Back to Today
+          </button>
+        </div>
+      )}
 
-        <div className="flex items-center gap-2 min-w-0">
-          {activePump && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-semibold text-primary max-w-[140px] sm:max-w-[190px] min-w-0">
-              <Building2 size={12} className="shrink-0" />
-              <span className="truncate">{activePump.name}</span>
-            </span>
-          )}
-          <div className="hidden md:flex items-center gap-2 min-w-0">
-            <h2 className="text-sm font-semibold tracking-tight text-ink truncate">
-              {pageTitle}
-            </h2>
-            <span className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-mono text-ink-muted tabular-nums">
-              <span className={`h-1.5 w-1.5 rounded-full ${syncState.ok ? "bg-emerald-500" : "bg-rose-500"}`} />
-              {todayLabel}
-            </span>
-          </div>
+      {/* ─── MOBILE HEADER (< 768px) ─── */}
+      <div className="flex md:hidden h-14 items-center justify-between bg-[#F97316] px-4 text-white shadow-xs">
+        <Link to="/dashboard" className="flex items-center gap-2 min-w-0">
+          <PumpBrandLogo className="text-white h-7 w-7" />
+          <span className="text-[19px] font-bold tracking-tight truncate">PumpLedgerAI</span>
+        </Link>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSunlightMode(!sunlightMode)}
+            aria-pressed={sunlightMode}
+            title={t("Dhoop Mode")}
+            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold border transition cursor-pointer ${
+              sunlightMode
+                ? "bg-[#111827] text-white border-white"
+                : "bg-white/20 text-white border-white/40 hover:bg-white/30"
+            }`}
+          >
+            <Sun size={15} />
+            <span>Dhoop</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleMenu("profile")}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#C2410C] shadow-sm border border-[#FFEDD5] cursor-pointer shrink-0"
+            title={user?.full_name || activePump?.name || "Profile"}
+            aria-label="Profile menu"
+          >
+            <User size={18} strokeWidth={2.25} />
+          </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* ─── DESKTOP HEADER (>= 768px) ─── */}
+      <div
+        className={`hidden md:flex h-16 items-center justify-between border-b border-[#D1D5DB] px-6 transition-colors ${
+          isNotToday ? "bg-[#FEF3C7]/45" : "bg-white"
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0">
+            <PumpBrandLogo className="text-[#F97316]" />
+            <span className="text-[22px] font-bold tracking-tight text-[#C2410C] leading-none">
+              PumpLedgerAI
+            </span>
+          </Link>
+        </div>
 
-          {/* Quick Cash Counter Widget (desktop top bar; mobile opens from Menu popover) */}
+        <div className="flex items-center gap-2.5 relative">
+          {/* Pump Switcher + Date together */}
+          <div className="hidden lg:block">
+            <PumpSwitcher />
+          </div>
+
+          {/* Date Selector Pill */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => {
-                setPrefsOpen(false);
-                setCashCalcOpen((v) => !v);
-              }}
-              className="hidden sm:inline-flex rounded-lg border border-hairline bg-surface-2 p-1.5 text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer"
-              title="Quick Cash Denomination Counter"
+              onClick={() => toggleMenu("date")}
+              className={`inline-flex items-center gap-2 rounded-xl border px-3 h-10 text-[13px] font-medium shadow-2xs transition cursor-pointer ${
+                isNotToday
+                  ? "border-[#92400E]/40 bg-[#FEF3C7] text-[#92400E]"
+                  : "border-[#D1D5DB] bg-white hover:bg-[#F5F6F8] text-[#111827]"
+              }`}
             >
-              <Calculator size={15} />
+              <Calendar size={15} />
+              <span className="tabular-nums">{selectedDisplayDate}</span>
+              <ChevronDown size={14} />
             </button>
-            {cashCalcOpen && (
-              <div className="fixed sm:absolute right-3 sm:right-0 top-15 sm:top-auto sm:mt-2 w-[calc(100vw-1.5rem)] max-w-[270px] sm:w-64 max-h-[80vh] overflow-y-auto rounded-xl border border-hairline bg-surface-1 shadow-2xl p-3 z-50 space-y-2 text-xs">
-                <div className="flex items-center justify-between font-bold text-ink border-b border-hairline pb-1.5">
-                  <span>{t("Quick Cash Counter")}</span>
-                  <button type="button" onClick={() => setCalcNotes({ n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0 })} className="text-[10px] text-fuel-amber hover:underline cursor-pointer">{t("Reset")}</button>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {([
-                    { k: "n500", l: "₹500" },
-                    { k: "n200", l: "₹200" },
-                    { k: "n100", l: "₹100" },
-                    { k: "n50", l: "₹50" },
-                    { k: "n20", l: "₹20" },
-                    { k: "n10", l: "₹10" },
-                  ] as const).map((d) => (
-                    <div key={d.k} className="flex items-center gap-1.5">
-                      <span className="w-9 font-mono text-ink-muted">{d.l}</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min="0"
-                        value={calcNotes[d.k]}
-                        onChange={(e) => setCalcNotes((p) => ({ ...p, [d.k]: Number(e.target.value) || 0 }))}
-                        className="w-full rounded border border-hairline bg-surface-2 px-1.5 py-1 font-mono text-ink"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="border-t border-hairline pt-1.5 flex items-center justify-between font-mono font-bold text-emerald-500">
-                  <span>{t("Total Cash")}</span>
-                  <span>{formatCurrency(calcTotal)}</span>
+
+            {openMenu === "date" && (
+              <div className="absolute right-0 mt-2 w-64 rounded-xl border border-[#D1D5DB] bg-white p-3 shadow-lg z-50 space-y-2.5 text-xs">
+                <p className="font-semibold text-[#111827]">Working Date (IST)</p>
+                <input
+                  type="date"
+                  value={workingDateIso}
+                  max={todayIso}
+                  onChange={(e) => {
+                    if (e.target.value) setWorkingDateIso(e.target.value);
+                  }}
+                  className="w-full h-9 rounded-lg border border-[#D1D5DB] px-2.5 text-xs text-[#111827] tabular-nums"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWorkingDateIso(todayIso);
+                    setOpenMenu(null);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg cursor-pointer bg-[#FFF7ED] text-[#C2410C] font-semibold"
+                >
+                  {getTodayDisplayDateString()} (Today · IST)
+                </button>
+                <div className="border-t border-[#F3F4F6] pt-2 lg:hidden">
+                  <PumpSwitcher />
                 </div>
               </div>
             )}
           </div>
 
-          {/* Language Switcher: English / हिन्दी */}
+          {/* Dhoop Mode Toggle */}
           <button
             type="button"
-            data-no-translate="true"
-            onClick={toggleLang}
-            className="rounded-lg border border-hairline bg-surface-2 min-h-[44px] sm:min-h-[34px] px-2.5 text-[11px] font-bold text-ink hover:bg-surface-3 transition cursor-pointer"
-            title={lang === "en" ? "Switch to Hindi (हिंदी)" : "Switch to English"}
+            onClick={() => setSunlightMode(!sunlightMode)}
+            aria-pressed={sunlightMode}
+            title="High-contrast outdoor Dhoop mode"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 h-10 text-[13px] font-semibold transition cursor-pointer ${
+              sunlightMode
+                ? "border-[#111827] bg-[#111827] text-white"
+                : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
+            }`}
           >
-            {lang === "en" ? "EN / हिं" : "हिं / EN"}
+            <Sun size={16} />
+            <span>Dhoop</span>
           </button>
 
-          {/* Interactive Section Tour Trigger (?) */}
-          <button
-            type="button"
-            data-tour="navbar-guide"
-            onClick={() => window.dispatchEvent(new CustomEvent("pumpledger:start-tour"))}
-            className="inline-flex items-center justify-center rounded-lg border border-primary/30 bg-primary/10 min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer"
-            title={lang === "hi" ? "इस सेक्शन का टूर देखें (?)" : "Interactive Section Tour (?)"}
-            aria-label={lang === "hi" ? "टूर देखें" : "Start section tour"}
-          >
-            <HelpCircle size={16} />
-          </button>
-
-          {/* Thunder Search Pill (PetroByte Style, Desktop+) */}
+          {/* Search Icon */}
           {onOpenCmdK && (
             <button
               type="button"
               onClick={onOpenCmdK}
-              className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 px-3 h-[34px] text-xs font-medium text-blue-900 dark:text-blue-200 hover:bg-blue-100/80 dark:hover:bg-blue-500/20 transition cursor-pointer"
-              title="Thunder Search (Cmd+K)"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-[#111827] hover:bg-[#F5F6F8] transition cursor-pointer"
+              title="Search (Cmd+K)"
+              aria-label="Search"
             >
-              <Search size={13} className="text-blue-600 dark:text-blue-400" />
-              <span className="hidden lg:inline">Thunder Search · parties, DSR, tanks</span>
-              <span className="lg:hidden">Search</span>
-              <kbd className="inline-flex items-center gap-0.5 rounded border border-blue-200 dark:border-blue-500/30 bg-surface-1 px-1.5 py-0.5 text-[10px] font-mono text-blue-700 dark:text-blue-300">
-                <Command size={10} />K
-              </kbd>
+              <Search size={19} />
             </button>
           )}
 
-          {/* Quick-Lock PIN (Desktop+) */}
-          {onLockPin && (
-            <button
-              type="button"
-              onClick={onLockPin}
-              className="hidden md:inline-flex items-center justify-center rounded-lg border border-hairline bg-surface-2 h-[34px] w-[34px] text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer"
-              title="Quick-Lock Screen (PIN)"
-              aria-label="Lock Screen"
-            >
-              <Lock size={14} />
-            </button>
-          )}
-
-          <div className="hidden sm:block">
-            <ThemeToggle />
-          </div>
-
-          {/* Display & App Preferences + Quick Counter Popover */}
+          {/* Notification Bell Icon */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => {
-                setCashCalcOpen(false);
-                setPrefsOpen((v) => !v);
-              }}
-              className="rounded-lg border border-hairline bg-surface-2 min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer flex items-center justify-center"
-              title="Display, Cash Counter & Preferences"
-              aria-label="Preferences"
+              onClick={() => toggleMenu("alerts")}
+              className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#111827] hover:bg-[#F5F6F8] transition cursor-pointer"
+              title="Notifications"
+              aria-label="Notifications"
             >
-              <SlidersHorizontal size={15} />
+              <Bell size={19} />
+              <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-[#F97316] ring-2 ring-white" />
             </button>
-            {prefsOpen && (
-              <div className="fixed sm:absolute right-3 sm:right-0 top-15 sm:top-auto sm:mt-2 w-[calc(100vw-1.5rem)] max-w-[290px] sm:w-64 max-h-[80vh] overflow-y-auto rounded-xl border border-hairline bg-surface-1 shadow-2xl p-3 z-50 space-y-2.5 text-xs">
-                {/* Mobile-only Account + Search + Quick Switches */}
-                <div className="sm:hidden space-y-2.5 border-b border-hairline pb-2.5">
-                  {user && (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="rounded-full p-[1.5px] bg-gradient-to-br from-fuel-amber to-fuel-orange shrink-0">
-                          <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-[11px] font-bold text-ink">
-                            {initials}
-                          </div>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-ink truncate">
-                            {user.full_name || user.username}
-                          </p>
-                          <p className="text-[10px] font-mono uppercase text-fuel-amber truncate">
-                            {t({ ADMIN: "Admin", MANAGER: "Manager", OPERATOR: "Employee" }[user.role] ?? user.role)}
-                            {activePump ? ` · ${activePump.name}` : ""}
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => queryClient.invalidateQueries()}
-                        className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-mono text-ink-muted shrink-0"
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${syncState.ok ? "bg-emerald-500" : "bg-rose-500"}`} />
-                        {syncState.ok ? "Synced" : "Retry"}
-                      </button>
-                    </div>
-                  )}
 
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPrefsOpen(false);
-                        setCashCalcOpen(true);
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-2.5 py-2 text-xs font-semibold text-ink"
-                    >
-                      <Calculator size={13} /> {t("Cash")}
-                    </button>
-                    <ThemeToggle />
-                    {onOpenCmdK && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPrefsOpen(false);
-                          onOpenCmdK();
-                        }}
-                        className="rounded-lg border border-hairline bg-surface-2 px-2.5 py-2 text-xs font-mono text-ink-muted"
-                      >
-                        <Command size={13} className="inline mr-1" />
-                        Search
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="font-bold text-ink border-b border-hairline pb-1.5">
-                  Display &amp; Forecourt Mode
-                </div>
-                {(
-                  [
-                    { label: "Easy Read (Large Text)", checked: easyRead, onToggle: () => setEasyRead(!easyRead) },
-                    { label: "Compact Table Rows", checked: density === "compact", onToggle: () => setDensity(density === "compact" ? "comfort" : "compact") },
-                    { label: "Sunlight High-Contrast", checked: sunlightMode, onToggle: () => setSunlightMode(!sunlightMode) },
-                    { label: "Save Chime Sound", checked: soundEnabled, onToggle: () => setSoundEnabled(!soundEnabled) },
-                    {
-                      label: "Focus Fullscreen",
-                      checked: focusMode,
-                      onToggle: () => {
-                        setFocusMode(!focusMode);
-                        setPrefsOpen(false);
-                      },
-                    },
-                    { label: "Practice / Demo Mode", checked: demoMode, onToggle: () => setDemoMode(!demoMode) },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    role="switch"
-                    aria-checked={item.checked}
-                    onClick={item.onToggle}
-                    className="w-full flex items-center justify-between gap-3 py-1 text-left cursor-pointer"
-                  >
-                    <span className="text-xs text-ink">{item.label}</span>
-                    <span
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        item.checked ? "bg-fuel-amber" : "bg-surface-3 border border-hairline-strong"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                          item.checked ? "translate-x-6" : "translate-x-1"
-                        }`}
-                      />
-                    </span>
-                  </button>
-                ))}
-                {onLockPin && (
+            {openMenu === "alerts" && (
+              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#D1D5DB] bg-white p-3 shadow-lg z-50 space-y-2 text-xs">
+                <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-2">
+                  <span className="font-semibold text-[#111827]">Station Alerts</span>
                   <button
                     type="button"
                     onClick={() => {
-                      setPrefsOpen(false);
-                      onLockPin();
+                      setOpenMenu(null);
+                      window.dispatchEvent(new CustomEvent("pumpledger:start-tour"));
                     }}
-                    className="w-full mt-1 h-10 flex items-center justify-center gap-2 rounded-xl border border-hairline-strong bg-surface-2 font-semibold text-ink hover:bg-surface-3 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[#C2410C] font-medium hover:underline cursor-pointer"
                   >
-                    <Lock size={14} /> Lock Screen (PIN)
+                    <HelpCircle size={12} /> Guided Tour
                   </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="sm:hidden w-full h-10 flex items-center justify-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 font-semibold text-rose-500 cursor-pointer"
+                </div>
+                <Link
+                  to="/dashboard/slips"
+                  onClick={() => setOpenMenu(null)}
+                  className="block rounded-lg bg-[#FFF7ED] border border-[#FFEDD5] p-2.5 hover:bg-[#FFEDD5]/60 transition"
                 >
-                  <LogOut size={14} /> {t("Logout")}
-                </button>
+                  <p className="font-semibold text-[#C2410C]">Slip Verification</p>
+                  <p className="text-[#4B5563] mt-0.5">
+                    Review doubtful slips before closing today&apos;s account.
+                  </p>
+                </Link>
+                {isAdminOrManager && (
+                  <Link
+                    to="/dashboard/day-closing"
+                    onClick={() => setOpenMenu(null)}
+                    className="block rounded-lg bg-[#F9FAFB] border border-[#D1D5DB] p-2.5 hover:bg-[#F3F4F6] transition"
+                  >
+                    <p className="font-semibold text-[#111827]">Today&apos;s Closing</p>
+                    <p className="text-[#4B5563] mt-0.5">
+                      Verify meter readings, cash drawer &amp; tank dips at closing.
+                    </p>
+                  </Link>
+                )}
               </div>
             )}
           </div>
 
-          {/* Quick Cash Counter trigger inside popover/desktop */}
-          <div className="hidden sm:block">
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-2.5 h-[34px] text-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-ink transition cursor-pointer"
-              title={t("Logout")}
+          {/* User Profile Icon */}
+          <button
+            type="button"
+            onClick={() => toggleMenu("profile")}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5F6F8] border border-[#D1D5DB] text-[#111827] hover:bg-[#E5E7EB]/60 transition cursor-pointer"
+            title={user?.full_name || user?.username || "Profile"}
+            aria-label="User profile menu"
+          >
+            <User size={18} />
+          </button>
+        </div>
+      </div>
+
+      {/* Shared Profile / Quick Tools Popover (Desktop & Mobile) */}
+      {openMenu === "profile" && (
+        <div className="fixed right-3 md:right-6 top-14 md:top-16 mt-1 w-68 rounded-xl border border-[#D1D5DB] bg-white p-3 shadow-xl z-50 space-y-2.5 text-xs text-[#111827]">
+          <div className="border-b border-[#F3F4F6] pb-2">
+            <p className="font-semibold truncate">{user?.full_name || user?.username || "User"}</p>
+            <p className="text-[11px] text-[#4B5563] truncate">
+              {user?.role || "ADMIN"} {activePump ? `· ${activePump.name}` : ""}
+            </p>
+          </div>
+
+          <div className="space-y-1">
+            <Link
+              to="/dashboard/slips"
+              onClick={() => setOpenMenu(null)}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-[#FFF7ED] hover:text-[#C2410C]"
             >
-              <LogOut size={13} />
-              <span className="hidden lg:inline">{t("Logout")}</span>
+              <Camera size={14} /> Slips &amp; Camera Scan
+            </Link>
+            <Link
+              to="/dashboard/register"
+              onClick={() => setOpenMenu(null)}
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-[#FFF7ED] hover:text-[#C2410C]"
+            >
+              <BookOpen size={14} /> Daily Register
+            </Link>
+            {isAdminOrManager && (
+              <Link
+                to="/dashboard/day-closing"
+                onClick={() => setOpenMenu(null)}
+                className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-[#FFF7ED] hover:text-[#C2410C]"
+              >
+                <ClipboardCheck size={14} /> Today&apos;s Closing
+              </Link>
+            )}
+          </div>
+
+          {/* 3-Language Switcher (Saved per user) */}
+          <div className="border-t border-[#F3F4F6] pt-2 space-y-1.5" data-no-translate="true">
+            <p className="text-[11px] font-semibold text-[#4B5563]">Language / भाषा</p>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { code: "hi", label: "हिंदी" },
+                  { code: "hinglish", label: "Hinglish" },
+                  { code: "en", label: "English" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => setLang(item.code)}
+                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold border cursor-pointer transition ${
+                    lang === item.code
+                      ? "bg-[#C2410C] text-white border-[#C2410C]"
+                      : "bg-[#F9FAFB] text-[#111827] border-[#D1D5DB] hover:bg-[#FFF7ED]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[#F3F4F6] pt-2 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setSunlightMode(!sunlightMode)}
+              className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                sunlightMode
+                  ? "bg-[#111827] text-white border-[#111827]"
+                  : "border-[#D1D5DB] bg-[#F9FAFB] text-[#111827]"
+              }`}
+            >
+              <Sun size={12} /> {t("Dhoop Mode")}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleMenu("cash")}
+              className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+            >
+              <Calculator size={12} /> Cash
+            </button>
+          </div>
+
+          <div className="border-t border-[#F3F4F6] pt-2 flex items-center gap-2">
+            {onLockPin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onLockPin();
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D1D5DB] py-2 font-medium hover:bg-[#F9FAFB] cursor-pointer"
+              >
+                <Lock size={12} /> Lock
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FEE2E2] text-[#B91C1C] py-2 font-semibold hover:bg-[#FECACA] cursor-pointer"
+            >
+              <LogOut size={12} /> {t("Logout")}
             </button>
           </div>
         </div>
+      )}
+
+      {/* Quick Cash Denomination Counter Popover */}
+      {openMenu === "cash" && (
+        <div className="fixed right-3 md:right-6 top-14 md:top-16 mt-1 w-64 rounded-xl border border-[#D1D5DB] bg-white p-3 shadow-xl z-50 space-y-2 text-xs text-[#111827]">
+          <div className="flex items-center justify-between font-bold border-b border-[#F3F4F6] pb-1.5">
+            <span>{t("Quick Cash Counter")}</span>
+            <button
+              type="button"
+              onClick={() => setCalcNotes({ n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0 })}
+              className="text-[11px] text-[#C2410C] hover:underline cursor-pointer"
+            >
+              {t("Reset")}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { k: "n500", l: "₹500" },
+                { k: "n200", l: "₹200" },
+                { k: "n100", l: "₹100" },
+                { k: "n50", l: "₹50" },
+                { k: "n20", l: "₹20" },
+                { k: "n10", l: "₹10" },
+              ] as const
+            ).map((d) => (
+              <div key={d.k} className="flex items-center gap-1.5">
+                <span className="w-9 font-mono text-[#4B5563]">{d.l}</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={calcNotes[d.k]}
+                  onChange={(e) =>
+                    setCalcNotes((p) => ({ ...p, [d.k]: Number(e.target.value) || 0 }))
+                  }
+                  className="w-full rounded border border-[#D1D5DB] bg-[#F9FAFB] px-1.5 py-1 font-mono"
+                />
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-[#F3F4F6] pt-1.5 flex items-center justify-between font-mono font-bold text-[#15803D]">
+            <span>{t("Total Cash")}</span>
+            <span>{formatCurrency(calcTotal)}</span>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

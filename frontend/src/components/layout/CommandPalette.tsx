@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Command, Search, ArrowRight, Sun, Maximize2, Zap, Moon, Landmark } from "lucide-react";
+import { Command, Search, ArrowRight, Sun, Maximize2, Zap, BookOpen, Landmark } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { usePreferences } from "@/lib/preferences";
 import { useLanguage } from "@/i18n/LanguageContext";
@@ -9,18 +9,20 @@ import api from "@/api/client";
 import { formatCurrency } from "@/lib/utils";
 
 const QUICK_NAV = [
-  { label: "Daily Register (Home)", path: "/dashboard" },
-  { label: "Scan Invoice / OCR Slips", path: "/dashboard/slips" },
+  { label: "PumpLedgerAI Home", path: "/dashboard" },
+  { label: "Today's Closing (5-Step)", path: "/dashboard/day-closing" },
+  { label: "Daily Register (Sales & DSR)", path: "/dashboard/register" },
+  { label: "Slips & Camera Scan", path: "/dashboard/slips" },
   { label: "Quick Manual Slip", path: "/dashboard/slips?tab=quick" },
   { label: "Stored Slips & Invoices", path: "/dashboard/slips?tab=list" },
-  { label: "Customers & Dues", path: "/dashboard/customers" },
+  { label: "Credit Customers (Udhaar)", path: "/dashboard/customers" },
   { label: "Vehicles", path: "/dashboard/customers?tab=vehicles" },
-  { label: "Payments Received", path: "/dashboard/customers?tab=payments" },
-  { label: "Inventory (Tanks & Deliveries)", path: "/dashboard/inventory" },
+  { label: "Payments Received (Paisa Mila)", path: "/dashboard/customers?tab=payments" },
+  { label: "Tank & Tanker (Inventory)", path: "/dashboard/inventory" },
   { label: "Money: Cash & Bank Balances", path: "/dashboard/money" },
   { label: "Money: Commission & Profit", path: "/dashboard/money?tab=profit" },
-  { label: "Money: Detailed Reports", path: "/dashboard/money?tab=reports" },
-  { label: "Settings & Tools (Payroll, Tally, Users)", path: "/dashboard/settings" },
+  { label: "Reports & CA", path: "/dashboard/money?tab=reports" },
+  { label: "Settings & Staff", path: "/dashboard/settings" },
 ];
 
 interface Props {
@@ -105,10 +107,10 @@ export function CommandPalette({ open, onOpenChange }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => go("/dashboard")}
+                onClick={() => go("/dashboard/register")}
                 className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-left cursor-pointer"
               >
-                <Moon size={14} className="text-indigo-400" /> Open Daily Register
+                <BookOpen size={14} className="text-[#C2410C]" /> Open Daily Register
               </button>
               <button
                 type="button"
@@ -126,7 +128,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                 className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-left cursor-pointer"
               >
                 <Sun size={14} className="text-amber-500" />
-                {sunlightMode ? "Disable Sunlight Mode" : "Enable Sunlight Mode"}
+                {sunlightMode ? "Disable Dhoop Mode" : "Enable Dhoop Mode"}
               </button>
               <button
                 type="button"

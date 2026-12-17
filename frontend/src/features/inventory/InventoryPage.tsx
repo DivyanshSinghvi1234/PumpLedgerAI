@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Fuel, Package, Tag, Truck } from "lucide-react";
+import { Fuel, Package, ShieldCheck, Tag, Truck } from "lucide-react";
 import { HubHeader } from "@/components/common/HubHeader";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import DispenserTab from "./components/DispenserTab";
@@ -9,8 +9,9 @@ import StockReconciliationTab from "./components/StockReconciliationTab";
 import { TankMarginAnalyticsCard } from "./components/TankMarginAnalyticsCard";
 import LubricantsTab from "./components/LubricantsTab";
 import PurchaseIndentsTab from "./components/PurchaseIndentsTab";
+import MorningCheckTab from "./components/MorningCheckTab";
 
-type InventoryTab = "tanks" | "deliveries" | "setup";
+type InventoryTab = "tanks" | "deliveries" | "morning" | "setup";
 
 export default function InventoryPage() {
   const { hasRole } = useCurrentUser();
@@ -19,7 +20,7 @@ export default function InventoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   const activeTab: InventoryTab =
-    rawTab === "deliveries" || rawTab === "setup" ? rawTab : "tanks";
+    rawTab === "deliveries" || rawTab === "setup" || rawTab === "morning" ? rawTab : "tanks";
 
   const setActiveTab = (tab: InventoryTab) => {
     setSearchParams(tab === "tanks" ? {} : { tab }, { replace: true });
@@ -35,6 +36,7 @@ export default function InventoryPage() {
         dataTour="inventory-tabs"
         tabs={[
           { key: "tanks", label: "Tanks & Stock", icon: <Fuel className="h-4 w-4" /> },
+          { key: "morning", label: "Subah Check & Density", icon: <ShieldCheck className="h-4 w-4" /> },
           { key: "deliveries", label: "Tanker Deliveries", icon: <Truck className="h-4 w-4" /> },
           { key: "setup", label: "Prices & Nozzles", icon: <Tag className="h-4 w-4" /> },
         ]}
@@ -65,6 +67,10 @@ export default function InventoryPage() {
             )}
           </div>
         </div>
+      )}
+
+      {activeTab === "morning" && (
+        <MorningCheckTab isAdminOrManager={isAdminOrManager} />
       )}
 
       {activeTab === "deliveries" && (

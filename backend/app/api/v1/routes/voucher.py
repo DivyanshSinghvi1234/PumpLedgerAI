@@ -1,6 +1,7 @@
 from fastapi import (
     APIRouter,
     Depends,
+    Header,
     HTTPException,
     Query,
     status,
@@ -56,6 +57,7 @@ logger = get_logger(__name__)
 )
 def create_voucher(
     voucher: VoucherCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -70,6 +72,7 @@ def create_voucher(
             db,
             voucher,
             actor_id=current_user.id,
+            idempotency_key=idempotency_key,
         )
 
     except DuplicateInvoiceError as exc:

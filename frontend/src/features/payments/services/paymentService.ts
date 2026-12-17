@@ -1,4 +1,5 @@
 import api from "@/api/client";
+import { generateIdempotencyKey } from "@/lib/offlineQueue";
 
 import type {
   Payment,
@@ -42,12 +43,18 @@ class PaymentService {
   }
 
   async createPayment(
-    data: CreatePaymentRequest
+    data: CreatePaymentRequest,
+    idempotencyKey?: string
   ): Promise<Payment> {
     const response =
       await api.post<Payment>(
         "/v1/payments/allocate-fifo",
-        data
+        data,
+        {
+          headers: {
+            "Idempotency-Key": idempotencyKey || generateIdempotencyKey(),
+          },
+        }
       );
 
     return response.data;

@@ -2,12 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import paymentService from "../services/paymentService";
+import type { CreatePaymentRequest } from "../types/payment";
 
 export function useCreatePayment() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: paymentService.createPayment,
+    mutationFn: (data: CreatePaymentRequest) => paymentService.createPayment(data),
 
     onSuccess: () => {
       // A payment changes both the payment list and the
@@ -32,6 +33,13 @@ export function useCreatePayment() {
       });
       queryClient.invalidateQueries({
         queryKey: ["vehicle"],
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["customer-risk-scores"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["dashboard"],
       });
 
       toast.success("Payment recorded.");

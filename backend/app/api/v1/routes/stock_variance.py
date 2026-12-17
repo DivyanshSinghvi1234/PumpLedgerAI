@@ -15,7 +15,11 @@ from app.schemas.stock_variance import (
 )
 from app.services.stock_variance_service import StockVarianceService
 
-router = APIRouter(prefix="/stock-variances", tags=["Stock Variance & Loss Detection"])
+router = APIRouter(
+    prefix="/stock-variances",
+    tags=["Stock Variance & Loss Detection"],
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
 service = StockVarianceService()
 
 

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Fuel, Plus, PlusCircle, Calculator, History, AlertTriangle, Edit, Trash2, ArrowRightLeft } from "lucide-react";
+import { Fuel, Plus, Calculator, History, AlertTriangle, Edit, Trash2, ArrowRightLeft, Ruler, Droplets } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -10,17 +11,27 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import inventoryService from "../services/inventoryService";
+import settingService from "@/features/settings/services/settingService";
 import api from "@/api/client";
+import { getTodayDateString } from "@/lib/utils";
 import type { FuelType, FuelTankCreate, DipReadingCreate, TankTransferCreate } from "../types";
-import BankAccountSelect from "@/components/common/BankAccountSelect";
-import UpiAccountSelect from "@/components/common/UpiAccountSelect";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import TankVisualization from "./TankVisualization";
+import { TankGauge } from "@/components/common/TankGauge";
+import { StatusBanner } from "@/components/common/StatusBanner";
+import TankerChecklistModal from "./TankerChecklistModal";
+import {
+  classifyDipVariance,
+  estimateCylinderLiters,
+  lookupCalibrationLiters,
+  type CalibrationPoint,
+  type TankCalibrationConfig,
+} from "../utils/tankHelpers";
 
 
 export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOrManager: boolean }) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const todayStr = getTodayDateString();
 
   // Dialog & Form states
   const [tankDialogOpen, setTankDialogOpen] = useState(false);
@@ -43,29 +54,27 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
   const [deletingTank, setDeletingTank] = useState<any>(null);
 
   const [selectedTankUuid, setSelectedTankUuid] = useState("");
-  const [dipDate, setDipDate] = useState(new Date().toISOString().split("T")[0]);
+  const [dipDate, setDipDate] = useState(todayStr);
+  const [dipEntryMode, setDipEntryMode] = useState<"LITERS" | "CM">("CM");
   const [openingDip, setOpeningDip] = useState("");
   const [closingDip, setClosingDip] = useState("");
+  const [openingDipCm, setOpeningDipCm] = useState("");
+  const [closingDipCm, setClosingDipCm] = useState("");
+  const [waterDipMm, setWaterDipMm] = useState("0");
+  const [chartDialogOpen, setChartDialogOpen] = useState(false);
+  const [chartDiameterCm, setChartDiameterCm] = useState("220");
+  const [chartText, setChartText] = useState("0:0\n50:3900\n100:9500\n150:15500\n220:20000");
 
-  // Add Stock (tanker delivery) states
+  // Add Stock (MDG Tanker Checklist Modal) states
   const [addStockOpen, setAddStockOpen] = useState(false);
   const [stockTank, setStockTank] = useState<any>(null);
-  const [stockDate, setStockDate] = useState(new Date().toISOString().split("T")[0]);
-  const [stockQty, setStockQty] = useState("");
-  const [stockInvoice, setStockInvoice] = useState("");
-  const [stockSupplier, setStockSupplier] = useState("");
-  const [stockProcurementRate, setStockProcurementRate] = useState("");
-  const [stockPaymentMode, setStockPaymentMode] = useState<string>("CREDIT");
-  const [stockBankUuid, setStockBankUuid] = useState<string>("");
-  const [stockUpiUuid, setStockUpiUuid] = useState<string>("");
   const [reverseDeliveryUuid, setReverseDeliveryUuid] = useState<string | null>(null);
-  const [stockIgnoreCapacity, setStockIgnoreCapacity] = useState(false);
 
   // Inter-Tank Transfer states
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [transferSourceUuid, setTransferSourceUuid] = useState("");
   const [transferDestUuid, setTransferDestUuid] = useState("");
-  const [transferDate, setTransferDate] = useState(new Date().toISOString().split("T")[0]);
+  const [transferDate, setTransferDate] = useState(todayStr);
   const [transferQty, setTransferQty] = useState("");
   const [transferReason, setTransferReason] = useState("Tank Cleaning & Decanting");
   const [transferRemarks, setTransferRemarks] = useState("");
@@ -93,6 +102,42 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
     queryKey: ["dips"],
     queryFn: () => inventoryService.getDips(),
   });
+
+  const { data: varianceSummary } = useQuery({
+    queryKey: ["stock-variance-daily", todayStr],
+    queryFn: async () => {
+      const res = await api.get("/v1/stock-variances/daily", {
+        params: { variance_date: todayStr },
+      });
+      return res.data as {
+        threshold_percent: number;
+        items: Array<{
+          tank_uuid: string;
+          tank_name: string;
+          fuel_type: string;
+          book_stock: number;
+          physical_dip: number | null;
+          variance_liters: number | null;
+          variance_percent: number | null;
+          status: string;
+        }>;
+      };
+    },
+    enabled: isAdminOrManager,
+  });
+
+  const { data: tankChartsSetting } = useQuery({
+    queryKey: ["settings", "tank_dip_charts"],
+    queryFn: () => settingService.getSetting("tank_dip_charts"),
+  });
+
+  const dipChartsMap = useMemo<Record<string, TankCalibrationConfig>>(() => {
+    const val = tankChartsSetting?.setting_value;
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      return val as Record<string, TankCalibrationConfig>;
+    }
+    return {};
+  }, [tankChartsSetting]);
 
   const {
     data: forecasts,
@@ -181,26 +226,25 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
       invoice_number?: string;
       supplier_name?: string;
       procurement_rate?: number;
+      density?: number;
+      remarks?: string;
       payment_mode?: string;
       bank_account_uuid?: string;
       ignore_capacity?: boolean;
+      dip_before_liters?: number;
+      dip_after_liters?: number;
     }) => inventoryService.createDelivery(data),
     onSuccess: () => {
-      toast.success("Stock added to tank successfully!");
+      toast.success("Tanker unload & stock entry saved!");
       queryClient.invalidateQueries({ queryKey: ["tank-deliveries"] });
-      setAddStockOpen(false);
-      setStockQty("");
-      setStockInvoice("");
-      setStockSupplier("");
-      setStockProcurementRate("");
-      setStockPaymentMode("CREDIT");
-      setStockIgnoreCapacity(false);
       queryClient.invalidateQueries({ queryKey: ["tanks"] });
       queryClient.invalidateQueries({ queryKey: ["tank-forecasts"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-variance-daily"] });
+      setAddStockOpen(false);
+      setStockTank(null);
     },
     onError: (err: any) => {
       const detail = err.response?.data?.detail || "Failed to add stock.";
-      // Backend flags an over-capacity delivery with a distinct CAPACITY_WARNING prefix.
       if (typeof detail === "string" && detail.includes("CAPACITY_WARNING")) {
         toast.error("This delivery would exceed the tank capacity. Tick 'Fill beyond capacity' to override.");
       } else {
@@ -210,18 +254,56 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
   });
 
   const postDipReadingMutation = useMutation({
-    mutationFn: ({ tankUuid, data }: { tankUuid: string; data: DipReadingCreate }) =>
-      inventoryService.postDipReading(tankUuid, data),
-    onSuccess: () => {
-      toast.success("Physical dip reading posted successfully!");
+    mutationFn: async ({ tankUuid, data }: { tankUuid: string; data: DipReadingCreate }) => {
+      const res = await inventoryService.postDipReading(tankUuid, data);
+      if (isAdminOrManager && data.reading_date) {
+        api.post("/v1/stock-variances/dips", {
+          variance_date: data.reading_date,
+          dips: [{ tank_uuid: tankUuid, physical_dip: data.closing_dip_liters }],
+        }).catch(() => {});
+      }
+      return res;
+    },
+    onSuccess: (created) => {
+      const tank = tanks?.find((t) => t.id === created.tank_id);
+      const assessment = classifyDipVariance(
+        Number(created.variance_liters ?? 0),
+        Number(tank?.current_stock_liters ?? created.closing_dip_liters ?? 1),
+        tank?.fuel_type || "Fuel",
+        varianceSummary?.threshold_percent ?? 0.5
+      );
+      if (assessment.severity === "TURANT") {
+        toast.error(assessment.title);
+      } else if (assessment.severity === "DHYAAN") {
+        toast.warning(assessment.title);
+      } else {
+        toast.success(assessment.title);
+      }
       setOpeningDip("");
       setClosingDip("");
+      setOpeningDipCm("");
+      setClosingDipCm("");
+      setWaterDipMm("0");
       queryClient.invalidateQueries({ queryKey: ["dips"] });
       queryClient.invalidateQueries({ queryKey: ["tanks"] });
       queryClient.invalidateQueries({ queryKey: ["tank-forecasts"] });
+      queryClient.invalidateQueries({ queryKey: ["stock-variance-daily"] });
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.detail || "Failed to post dip reading.");
+    },
+  });
+
+  const saveChartMutation = useMutation({
+    mutationFn: (nextMap: Record<string, TankCalibrationConfig>) =>
+      settingService.saveSetting("tank_dip_charts", nextMap),
+    onSuccess: () => {
+      toast.success("Tank calibration chart saved.");
+      setChartDialogOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["settings", "tank_dip_charts"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || "Failed to save calibration chart.");
     },
   });
 
@@ -272,41 +354,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
 
   const handleOpenAddStock = (tank: any) => {
     setStockTank(tank);
-    setStockDate(new Date().toISOString().split("T")[0]);
-    setStockQty("");
-    setStockInvoice("");
-    setStockSupplier("");
-    setStockProcurementRate("");
-    setStockPaymentMode("CREDIT");
-    setStockBankUuid("");
-    setStockIgnoreCapacity(false);
     setAddStockOpen(true);
-  };
-
-  const handleAddStock = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!stockTank) return;
-    const qty = parseFloat(stockQty);
-    if (isNaN(qty) || qty <= 0) {
-      toast.error("Enter a delivery quantity greater than zero.");
-      return;
-    }
-    const rate = stockProcurementRate.trim() ? parseFloat(stockProcurementRate) : undefined;
-    createDeliveryMutation.mutate({
-      tank_uuid: stockTank.uuid,
-      delivery_date: stockDate,
-      quantity_liters: qty,
-      invoice_number: stockInvoice.trim() || undefined,
-      supplier_name: stockSupplier.trim() || undefined,
-      procurement_rate: rate,
-      payment_mode: stockPaymentMode,
-      bank_account_uuid:
-        (stockPaymentMode === "BANK" || stockPaymentMode === "UPI" || stockPaymentMode === "CARD") &&
-          stockBankUuid
-          ? stockBankUuid
-          : undefined,
-      ignore_capacity: stockIgnoreCapacity,
-    });
   };
 
   const handleOpenEdit = (tank: any) => {
@@ -350,17 +398,95 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
     deleteTankMutation.mutate(deletingTank.uuid);
   };
 
+  const activeDipTank = useMemo(
+    () => tanks?.find((t) => t.uuid === selectedTankUuid) ?? null,
+    [tanks, selectedTankUuid]
+  );
+
+  const convertCmToLiters = (cmVal: string, tank: any | null): string => {
+    if (!tank || !cmVal.trim()) return "";
+    const cm = Number(cmVal);
+    if (!Number.isFinite(cm) || cm < 0) return "";
+    const cfg = dipChartsMap[tank.uuid];
+    if (cfg?.points && cfg.points.length >= 2) {
+      const looked = lookupCalibrationLiters(cm, cfg.points);
+      if (looked !== null) return String(looked);
+    }
+    const est = estimateCylinderLiters(
+      cm,
+      cfg?.diameterCm ?? 220,
+      Number(tank.capacity_liters ?? 20000)
+    );
+    return String(est);
+  };
+
+  const handleOpenChartEditor = () => {
+    if (!activeDipTank) {
+      toast.error("Pehle tank chunein.");
+      return;
+    }
+    const existing = dipChartsMap[activeDipTank.uuid];
+    setChartDiameterCm(String(existing?.diameterCm ?? 220));
+    if (existing?.points?.length) {
+      setChartText(existing.points.map((p) => `${p.cm}:${p.liters}`).join("\n"));
+    } else {
+      const cap = Number(activeDipTank.capacity_liters ?? 20000);
+      setChartText(
+        `0:0\n55:${Math.round(cap * 0.2)}\n110:${Math.round(cap * 0.5)}\n165:${Math.round(cap * 0.8)}\n220:${cap}`
+      );
+    }
+    setChartDialogOpen(true);
+  };
+
+  const handleSaveCalibrationChart = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDipTank) return;
+    const points: CalibrationPoint[] = [];
+    for (const line of chartText.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const parts = trimmed.split(/[:,\s]+/).map((p) => Number(p));
+      if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+        points.push({ cm: parts[0], liters: parts[1] });
+      }
+    }
+    points.sort((a, b) => a.cm - b.cm);
+    const nextMap: Record<string, TankCalibrationConfig> = {
+      ...dipChartsMap,
+      [activeDipTank.uuid]: {
+        diameterCm: Number(chartDiameterCm || 220),
+        points,
+      },
+    };
+    saveChartMutation.mutate(nextMap);
+  };
+
   const handlePostDipReading = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTankUuid || !openingDip || !closingDip) {
       toast.error("Please select a tank and enter dip readings.");
       return;
     }
+    const openVal = parseFloat(openingDip);
+    const closeVal = parseFloat(closingDip);
+    if (Number.isNaN(openVal) || Number.isNaN(closeVal) || openVal < 0 || closeVal < 0) {
+      toast.error("Dip zero se kam nahi ho sakta.");
+      return;
+    }
+    if (activeDipTank && closeVal > Number(activeDipTank.capacity_liters ?? 0)) {
+      toast.error(
+        `Dip tank capacity (${Number(activeDipTank.capacity_liters).toLocaleString("en-IN")} L) se zyada nahi ho sakta!`
+      );
+      return;
+    }
+    if (Number(waterDipMm || 0) > 0) {
+      toast.warning(`Water dip ${waterDipMm} mm mila — unloading se pehle paani drain karein.`);
+    }
     postDipReadingMutation.mutate({
       tankUuid: selectedTankUuid,
       data: {
-        opening_dip_liters: parseFloat(openingDip),
-        closing_dip_liters: parseFloat(closingDip),
+        opening_dip_liters: openVal,
+        closing_dip_liters: closeVal,
         reading_date: dipDate,
       },
     });
@@ -477,39 +603,44 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                       : tank.fuel_type;
               const capL = Number(tank.capacity_liters ?? 0);
               const curL = Number(tank.current_stock_liters ?? 0);
-              const fillPct = capL > 0 ? Math.min(100, Math.max(0, Math.round((curL / capL) * 100))) : 0;
-              const latestDip = dips?.find((d: any) => d.tank_uuid === tank.uuid);
-              const dipVar = latestDip ? Number(latestDip.variance_liters ?? 0) : null;
+              const forecast = forecasts?.find((f) => f.tank_uuid === tank.uuid);
+              const daysLeft = forecast ? forecast.days_until_empty : null;
+              const avgSales = forecast ? forecast.avg_daily_sales : 0;
+
+              const varianceRow = varianceSummary?.items?.find((i) => i.tank_uuid === tank.uuid);
+              const latestDip = dips?.find((d: any) => d.tank_id === tank.id || d.tank_uuid === tank.uuid);
+              const rawVar =
+                varianceRow?.variance_liters !== null && varianceRow?.variance_liters !== undefined
+                  ? Number(varianceRow.variance_liters)
+                  : latestDip
+                    ? Number(latestDip.variance_liters ?? 0)
+                    : null;
+              const assessment =
+                rawVar !== null
+                  ? classifyDipVariance(
+                      rawVar,
+                      Number(varianceRow?.book_stock ?? curL),
+                      tank.fuel_type,
+                      varianceSummary?.threshold_percent ?? 0.5
+                    )
+                  : null;
+              const lastDipLabel = latestDip
+                ? new Date(latestDip.reading_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+                : undefined;
 
               return (
-                <Card key={tank.uuid} className="surface-card overflow-hidden flex flex-col justify-between">
-                  <CardHeader className="pb-2">
+                <div key={tank.uuid} className="space-y-2.5 rounded-[16px] border border-[#D1D5DB] bg-white p-3.5 shadow-2xs flex flex-col justify-between">
+                  <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <Badge className="text-[10px] uppercase font-mono font-bold bg-primary/12 text-primary border border-primary/25">
-                          {shortCode}
-                        </Badge>
-                        {dipVar !== null && (
-                          <StatusBadge
-                            variant={Math.abs(dipVar) > 25 ? (dipVar < 0 ? "SHORTAGE" : "EXCESS") : "MATCHED"}
-                            label={`Dip ${dipVar >= 0 ? "+" : ""}${dipVar.toFixed(1)}L`}
-                          />
-                        )}
-                      </div>
-                      <span className="text-[11px] font-mono text-ink-muted tabular-nums">
-                        {fillPct}% · Cap {capL.toLocaleString()} L
+                      <span className="text-xs font-semibold text-[#4B5563] truncate">
+                        {tank.tally_godown_name ? `Godown: ${tank.tally_godown_name}` : `${shortCode} Underground Tank`}
                       </span>
-                    </div>
-                    <div className="flex items-center justify-between mt-2">
-                      <CardTitle className="text-sm font-bold tracking-tight text-ink">
-                        {tank.name}
-                      </CardTitle>
                       {isAdminOrManager && (
                         <div className="flex items-center gap-1 no-print">
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(tank)}
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-ink-subtle hover:text-primary hover:bg-surface-2 rounded-lg transition-colors cursor-pointer"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[#4B5563] hover:text-[#C2410C] hover:bg-[#FFF7ED] rounded-lg transition-colors cursor-pointer"
                             title="Edit Tank"
                           >
                             <Edit size={14} />
@@ -517,7 +648,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                           <button
                             type="button"
                             onClick={() => handleOpenDelete(tank)}
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-ink-subtle hover:text-rose-500 hover:bg-surface-2 rounded-lg transition-colors cursor-pointer"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[#4B5563] hover:text-[#B91C1C] hover:bg-[#FEE2E2] rounded-lg transition-colors cursor-pointer"
                             title="Delete Tank"
                           >
                             <Trash2 size={14} />
@@ -525,96 +656,67 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                         </div>
                       )}
                     </div>
-                  </CardHeader>
-                  <CardContent className="pt-2 pb-4 space-y-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-xs text-ink-muted">Current Stock</span>
-                        <span className="text-sm font-bold font-mono text-ink tabular-nums">
-                          {curL.toLocaleString(undefined, { minimumFractionDigits: 1 })} / {capL.toLocaleString()} L
+
+                    <TankGauge
+                      name={tank.name}
+                      fuelLabel={shortCode}
+                      currentLiters={curL}
+                      capacityLiters={capL}
+                      daysRemaining={daysLeft}
+                      lastDipTime={lastDipLabel}
+                      onOrder={
+                        isAdminOrManager
+                          ? () => navigate(`/dashboard/inventory?tab=deliveries&order_fuel=${tank.fuel_type}`)
+                          : undefined
+                      }
+                      className="border-0 p-0 shadow-none"
+                    />
+
+                    {daysLeft !== null && (
+                      <div className="text-xs text-[#4B5563] flex justify-between px-1 tabular-nums">
+                        <span>Rozana bikri (7d):</span>
+                        <span className="font-semibold text-[#111827]">
+                          {Number(avgSales ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })} L/din
                         </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            fillPct < 15 ? "bg-rose-500" : fillPct < 30 ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                          style={{ width: `${fillPct}%` }}
-                        />
-                      </div>
-                    </div>
-                    {tank.tally_godown_name && (
-                      <div className="flex items-baseline justify-between text-[10px] text-ink-subtle">
-                        <span>Tally Godown:</span>
-                        <span className="font-mono font-bold text-primary">{tank.tally_godown_name}</span>
                       </div>
                     )}
 
-                    {/* SVG Interactive Tank Visualizer */}
-                    {(() => {
-                      const forecast = forecasts?.find((f) => f.tank_uuid === tank.uuid);
-                      const daysLeft = forecast ? forecast.days_until_empty : null;
-                      const avgSales = forecast ? forecast.avg_daily_sales : 0;
+                    {assessment && (
+                      <StatusBanner
+                        tone={assessment.bannerTone}
+                        title={`${assessment.badgeText}: ${assessment.title}`}
+                        description={assessment.detail}
+                      />
+                    )}
+                  </div>
 
-                      return (
-                        <>
-                          <TankVisualization
-                            fuelType={tank.fuel_type}
-                            capacityLiters={tank.capacity_liters}
-                            currentStockLiters={tank.current_stock_liters}
-                            daysUntilEmpty={daysLeft}
-                          />
-
-                          <div className="mt-2.5 flex items-center justify-between text-xs border-t border-hairline/45 pt-2.5 tabular-nums">
-                            <span className="text-ink-muted">Run-out Forecast:</span>
-                            <span
-                              className={`font-mono font-bold ${daysLeft !== null && daysLeft <= 3
-                                ? "text-red-500 font-black animate-pulse"
-                                : "text-ink"
-                                }`}
-                            >
-                              {daysLeft !== null ? `${daysLeft} days` : "No sales history"}
-                            </span>
-                          </div>
-
-                          {daysLeft !== null && (
-                            <div className="text-[10px] text-ink-subtle flex justify-between font-mono mt-0.5 tabular-nums">
-                              <span>Daily Demand (7d):</span>
-                              <span>{avgSales.toLocaleString(undefined, { maximumFractionDigits: 1 })} L/day</span>
-                            </div>
-                          )}
-
-                          {isAdminOrManager && (
-                            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-hairline no-print">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedTankUuid(tank.uuid);
-                                  document.getElementById("dipTankSelect")?.focus();
-                                }}
-                                className="min-h-[44px] sm:min-h-[34px] text-xs font-semibold"
-                              >
-                                <Calculator size={13} className="mr-1.5 text-primary" />
-                                Record Dip
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => handleOpenAddStock(tank)}
-                                className="min-h-[44px] sm:min-h-[34px] text-xs font-semibold bg-primary text-primary-foreground"
-                              >
-                                <Plus size={13} className="mr-1.5" />
-                                Log Tanker
-                              </Button>
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </CardContent>
-                </Card>
+                  {isAdminOrManager && (
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#D1D5DB] no-print">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedTankUuid(tank.uuid);
+                          document.getElementById("dipTankSelect")?.focus();
+                        }}
+                        className="min-h-[44px] rounded-[12px] border-[#D1D5DB] text-xs font-bold text-[#111827] hover:bg-[#FFF7ED] cursor-pointer"
+                      >
+                        <Calculator size={14} className="mr-1.5 text-[#C2410C]" />
+                        Dip daalein
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleOpenAddStock(tank)}
+                        className="min-h-[44px] rounded-[12px] bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-bold cursor-pointer"
+                      >
+                        <Plus size={14} className="mr-1.5" />
+                        Gaadi aayi
+                      </Button>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -643,24 +745,43 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
         {isAdminOrManager && tanks && tanks.length > 0 && (
           <Card className="glass border-hairline h-fit">
             <CardHeader className="pb-3 border-b border-hairline">
-              <div className="flex items-center gap-2">
-                <Calculator size={16} className="text-fuel-amber" />
-                <div>
-                  <CardTitle className="text-sm font-bold text-ink">Log Daily Dip Reading</CardTitle>
-                  <CardDescription className="text-[11px] text-ink-subtle">
-                    Record daily physical dips to trace evaporation losses.
-                  </CardDescription>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Ruler size={16} className="text-[#C2410C]" />
+                  <div>
+                    <CardTitle className="text-sm font-bold text-ink">Dip Entry (cm ya Litres)</CardTitle>
+                    <CardDescription className="text-[11px] text-ink-subtle">
+                      Calibration chart se cm → L apne-aap niklega. Water dip bhi note karein.
+                    </CardDescription>
+                  </div>
                 </div>
+                {selectedTankUuid && (
+                  <button
+                    type="button"
+                    onClick={handleOpenChartEditor}
+                    className="rounded-lg border border-[#D1D5DB] bg-[#FFF7ED] px-2.5 py-1 text-[11px] font-bold text-[#C2410C] hover:bg-[#FFEDD5] cursor-pointer"
+                  >
+                    Chart Edit
+                  </button>
+                )}
               </div>
             </CardHeader>
             <form onSubmit={handlePostDipReading} className="p-4 space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="dipTankSelect" className="text-xs font-bold text-ink-muted">Select Tank</Label>
+                <Label htmlFor="dipTankSelect" className="text-xs font-bold text-ink-muted">Tank Chunein</Label>
                 <select
                   id="dipTankSelect"
                   value={selectedTankUuid}
-                  onChange={(e) => setSelectedTankUuid(e.target.value)}
-                  className="w-full bg-surface-2 border border-hairline rounded-lg outline-none text-sm text-ink px-3 h-10 transition-colors focus:border-fuel-amber"
+                  onChange={(e) => {
+                    const nextUuid = e.target.value;
+                    setSelectedTankUuid(nextUuid);
+                    const nextTank = tanks.find((t) => t.uuid === nextUuid) ?? null;
+                    if (dipEntryMode === "CM" && nextTank) {
+                      if (openingDipCm) setOpeningDip(convertCmToLiters(openingDipCm, nextTank));
+                      if (closingDipCm) setClosingDip(convertCmToLiters(closingDipCm, nextTank));
+                    }
+                  }}
+                  className="w-full bg-surface-2 border border-hairline rounded-lg outline-none text-sm text-ink px-3 h-10 transition-colors focus:border-[#C2410C]"
                   required
                 >
                   <option value="">-- Choose Tank --</option>
@@ -672,17 +793,90 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="dipDateInput" className="text-xs font-bold text-ink-muted">Logging Date</Label>
-                <Input
-                  id="dipDateInput"
-                  type="date"
-                  value={dipDate}
-                  onChange={(e) => setDipDate(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink h-9"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="dipDateInput" className="text-xs font-bold text-ink-muted">Date</Label>
+                  <Input
+                    id="dipDateInput"
+                    type="date"
+                    value={dipDate}
+                    onChange={(e) => setDipDate(e.target.value)}
+                    className="bg-surface-2 border-hairline text-xs text-ink h-10"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-ink-muted">Entry Mode</Label>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#D1D5DB] p-0.5 bg-[#F5F6F8]">
+                    <button
+                      type="button"
+                      onClick={() => setDipEntryMode("CM")}
+                      className={`h-9 rounded-md text-xs font-bold cursor-pointer ${
+                        dipEntryMode === "CM" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
+                      }`}
+                    >
+                      Dip (cm)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDipEntryMode("LITERS")}
+                      className={`h-9 rounded-md text-xs font-bold cursor-pointer ${
+                        dipEntryMode === "LITERS" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
+                      }`}
+                    >
+                      Litres (L)
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {dipEntryMode === "CM" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="openingDipCmInput" className="text-xs font-bold text-ink-muted">
+                      Opening Dip (cm)
+                    </Label>
+                    <Input
+                      id="openingDipCmInput"
+                      type="number"
+                      step="0.1"
+                      placeholder="cm"
+                      value={openingDipCm}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setOpeningDipCm(v);
+                        setOpeningDip(convertCmToLiters(v, activeDipTank));
+                      }}
+                      className="bg-surface-2 border-hairline text-xs text-ink h-10"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="closingDipCmInput" className="text-xs font-bold text-ink-muted">
+                      Closing Dip (cm)
+                    </Label>
+                    <Input
+                      id="closingDipCmInput"
+                      type="number"
+                      step="0.1"
+                      placeholder="cm"
+                      value={closingDipCm}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setClosingDipCm(v);
+                        setClosingDip(convertCmToLiters(v, activeDipTank));
+                      }}
+                      className="bg-surface-2 border-hairline text-xs text-ink h-10"
+                    />
+                  </div>
+                  {activeDipTank && (
+                    <p className="col-span-2 text-[11px] text-[#4B5563]">
+                      {dipChartsMap[activeDipTank.uuid]?.points?.length
+                        ? `Calibration chart (${dipChartsMap[activeDipTank.uuid].points.length} points) se Litres nikala ja raha hai.`
+                        : "Chart missing — cylindrical tank diameter estimate use ho raha hai (Chart Edit se apna chart daal sakte hain)."}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -694,7 +888,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                     placeholder="Liters"
                     value={openingDip}
                     onChange={(e) => setOpeningDip(e.target.value)}
-                    className="bg-surface-2 border-hairline text-xs text-ink h-9"
+                    className="bg-surface-2 border-hairline text-xs text-ink h-10 font-bold tabular-nums"
                     required
                   />
                 </div>
@@ -707,18 +901,49 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                     placeholder="Liters"
                     value={closingDip}
                     onChange={(e) => setClosingDip(e.target.value)}
-                    className="bg-surface-2 border-hairline text-xs text-ink h-9"
+                    className="bg-surface-2 border-hairline text-xs text-ink h-10 font-bold tabular-nums"
                     required
                   />
                 </div>
               </div>
 
+              <div className="space-y-1.5">
+                <Label htmlFor="waterDipInput" className="text-xs font-bold text-ink-muted flex items-center gap-1">
+                  <Droplets size={13} className="text-[#1D4ED8]" /> Water Dip (mm) — Check Clear (0 mm)
+                </Label>
+                <Input
+                  id="waterDipInput"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={waterDipMm}
+                  onChange={(e) => setWaterDipMm(e.target.value)}
+                  className="bg-surface-2 border-hairline text-xs text-ink h-10 tabular-nums"
+                />
+              </div>
+
+              {Number(waterDipMm || 0) > 0 && (
+                <StatusBanner
+                  tone="problem"
+                  title={`Paani dikh raha hai (${waterDipMm} mm)!`}
+                  description="Tank se paani nikalwayein aur unloading/sales check karein."
+                />
+              )}
+
+              {activeDipTank && Number(closingDip || 0) > Number(activeDipTank.capacity_liters ?? 0) && (
+                <StatusBanner
+                  tone="problem"
+                  title="Dip tank capacity se zyada hai — entry block hai"
+                  description={`Max capacity ${Number(activeDipTank.capacity_liters).toLocaleString("en-IN")} L hai.`}
+                />
+              )}
+
               <Button
                 type="submit"
                 disabled={postDipReadingMutation.isPending}
-                className="w-full bg-fuel-amber hover:bg-fuel-amber/90 text-canvas font-bold text-xs h-9 cursor-pointer"
+                className="w-full min-h-[48px] rounded-[12px] bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-sm cursor-pointer"
               >
-                {postDipReadingMutation.isPending ? "Saving..." : "Save Dip Reading"}
+                {postDipReadingMutation.isPending ? "Saving..." : "Dip Reading Save Karein"}
               </Button>
             </form>
           </Card>
@@ -794,35 +1019,33 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                         const fuelTypeStr = tank ? tank.fuel_type : "";
 
                         const actualSales = Math.max(0, dip.opening_dip_liters - dip.closing_dip_liters);
-                        const variance = dip.variance_liters;
-
-                        const pct = actualSales > 0 ? (Math.abs(variance) / actualSales) * 100 : 0;
-                        const isHighLoss = variance < 0 && pct > 1.0;
-
-                        let statusBadge = (
-                          <Badge className="text-[8px] px-1.5 py-0 bg-success/15 text-success hover:bg-success/15 border-transparent font-bold">
-                            NORMAL
-                          </Badge>
+                        const variance = Number(dip.variance_liters ?? 0);
+                        const refStock = Math.max(
+                          Number(dip.closing_dip_liters ?? 0),
+                          Number(actualSales ?? 0),
+                          1
                         );
-                        if (variance > 0) {
-                          statusBadge = (
-                            <Badge className="text-[8px] px-1.5 py-0 bg-blue-500/15 text-blue-500 hover:bg-blue-500/15 border-transparent font-bold">
-                              GAIN (+{variance.toFixed(1)}L)
+                        const rowAssess = classifyDipVariance(
+                          variance,
+                          refStock,
+                          fuelTypeStr || tankNameStr,
+                          varianceSummary?.threshold_percent ?? 0.5
+                        );
+
+                        const statusBadge =
+                          rowAssess.severity === "TURANT" ? (
+                            <Badge className="text-[10px] px-2 py-0.5 bg-[#FEE2E2] text-[#B91C1C] border border-[#B91C1C]/30 font-bold">
+                              {rowAssess.badgeText}
+                            </Badge>
+                          ) : rowAssess.severity === "DHYAAN" ? (
+                            <Badge className="text-[10px] px-2 py-0.5 bg-[#FEF3C7] text-[#92400E] border border-[#92400E]/30 font-bold">
+                              {rowAssess.badgeText}
+                            </Badge>
+                          ) : (
+                            <Badge className="text-[10px] px-2 py-0.5 bg-[#DCFCE7] text-[#15803D] border border-[#15803D]/30 font-bold">
+                              {rowAssess.badgeText}
                             </Badge>
                           );
-                        } else if (isHighLoss) {
-                          statusBadge = (
-                            <Badge className="text-[8px] px-1.5 py-0 bg-red-500/15 text-red-500 hover:bg-red-500/15 border-transparent font-bold">
-                              ⚠️ LOSS HIGHER
-                            </Badge>
-                          );
-                        } else if (variance < 0) {
-                          statusBadge = (
-                            <Badge className="text-[8px] px-1.5 py-0 bg-amber-500/15 text-amber-500 hover:bg-amber-500/15 border-transparent font-bold">
-                              LOSS (-{Math.abs(variance).toFixed(1)}L)
-                            </Badge>
-                          );
-                        }
 
                         return (
                           <TableRow key={dip.uuid} className="border-b border-hairline pl-row font-mono">
@@ -1289,151 +1512,73 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
         </DialogContent>
       </Dialog>
 
-      {/* Add Stock (Tanker Delivery) Dialog */}
-      <Dialog open={addStockOpen} onOpenChange={setAddStockOpen}>
-        <DialogContent className="glass border border-hairline sm:max-w-[450px]">
+      {/* MDG 2024 Guided Tanker Checklist & Delivery Modal */}
+      <TankerChecklistModal
+        open={addStockOpen}
+        onOpenChange={setAddStockOpen}
+        tanks={tanks ?? []}
+        initialTankUuid={stockTank?.uuid}
+        loading={createDeliveryMutation.isPending}
+        onSubmit={(payload) => {
+          createDeliveryMutation.mutate({
+            tank_uuid: payload.tankUuid,
+            delivery_date: payload.deliveryDate,
+            quantity_liters: payload.quantityLiters,
+            invoice_number: payload.invoiceNumber || undefined,
+            supplier_name: payload.supplierName || undefined,
+            procurement_rate: payload.procurementRate,
+            density: payload.observedDensity15c,
+            remarks: payload.remarks || undefined,
+            payment_mode: payload.paymentMode,
+            bank_account_uuid: payload.bankAccountUuid,
+            ignore_capacity: payload.ignoreCapacity,
+            dip_before_liters: payload.dipBeforeLiters,
+            dip_after_liters: payload.dipAfterLiters,
+          });
+        }}
+      />
+
+      {/* Tank Calibration Chart Editor Modal */}
+      <Dialog open={chartDialogOpen} onOpenChange={setChartDialogOpen}>
+        <DialogContent className="bg-white border border-[#D1D5DB] rounded-[16px] sm:max-w-[460px] p-5">
           <DialogHeader>
-            <DialogTitle className="text-lg font-bold tracking-tight text-ink flex items-center gap-2">
-              <PlusCircle size={18} className="text-fuel-amber" /> Add Stock
-              {stockTank && <span className="text-ink-muted font-normal">— {stockTank.name}</span>}
+            <DialogTitle className="text-lg font-bold text-[#111827] flex items-center gap-2">
+              <Ruler size={18} className="text-[#C2410C]" />
+              Calibration Chart {activeDipTank ? `— ${activeDipTank.name}` : ""}
             </DialogTitle>
-            <DialogDescription className="text-[11px] text-ink-subtle">
-              Record a tanker delivery. This adds to the tank's current stock.
+            <DialogDescription className="text-xs text-[#4B5563]">
+              Har line mein <code>cm:liters</code> likhein (e.g. <code>50:3900</code>). Chart save hone par Dip (cm) se sahi Litres niklega.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddStock} className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="stockDateInput" className="text-xs font-bold text-ink-muted">Delivery Date</Label>
-                <Input
-                  id="stockDateInput"
-                  type="date"
-                  value={stockDate}
-                  onChange={(e) => setStockDate(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink h-9"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="stockQtyInput" className="text-xs font-bold text-ink-muted">Quantity (Liters)</Label>
-                <Input
-                  id="stockQtyInput"
-                  type="number"
-                  step="0.01"
-                  placeholder="e.g. 20000"
-                  value={stockQty}
-                  onChange={(e) => setStockQty(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink h-9"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="stockInvoiceInput" className="text-xs font-bold text-ink-muted">Invoice / DC No. <span className="font-normal text-ink-subtle">(optional)</span></Label>
+          <form onSubmit={handleSaveCalibrationChart} className="space-y-3">
+            <div>
+              <Label className="text-xs font-bold text-[#4B5563]">Tank Diameter (cm)</Label>
               <Input
-                id="stockInvoiceInput"
-                placeholder="e.g. INV-2024-001"
-                value={stockInvoice}
-                onChange={(e) => setStockInvoice(e.target.value)}
-                className="bg-surface-2 border-hairline text-xs text-ink h-9"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="stockSupplierInput" className="text-xs font-bold text-ink-muted">Supplier <span className="font-normal text-ink-subtle">(optional)</span></Label>
-              <Input
-                id="stockSupplierInput"
-                placeholder="e.g. IOCL Depot"
-                value={stockSupplier}
-                onChange={(e) => setStockSupplier(e.target.value)}
-                className="bg-surface-2 border-hairline text-xs text-ink h-9"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="stockProcurementRateInput" className="text-xs font-bold text-ink-muted">Procurement Rate (₹/Liter) <span className="font-normal text-ink-subtle">(optional)</span></Label>
-              <Input
-                id="stockProcurementRateInput"
                 type="number"
-                step="0.01"
-                placeholder="e.g. 84.50"
-                value={stockProcurementRate}
-                onChange={(e) => setStockProcurementRate(e.target.value)}
-                className="bg-surface-2 border-hairline text-xs text-ink h-9"
+                value={chartDiameterCm}
+                onChange={(e) => setChartDiameterCm(e.target.value)}
+                className="mt-1 bg-white border-[#D1D5DB] text-sm"
               />
             </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="stockPaymentModeInput" className="text-xs font-bold text-ink-muted">Payment Mode</Label>
-              <select
-                id="stockPaymentModeInput"
-                value={stockPaymentMode}
-                onChange={(e) => {
-                  const mode = e.target.value;
-                  setStockPaymentMode(mode);
-                  if (mode === "CREDIT" || mode === "CASH") {
-                    setStockBankUuid("");
-                  }
-                }}
-                className="w-full rounded-md border border-hairline bg-surface-2 p-2 text-xs text-ink h-9 focus:outline-none transition cursor-pointer"
-              >
-                <option value="CREDIT">CREDIT (Pay Later / Due)</option>
-                <option value="BANK">BANK TRANSFER (NEFT / RTGS)</option>
-                <option value="UPI">UPI</option>
-                <option value="CARD">CARD</option>
-                <option value="CASH">CASH</option>
-              </select>
+            <div>
+              <Label className="text-xs font-bold text-[#4B5563]">Dip Table (cm:liters har line par)</Label>
+              <textarea
+                rows={7}
+                value={chartText}
+                onChange={(e) => setChartText(e.target.value)}
+                className="mt-1 w-full rounded-[10px] border border-[#D1D5DB] bg-[#F5F6F8] p-2.5 font-mono text-xs text-[#111827]"
+              />
             </div>
-
-            {stockPaymentMode === "UPI" && (
-              <UpiAccountSelect
-                value={stockUpiUuid}
-                onChange={(upiUuid, linkedBankUuid) => {
-                  setStockUpiUuid(upiUuid);
-                  if (linkedBankUuid) {
-                    setStockBankUuid(linkedBankUuid);
-                  }
-                }}
-              />
-            )}
-
-            <BankAccountSelect
-              value={stockBankUuid}
-              onChange={(uuid) => {
-                setStockBankUuid(uuid);
-                if (uuid && (stockPaymentMode === "CREDIT" || stockPaymentMode === "CASH")) {
-                  setStockPaymentMode("BANK");
-                }
-              }}
-              label="Deduct From Bank Account (e.g. HDFC / SBI)"
-            />
-
-            <label className="flex items-center gap-2 text-[11px] text-ink-muted cursor-pointer">
-              <input
-                type="checkbox"
-                checked={stockIgnoreCapacity}
-                onChange={(e) => setStockIgnoreCapacity(e.target.checked)}
-                className="cursor-pointer"
-              />
-              Fill beyond capacity (override capacity check)
-            </label>
-
-            <DialogFooter className="pt-3 border-t border-hairline">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setAddStockOpen(false)}
-                className="text-xs h-9 cursor-pointer"
-              >
+            <DialogFooter className="gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setChartDialogOpen(false)}>
                 Cancel
               </Button>
               <Button
                 type="submit"
-                disabled={createDeliveryMutation.isPending}
-                className="bg-fuel-amber hover:bg-fuel-amber/90 text-canvas font-bold text-xs h-9 cursor-pointer"
+                disabled={saveChartMutation.isPending}
+                className="bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold"
               >
-                {createDeliveryMutation.isPending ? "Adding..." : "Add Stock"}
+                {saveChartMutation.isPending ? "Saving..." : "Chart Save Karein"}
               </Button>
             </DialogFooter>
           </form>
