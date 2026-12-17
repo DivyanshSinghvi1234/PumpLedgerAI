@@ -13,11 +13,11 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue>({
   lang: "en",
-  setLang: () => {},
-  toggleLang: () => {},
+  setLang: () => { },
+  toggleLang: () => { },
   t: (text: string) => text,
   needsLanguagePrompt: false,
-  dismissLanguagePrompt: () => {},
+  dismissLanguagePrompt: () => { },
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -29,11 +29,11 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     <LanguageContext.Provider
       value={{
         lang: "en",
-        setLang: () => {},
-        toggleLang: () => {},
+        setLang: () => { },
+        toggleLang: () => { },
         t: (text: string) => text,
         needsLanguagePrompt: false,
-        dismissLanguagePrompt: () => {},
+        dismissLanguagePrompt: () => { },
       }}
     >
       {children}

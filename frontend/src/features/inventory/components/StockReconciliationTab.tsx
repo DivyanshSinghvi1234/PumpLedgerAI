@@ -260,7 +260,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
         api.post("/v1/stock-variances/dips", {
           variance_date: data.reading_date,
           dips: [{ tank_uuid: tankUuid, physical_dip: data.closing_dip_liters }],
-        }).catch(() => {});
+        }).catch(() => { });
       }
       return res;
     },
@@ -618,11 +618,11 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
               const assessment =
                 rawVar !== null
                   ? classifyDipVariance(
-                      rawVar,
-                      Number(varianceRow?.book_stock ?? curL),
-                      tank.fuel_type,
-                      varianceSummary?.threshold_percent ?? 0.5
-                    )
+                    rawVar,
+                    Number(varianceRow?.book_stock ?? curL),
+                    tank.fuel_type,
+                    varianceSummary?.threshold_percent ?? 0.5
+                  )
                   : null;
               const lastDipLabel = latestDip
                 ? new Date(latestDip.reading_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
@@ -811,18 +811,16 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                     <button
                       type="button"
                       onClick={() => setDipEntryMode("CM")}
-                      className={`h-9 rounded-md text-xs font-bold cursor-pointer ${
-                        dipEntryMode === "CM" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
-                      }`}
+                      className={`h-9 rounded-md text-xs font-bold cursor-pointer ${dipEntryMode === "CM" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
+                        }`}
                     >
                       Dip (cm)
                     </button>
                     <button
                       type="button"
                       onClick={() => setDipEntryMode("LITERS")}
-                      className={`h-9 rounded-md text-xs font-bold cursor-pointer ${
-                        dipEntryMode === "LITERS" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
-                      }`}
+                      className={`h-9 rounded-md text-xs font-bold cursor-pointer ${dipEntryMode === "LITERS" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
+                        }`}
                     >
                       Litres (L)
                     </button>

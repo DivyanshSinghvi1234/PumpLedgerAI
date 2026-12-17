@@ -356,7 +356,7 @@ export default function VoucherForm({
       );
       settingService.saveSetting("lubricant_inventory", updatedLubes).then(() => {
         queryClient.invalidateQueries({ queryKey: ["settings", "lubricant_inventory"] });
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     return onSubmit(payload);

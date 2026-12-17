@@ -337,11 +337,10 @@ export default function PaymentForm({
                   key={opt.value}
                   type="button"
                   onClick={() => setValue("payment_mode", opt.value, { shouldValidate: true })}
-                  className={`min-h-[48px] rounded-[12px] border px-2.5 text-sm font-bold transition cursor-pointer ${
-                    active
-                      ? "bg-[#C2410C] text-white border-[#C2410C]"
-                      : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#FFF7ED]"
-                  }`}
+                  className={`min-h-[48px] rounded-[12px] border px-2.5 text-sm font-bold transition cursor-pointer ${active
+                    ? "bg-[#C2410C] text-white border-[#C2410C]"
+                    : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#FFF7ED]"
+                    }`}
                 >
                   {opt.value === "BANK" ? "Bank" : opt.value === "SPLIT" ? "Split" : opt.label}
                 </button>
@@ -434,11 +433,11 @@ export default function PaymentForm({
         description={
           pendingSubmit
             ? buildPaymentConfirmSummary(
-                pendingSubmit.customer_name || customerName,
-                pendingSubmit.amount,
-                pendingSubmit.payment_mode,
-                customerBalance
-              )
+              pendingSubmit.customer_name || customerName,
+              pendingSubmit.amount,
+              pendingSubmit.payment_mode,
+              customerBalance
+            )
             : ""
         }
         consequenceNote="Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
