@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Fuel, Package, Tag, Truck } from "lucide-react";
-import PageHeader from "@/components/common/PageHeader";
-import { HubTabs } from "@/components/common/HubTabs";
+import { HubHeader } from "@/components/common/HubHeader";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import DispenserTab from "./components/DispenserTab";
 import PriceSchedulesTab from "./components/PriceSchedulesTab";
@@ -16,18 +16,22 @@ export default function InventoryPage() {
   const { hasRole } = useCurrentUser();
   const isAdminOrManager = hasRole("ADMIN", "MANAGER");
 
-  const [activeTab, setActiveTab] = useState<InventoryTab>("tanks");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const activeTab: InventoryTab =
+    rawTab === "deliveries" || rawTab === "setup" ? rawTab : "tanks";
+
+  const setActiveTab = (tab: InventoryTab) => {
+    setSearchParams(tab === "tanks" ? {} : { tab }, { replace: true });
+  };
   const [showLubricants, setShowLubricants] = useState(false);
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Inventory"
+      <HubHeader<InventoryTab>
+        eyebrow="INVENTORY · FORECOURT ASSETS"
+        title="Tanks & Pricing"
         description="Manage underground fuel tanks, tanker deliveries, selling prices, and pump nozzles. Daily meter entry lives on the Daily Register."
-      />
-
-      {/* 3 Clear Tabs */}
-      <HubTabs<InventoryTab>
         dataTour="inventory-tabs"
         tabs={[
           { key: "tanks", label: "Tanks & Stock", icon: <Fuel className="h-4 w-4" /> },
@@ -35,7 +39,7 @@ export default function InventoryPage() {
           { key: "setup", label: "Prices & Nozzles", icon: <Tag className="h-4 w-4" /> },
         ]}
         activeTab={activeTab}
-        onChange={setActiveTab}
+        onTabChange={setActiveTab}
       />
 
       {/* Tab Panels */}

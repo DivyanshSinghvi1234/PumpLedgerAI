@@ -36,10 +36,10 @@ input[type="number"] {
     --color-ink-subtle:        var(--pl-ink-subtle);
     --color-ink-tertiary:      var(--pl-ink-tertiary);
     
-    /* ── Fuel brand accent — warm amber/orange ── */
-    --color-fuel-amber: #f59e0b;
-    --color-fuel-orange: #ea580c;
-    --color-fuel-gold: #fbbf24;
+    /* ── PetroByte / PetrolSoft Brand Accent — Royal Cobalt Blue ── */
+    --color-fuel-amber: #2563eb;
+    --color-fuel-orange: #1d4ed8;
+    --color-fuel-gold: #3b82f6;
     
     /* ── Semantic status colors ── */
     --color-success: var(--pl-success);
@@ -52,12 +52,12 @@ input[type="number"] {
     --color-info-muted: var(--pl-info-muted);
     
     /* ── Fuel-themed chart colors ── */
-    --color-petrol-blue: #3b82f6;
-    --color-diesel-amber: #f59e0b;
-    --color-lube-emerald: #10b981;
+    --color-petrol-blue: #2563eb;
+    --color-diesel-amber: #d97706;
+    --color-lube-emerald: #16a34a;
     
-    --color-primary-hover: #fb923c;
-    --color-primary-focus: #ea580c;
+    --color-primary-hover: #1d4ed8;
+    --color-primary-focus: #1e40af;
 
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -109,148 +109,148 @@ input[type="number"] {
     --spacing-section: 96px;
 }
 
-/* ☀️☀️ Light theme (default — no .dark class) ☀️☀️ */
+/* ☀️☀️ Light theme (default — PetroByte / PetrolSoft Royal Blue & Clean White ERP) ☀️☀️ */
 :root {
     /* ── Shadcn / Radix base tokens ── */
-    --background: #fdfbf7; /* Very soft warm ivory with light orange undertone */
-    --foreground: #292524; /* Warm charcoal text */
-    --card: #ffffff;
-    --card-foreground: #292524;
-    --popover: #ffffff;
-    --popover-foreground: #292524;
-    --primary: #ea580c;
-    --primary-foreground: #fdfbf7;
-    --secondary: #f7f1e5; /* Warm light orange-cream */
-    --secondary-foreground: #292524;
-    --muted: #f7f1e5;
-    --muted-foreground: #78716c;
-    --accent: #f7f1e5;
-    --accent-foreground: #292524;
-    --destructive: #ef4444;
-    --border: #e5dac3;
-    --input: #e5dac3;
-    --ring: #ea580c;
-    --radius: 0.5rem;
-    --chart-1: #10b981;
-    --chart-2: #3b82f6;
-    --chart-3: #f59e0b;
-    --chart-4: #8b5cf6;
-    --chart-5: #ec4899;
-    --sidebar: #fdfbf7;
-    --sidebar-foreground: #292524;
-    --sidebar-primary: #ea580c;
-    --sidebar-primary-foreground: #fdfbf7;
-    --sidebar-accent: #f7f1e5;
-    --sidebar-accent-foreground: #292524;
-    --sidebar-border: #e5dac3;
-    --sidebar-ring: #ea580c;
+    --background: #F1F5F9;
+    --foreground: #0F172A;
+    --card: #FFFFFF;
+    --card-foreground: #0F172A;
+    --popover: #FFFFFF;
+    --popover-foreground: #0F172A;
+    --primary: #2563EB;
+    --primary-foreground: #FFFFFF;
+    --secondary: #EFF6FF;
+    --secondary-foreground: #1E3A8A;
+    --muted: #F1F5F9;
+    --muted-foreground: #64748B;
+    --accent: #EFF6FF;
+    --accent-foreground: #1E3A8A;
+    --destructive: #DC2626;
+    --border: #E2E8F0;
+    --input: #CBD5E1;
+    --ring: #2563EB;
+    --radius: 0.625rem;
+    --chart-1: #2563EB;
+    --chart-2: #16A34A;
+    --chart-3: #D97706;
+    --chart-4: #4F46E5;
+    --chart-5: #DB2777;
+    --sidebar: #0F2744;
+    --sidebar-foreground: #F8FAFC;
+    --sidebar-primary: #3B82F6;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #1E3A5F;
+    --sidebar-accent-foreground: #FFFFFF;
+    --sidebar-border: rgba(255, 255, 255, 0.10);
+    --sidebar-ring: #3B82F6;
 
-    /* ── PumpLedger surface & ink — LIGHT values (Warm cream/light orange) ── */
-    --pl-canvas:            #faf6ee; /* Warm cream background canvas */
-    --pl-surface-1:         #ffffff; /* Card/Clean sheet surface */
-    --pl-surface-2:         #f7f1e5; /* Warm light orange-cream surface */
-    --pl-surface-3:         #ede3d0; /* Mid-tone warm cream surface */
-    --pl-surface-4:         #e2d3b8; /* Darker warm cream accent */
-    --pl-hairline:          #e5dac3; /* Warm light-orange border */
-    --pl-hairline-strong:   #c4b391;
-    --pl-hairline-tertiary: #9c8965;
-    --pl-ink:               #292524; /* Warm stone text */
-    --pl-ink-muted:         #57534e;
-    --pl-ink-subtle:        #878076;
-    --pl-ink-tertiary:      #a8a29e;
-    
-    --pl-bg:                #fdfbf7;
-    --pl-accent:            #ea580c;
+    /* ── PumpLedger surface & ink — LIGHT values ── */
+    --pl-canvas:            #F1F5F9;
+    --pl-surface-1:         #FFFFFF;
+    --pl-surface-2:         #F8FAFC;
+    --pl-surface-3:         #E2E8F0;
+    --pl-surface-4:         #CBD5E1;
+    --pl-hairline:          #E2E8F0;
+    --pl-hairline-strong:   #CBD5E1;
+    --pl-hairline-tertiary: #94A3B8;
+    --pl-ink:               #0F172A;
+    --pl-ink-muted:         #475569;
+    --pl-ink-subtle:        #64748B;
+    --pl-ink-tertiary:      #94A3B8;
+
+    --pl-bg:                #F1F5F9;
+    --pl-accent:            #2563EB;
     --pl-focus-ring:        0 0 0 2px var(--pl-bg), 0 0 0 4px var(--pl-accent);
 
     /* Semantic status colors in light mode */
-    --pl-success: #14b8a6;
-    --pl-success-muted: rgba(20, 184, 166, 0.15);
-    --pl-success-border: rgba(20, 184, 166, 0.2);
-    --pl-error: #ef4444;
-    --pl-error-muted: rgba(239, 68, 68, 0.15);
-    --pl-error-border: rgba(239, 68, 68, 0.2);
-    --pl-warning: #f59e0b;
-    --pl-warning-muted: rgba(245, 158, 11, 0.15);
-    --pl-warning-border: rgba(245, 158, 11, 0.2);
-    --pl-info: #3b82f6;
-    --pl-info-muted: rgba(59, 130, 246, 0.15);
-    --pl-info-border: rgba(59, 130, 246, 0.2);
+    --pl-success:           #16A34A;
+    --pl-success-muted:     rgba(22, 163, 74, 0.10);
+    --pl-success-border:    rgba(22, 163, 74, 0.25);
+    --pl-error:             #DC2626;
+    --pl-error-muted:       rgba(220, 38, 38, 0.08);
+    --pl-error-border:      rgba(220, 38, 38, 0.25);
+    --pl-warning:           #D97706;
+    --pl-warning-muted:     rgba(217, 119, 6, 0.10);
+    --pl-warning-border:    rgba(217, 119, 6, 0.28);
+    --pl-info:              #2563EB;
+    --pl-info-muted:        rgba(37, 99, 235, 0.10);
+    --pl-info-border:       rgba(37, 99, 235, 0.25);
 }
 
-/* 🌑🌑 Dark theme (.dark class) — warm asphalt & ledger ink ── 🌑🌑 */
+/* 🌑🌑 Dark theme (.dark class) — PetroByte Midnight Blue ── 🌑🌑 */
 .dark {
     /* ── Shadcn / Radix base tokens ── */
-    --background: #0A0908;
-    --foreground: #F5F2ED;
-    --card: #131110;
-    --card-foreground: #F5F2ED;
-    --popover: #262220;
-    --popover-foreground: #F5F2ED;
-    --primary: #3A7A82;
-    --primary-foreground: #06181A;
-    --secondary: #1C1917;
-    --secondary-foreground: #F5F2ED;
-    --muted: #1C1917;
-    --muted-foreground: #A8A29B;
-    --accent: #1C1917;
-    --accent-foreground: #F5F2ED;
-    --destructive: #C0463C;
-    --border: rgba(255, 255, 255, 0.08);
-    --input: rgba(255, 255, 255, 0.08);
-    --ring: #3A7A82;
-    --chart-1: #4E9B6F;
-    --chart-2: #3A7A82;
-    --chart-3: #D9A441;
-    --chart-4: #8b5cf6;
-    --chart-5: #ec4899;
-    --sidebar: #0A0908;
-    --sidebar-foreground: #F5F2ED;
-    --sidebar-primary: #3A7A82;
-    --sidebar-primary-foreground: #06181A;
-    --sidebar-accent: #1C1917;
-    --sidebar-accent-foreground: #F5F2ED;
-    --sidebar-border: rgba(255, 255, 255, 0.08);
-    --sidebar-ring: #3A7A82;
+    --background: #0B1120;
+    --foreground: #F8FAFC;
+    --card: #111827;
+    --card-foreground: #F8FAFC;
+    --popover: #1E293B;
+    --popover-foreground: #F8FAFC;
+    --primary: #3B82F6;
+    --primary-foreground: #FFFFFF;
+    --secondary: #1E293B;
+    --secondary-foreground: #F8FAFC;
+    --muted: #1E293B;
+    --muted-foreground: #94A3B8;
+    --accent: #1E293B;
+    --accent-foreground: #F8FAFC;
+    --destructive: #EF4444;
+    --border: rgba(255, 255, 255, 0.09);
+    --input: rgba(255, 255, 255, 0.12);
+    --ring: #3B82F6;
+    --chart-1: #3B82F6;
+    --chart-2: #22C55E;
+    --chart-3: #F59E0B;
+    --chart-4: #818CF8;
+    --chart-5: #F472B6;
+    --sidebar: #091326;
+    --sidebar-foreground: #F8FAFC;
+    --sidebar-primary: #3B82F6;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #172542;
+    --sidebar-accent-foreground: #F8FAFC;
+    --sidebar-border: rgba(255, 255, 255, 0.09);
+    --sidebar-ring: #3B82F6;
 
-    /* ── PumpLedger surface & ink — DARK values (asphalt-at-night & ledger ink) ── */
-    --pl-canvas:            #0A0908;
-    --pl-surface-1:         #131110;
-    --pl-surface-2:         #1C1917;
-    --pl-surface-3:         #262220;
-    --pl-surface-4:         #302B28;
-    --pl-hairline:          rgba(255, 255, 255, 0.08);
-    --pl-hairline-strong:   rgba(255, 255, 255, 0.14);
-    --pl-hairline-tertiary: rgba(255, 255, 255, 0.22);
-    --pl-ink:               #F5F2ED;
-    --pl-ink-muted:         #A8A29B;
-    --pl-ink-subtle:        #6B655D;
-    --pl-ink-tertiary:      #4E4942;
+    /* ── PumpLedger surface & ink — DARK values ── */
+    --pl-canvas:            #0B1120;
+    --pl-surface-1:         #111827;
+    --pl-surface-2:         #1E293B;
+    --pl-surface-3:         #293548;
+    --pl-surface-4:         #334155;
+    --pl-hairline:          rgba(255, 255, 255, 0.09);
+    --pl-hairline-strong:   rgba(255, 255, 255, 0.16);
+    --pl-hairline-tertiary: rgba(255, 255, 255, 0.25);
+    --pl-ink:               #F8FAFC;
+    --pl-ink-muted:         #94A3B8;
+    --pl-ink-subtle:        #64748B;
+    --pl-ink-tertiary:      #475569;
 
     /* Extra semantic/accent maps */
-    --pl-accent:            #3A7A82;
-    --pl-accent-hover:      #4A8F97;
-    --pl-on-accent:         #06181A;
-    --pl-text-primary:      #F5F2ED;
-    --pl-text-secondary:    #A8A29B;
-    --pl-text-muted:        #6B655D;
-    --pl-border-strong:     rgba(255, 255, 255, 0.14);
-    --pl-bg:                #0A0908;
+    --pl-accent:            #3B82F6;
+    --pl-accent-hover:      #60A5FA;
+    --pl-on-accent:         #FFFFFF;
+    --pl-text-primary:      #F8FAFC;
+    --pl-text-secondary:    #94A3B8;
+    --pl-text-muted:        #64748B;
+    --pl-border-strong:     rgba(255, 255, 255, 0.16);
+    --pl-bg:                #0B1120;
     --pl-focus-ring:        0 0 0 2px var(--pl-bg), 0 0 0 4px var(--pl-accent);
 
     /* Semantic status colors in dark mode */
-    --pl-success:           #4E9B6F;
-    --pl-success-muted:     rgba(78, 155, 111, 0.15);
-    --pl-success-border:    rgba(78, 155, 111, 0.2);
-    --pl-error:             #C0463C;
-    --pl-error-muted:       rgba(192, 70, 60, 0.15);
-    --pl-error-border:      rgba(192, 70, 60, 0.2);
-    --pl-warning:           #D9A441;
-    --pl-warning-muted:     rgba(217, 164, 65, 0.15);
-    --pl-warning-border:    rgba(217, 164, 65, 0.2);
-    --pl-info:              #3A7A82;
-    --pl-info-muted:        rgba(58, 122, 130, 0.15);
-    --pl-info-border:       rgba(58, 122, 130, 0.2);
+    --pl-success:           #4ADE80;
+    --pl-success-muted:     rgba(34, 197, 94, 0.14);
+    --pl-success-border:    rgba(74, 222, 128, 0.25);
+    --pl-error:             #F87171;
+    --pl-error-muted:       rgba(239, 68, 68, 0.14);
+    --pl-error-border:      rgba(248, 113, 113, 0.25);
+    --pl-warning:           #FBBF24;
+    --pl-warning-muted:     rgba(245, 158, 11, 0.14);
+    --pl-warning-border:    rgba(251, 191, 36, 0.28);
+    --pl-info:              #60A5FA;
+    --pl-info-muted:        rgba(59, 130, 246, 0.14);
+    --pl-info-border:       rgba(96, 165, 250, 0.25);
 }
 
 @layer base {
@@ -291,17 +291,14 @@ input[type="number"] {
   opacity: 0.15;
 }
 
-/* Glassmorphic panel — theme-aware */
+/* Clean modern surface — flat hairline elevation instead of heavy blur */
 .glass {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: var(--pl-surface-1);
+  border: 1px solid var(--pl-hairline);
 }
 .dark .glass {
-  background: rgba(28, 25, 23, 0.72);   /* --pl-surface-2 at reduced opacity */
-  border: 0.5px solid var(--pl-border-strong);
-  backdrop-filter: blur(16px);
+  background: var(--pl-surface-1);
+  border: 1px solid var(--pl-hairline);
 }
 
 /* Card hover glow effect */
@@ -1401,8 +1398,27 @@ thead th {
 .tabular-nums,
 .pl-numeric,
 input[type="number"],
-.font-mono {
+.font-mono,
+[data-slot="badge"],
+.pl-kpi {
   font-variant-numeric: tabular-nums;
+}
+
+.pl-micro-label {
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--pl-ink-muted);
+}
+
+.pl-metric-lg {
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  line-height: 1.15;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .no-scrollbar {
@@ -1417,8 +1433,7 @@ input[type="number"],
   background: var(--pl-surface-1);
   border: 1px solid var(--pl-hairline);
   border-radius: 1rem;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .dark .surface-card {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }

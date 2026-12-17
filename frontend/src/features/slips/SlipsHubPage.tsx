@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Camera, FileText, Zap } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
-import { HubTabs } from "@/components/common/HubTabs";
+import { HubHeader } from "@/components/common/HubHeader";
 
 const UploadPage = lazy(() => import("@/features/upload/UploadPage"));
 const QuickEntryPage = lazy(() => import("@/features/vouchers/QuickEntryPage"));
@@ -29,21 +29,17 @@ export default function SlipsHubPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-ink">Slips &amp; OCR</h1>
-        <p className="text-xs text-ink-muted mt-0.5">
-          Scan &amp; store invoices with AI OCR or add a manual slip — automatically updates Customer Ledger &amp; Today&apos;s Register.
-        </p>
-      </div>
-
-      <HubTabs
+      <HubHeader
+        eyebrow="OPERATIONS · FUEL SLIPS"
+        title="Slips & OCR"
+        description="Scan & store invoices with AI OCR or add a manual slip — automatically updates Customer Ledger & Today's Register."
         dataTour="slips-tabs"
         tabs={TABS.map((t) => {
           const Icon = t.icon;
           return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
         })}
         activeTab={activeTab}
-        onChange={setTab}
+        onTabChange={setTab}
       />
 
       <div data-tour="slips-content">

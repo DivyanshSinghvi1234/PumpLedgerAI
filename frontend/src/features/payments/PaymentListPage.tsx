@@ -133,8 +133,8 @@ export default function PaymentListPage() {
           <button
             type="button"
             onClick={() => { setQuickToday((v) => !v); setPage(1); }}
-            className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
-              quickToday ? "bg-fuel-amber text-canvas border-fuel-amber" : "bg-surface-2 text-ink-muted border-hairline hover:text-ink"
+            className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
+              quickToday ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-surface-1 text-ink-muted border-hairline hover:text-ink"
             }`}
           >
             Today
@@ -144,8 +144,8 @@ export default function PaymentListPage() {
               key={m}
               type="button"
               onClick={() => { setQuickMode(quickMode === m ? undefined : m); setPage(1); }}
-              className={`px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
-                quickMode === m ? "bg-emerald-600 text-white border-emerald-600" : "bg-surface-2 text-ink-muted border-hairline hover:text-ink"
+              className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
+                quickMode === m ? "bg-emerald-600 text-white border-emerald-600" : "bg-surface-1 text-ink-muted border-hairline hover:text-ink"
               }`}
             >
               {m}

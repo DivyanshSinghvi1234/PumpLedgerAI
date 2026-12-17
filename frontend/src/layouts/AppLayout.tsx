@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
-  Home,
-  Zap,
-  FileText,
-  Moon,
+  BookOpen,
+  Fuel,
+  LayoutGrid,
+  Menu,
   Plus,
   Maximize2,
   Download,
@@ -192,9 +192,7 @@ export default function AppLayout() {
           </div>
         )}
 
-        <main className="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3 sm:p-4 md:p-6 lg:p-8">
-          <div className="absolute inset-0 dot-grid pointer-events-none z-0" />
-          <div className="absolute top-0 left-0 right-0 h-48 fuel-glow pointer-events-none dark:hidden z-0" />
+        <main className="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-canvas p-3 sm:p-5 lg:p-7">
 
           {/* Focus Mode Exit Pill */}
           {focusMode && (
@@ -241,73 +239,68 @@ export default function AppLayout() {
           </div>
         </main>
 
-        {/* Mobile Bottom Dock matching the 5-page app */}
+        {/* PetroByte Mobile 5-Slot Bottom Navigation (Dashboards | Register | + Slip | Tanks | Modules) */}
         {!focusMode && (
-          <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-hairline bg-canvas/95 backdrop-blur-md pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] px-1 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] no-print">
-            <NavLink
-              to="/dashboard"
-              end
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-1.5 py-1 rounded-lg ${
-                  isActive ? "text-fuel-amber" : "text-ink-muted"
-                }`
-              }
-            >
-              <Home size={18} />
-              <span>{t("Register")}</span>
-            </NavLink>
-
+          <nav className="md:hidden fixed bottom-2 left-2.5 right-2.5 z-40 flex items-center justify-around rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-1.5 py-1.5 mb-[env(safe-area-inset-bottom)] shadow-lg no-print">
             {user?.role !== "OPERATOR" && (
               <NavLink
-                to="/dashboard/customers"
+                to="/dashboard/business"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-1.5 py-1 rounded-lg ${
-                    isActive ? "text-fuel-amber" : "text-ink-muted"
+                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl transition-colors ${
+                    isActive ? "bg-blue-600/10 text-[#2563EB] dark:text-sky-400" : "text-ink-muted"
                   }`
                 }
               >
-                <FileText size={18} />
-                <span>{t("Customers")}</span>
+                <LayoutGrid size={17} />
+                <span>Dashboards</span>
               </NavLink>
             )}
 
             <NavLink
+              to="/dashboard"
+              end
+              className={({ isActive }) =>
+                `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl transition-colors ${
+                  isActive ? "bg-blue-600/10 text-[#2563EB] dark:text-sky-400" : "text-ink-muted"
+                }`
+              }
+            >
+              <BookOpen size={17} />
+              <span>{t("Register")}</span>
+            </NavLink>
+
+            <NavLink
               to="/dashboard/slips"
               data-tour="nav-slips"
-              aria-label="Scan or Add Slip"
-              className="-mt-5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fuel-amber text-canvas shadow-lg shadow-fuel-amber/30 border-4 border-canvas active:scale-95 transition-transform"
-              title="Scan or Add Slip"
+              aria-label="Scan or Quick Slip"
+              className="flex h-11 w-12 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm active:scale-95 transition-transform"
+              title="Scan or Quick Slip"
             >
-              <Plus size={22} strokeWidth={2.5} />
+              <Plus size={20} strokeWidth={2.5} />
             </NavLink>
 
             {user?.role !== "OPERATOR" && (
               <NavLink
                 to="/dashboard/inventory"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-1.5 py-1 rounded-lg ${
-                    isActive ? "text-fuel-amber" : "text-ink-muted"
+                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl transition-colors ${
+                    isActive ? "bg-blue-600/10 text-[#2563EB] dark:text-sky-400" : "text-ink-muted"
                   }`
                 }
               >
-                <Zap size={18} />
-                <span>{t("Inventory")}</span>
+                <Fuel size={17} />
+                <span>{t("Tanks")}</span>
               </NavLink>
             )}
 
-            {user?.role !== "OPERATOR" && (
-              <NavLink
-                to="/dashboard/money"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-1.5 py-1 rounded-lg ${
-                    isActive ? "text-fuel-amber" : "text-ink-muted"
-                  }`
-                }
-              >
-                <Moon size={18} />
-                <span>{t("Money")}</span>
-              </NavLink>
-            )}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 min-w-[54px] min-h-[44px] text-[10px] font-semibold px-2 py-1 rounded-xl text-ink-muted hover:text-ink cursor-pointer"
+            >
+              <Menu size={17} />
+              <span>Modules</span>
+            </button>
           </nav>
         )}
       </div>

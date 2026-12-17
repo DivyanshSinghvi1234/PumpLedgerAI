@@ -1,9 +1,9 @@
 import { lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FileCode, History, Settings, UserCog, Users } from "lucide-react";
+import { FileCode, History, UserCog, Users } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
-import { HubTabs } from "@/components/common/HubTabs";
+import { HubHeader } from "@/components/common/HubHeader";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 const StaffPayrollPage = lazy(() => import("@/features/staff/StaffPayrollPage"));
@@ -36,24 +36,17 @@ export default function MoreToolsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2.5">
-        <Settings className="h-5 w-5 text-fuel-amber" />
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">Settings &amp; Optional Tools</h1>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Monthly payroll, Tally XML export, activity log, station branding, and database backup.
-          </p>
-        </div>
-      </div>
-
-      <HubTabs
+      <HubHeader
+        eyebrow="SYSTEM · ADMINISTRATION"
+        title="Settings & Tools"
+        description="Monthly payroll, Tally XML export, activity log, station branding, and database backup."
         dataTour="settings-tabs"
         tabs={tabs.map((t) => {
           const Icon = t.icon;
           return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
         })}
         activeTab={activeTab}
-        onChange={setTab}
+        onTabChange={setTab}
       />
 
       <div data-tour="settings-content">

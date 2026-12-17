@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   LogOut,
   Menu,
   Building2,
   Calculator,
-  Fuel,
   HelpCircle,
   Command,
+  Search,
   SlidersHorizontal,
   Lock,
-  RefreshCw,
 } from "lucide-react";
 
 import { logout } from "../../features/auth/services/authService";
@@ -19,7 +18,6 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { usePreferences } from "@/lib/preferences";
-import api from "@/api/client";
 import { formatCurrency } from "@/lib/utils";
 
 interface NavbarProps {
@@ -36,6 +34,7 @@ export default function Navbar({
   onLockPin,
 }: NavbarProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { user, activePump } = useCurrentUser();
   const { lang, toggleLang, t } = useLanguage();
@@ -61,32 +60,17 @@ export default function Navbar({
     ok: true,
     at: Date.now(),
   });
-  const [secsAgo, setSecsAgo] = useState(0);
 
   useEffect(() => {
     const onSync = (e: Event) => {
       const detail = (e as CustomEvent).detail as { ok: boolean; at: number };
       setSyncState(detail);
-      setSecsAgo(0);
     };
     window.addEventListener("pumpledger:sync-status", onSync);
-    const interval = setInterval(() => {
-      setSecsAgo((s) => s + 5);
-    }, 5000);
     return () => {
       window.removeEventListener("pumpledger:sync-status", onSync);
-      clearInterval(interval);
     };
   }, []);
-
-  const { data: tanks = [] } = useQuery({
-    queryKey: ["tanks-navbar"],
-    queryFn: async () => {
-      const res = await api.get("/fuel-tanks");
-      return res.data as Array<{ uuid: string; name: string; fuel_type: string; current_stock_liters: number; capacity_liters: number }>;
-    },
-    staleTime: 60_000,
-  });
 
   const calcTotal =
     calcNotes.n500 * 500 +
@@ -95,6 +79,22 @@ export default function Navbar({
     calcNotes.n50 * 50 +
     calcNotes.n20 * 20 +
     calcNotes.n10 * 10;
+
+  const pageTitle = (() => {
+    const path = location.pathname;
+    if (path === "/dashboard" || path === "/dashboard/") return t("Daily Register");
+    if (path.includes("/slips") || path.includes("/review")) return t("Slips & OCR");
+    if (path.includes("/customers") || path.includes("/vehicles")) return t("Customers & Fleet");
+    if (path.includes("/inventory")) return t("Tanks & Pricing");
+    if (path.includes("/money")) return t("Money & Profit");
+    if (path.includes("/settings")) return t("Settings & Tools");
+    return "PumpLedger";
+  })();
+
+  const todayLabel = new Date().toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+  });
 
   function handleLogout() {
     logout();
@@ -109,54 +109,38 @@ export default function Navbar({
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-40 shrink-0 w-full min-w-0 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-canvas/95 backdrop-blur-md px-3 sm:px-4 md:px-6 font-sans">
+    <header className="sticky top-0 z-40 shrink-0 w-full min-w-0 flex h-14 items-center justify-between gap-2 border-b border-hairline bg-background/80 backdrop-blur-md px-3 sm:px-4 md:px-6 font-sans">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         {/* Toggle Sidebar Menu Button */}
         <button
           onClick={onMenuClick}
-          className="shrink-0 rounded-lg p-2 -ml-1 hover:bg-surface-3 text-ink cursor-pointer transition-colors"
+          className="shrink-0 rounded-lg min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center -ml-1 hover:bg-surface-2 text-ink cursor-pointer transition-colors"
           aria-label={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
           title={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
         >
-          <Menu size={20} />
+          <Menu size={19} />
         </button>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          {/* Brand: PumpLedger with building icon */}
-          <div className="flex items-center gap-1.5 min-w-0">
-            <div className="flex h-7 w-7 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-md bg-fuel-amber/10 text-fuel-amber">
-              <Building2 size={14} />
-            </div>
-            <h2 className="text-sm font-bold sm:font-semibold tracking-tight text-ink truncate">
-              PumpLedger
-            </h2>
-          </div>
+        <div className="flex items-center gap-2 min-w-0">
           {activePump && (
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-fuel-amber/10 border border-fuel-amber/15 px-2 py-0.5 text-[10px] font-semibold text-fuel-amber max-w-[180px] min-w-0">
-              <span className="h-1 w-1 rounded-full bg-fuel-amber shrink-0" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/20 px-2.5 py-1 text-[11px] font-semibold text-primary max-w-[140px] sm:max-w-[190px] min-w-0">
+              <Building2 size={12} className="shrink-0" />
               <span className="truncate">{activePump.name}</span>
             </span>
           )}
+          <div className="hidden md:flex items-center gap-2 min-w-0">
+            <h2 className="text-sm font-semibold tracking-tight text-ink truncate">
+              {pageTitle}
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-mono text-ink-muted tabular-nums">
+              <span className={`h-1.5 w-1.5 rounded-full ${syncState.ok ? "bg-emerald-500" : "bg-rose-500"}`} />
+              {todayLabel}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
-          {/* Fuel Tank Live Stock Pill */}
-          {tanks.length > 0 && (
-            <div className="hidden xl:flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-2.5 py-1 text-[10px] font-mono">
-              <Fuel size={11} className="text-fuel-amber" />
-              {tanks.slice(0, 3).map((t, i) => {
-                const pct = t.capacity_liters > 0 ? Math.round((t.current_stock_liters / t.capacity_liters) * 100) : 0;
-                const color = pct < 20 || pct > 95 ? "text-rose-500 font-bold" : pct < 35 ? "text-amber-500 font-semibold" : "text-emerald-500";
-                const short = t.fuel_type === "DIESEL" ? "HSD" : t.fuel_type === "PETROL" ? "MS" : "SPD";
-                return (
-                  <span key={t.uuid} className={color}>
-                    {i > 0 ? "· " : ""}{short} {pct}%
-                  </span>
-                );
-              })}
-            </div>
-          )}
+      <div className="flex items-center gap-1.5 shrink-0">
 
           {/* Quick Cash Counter Widget (desktop top bar; mobile opens from Menu popover) */}
           <div className="relative">
@@ -207,15 +191,15 @@ export default function Navbar({
             )}
           </div>
 
-          {/* Language Switcher Pill on Mobile (always 1-tap accessible) */}
+          {/* Language Switcher: English / हिन्दी */}
           <button
             type="button"
             data-no-translate="true"
             onClick={toggleLang}
-            className="sm:hidden rounded-lg border border-hairline bg-surface-2 px-2 py-1.5 text-[11px] font-bold text-ink hover:bg-surface-3 cursor-pointer"
+            className="rounded-lg border border-hairline bg-surface-2 min-h-[44px] sm:min-h-[34px] px-2.5 text-[11px] font-bold text-ink hover:bg-surface-3 transition cursor-pointer"
             title={lang === "en" ? "Switch to Hindi (हिंदी)" : "Switch to English"}
           >
-            {lang === "en" ? "हिं" : "EN"}
+            {lang === "en" ? "EN / हिं" : "हिं / EN"}
           </button>
 
           {/* Interactive Section Tour Trigger (?) */}
@@ -223,65 +207,48 @@ export default function Navbar({
             type="button"
             data-tour="navbar-guide"
             onClick={() => window.dispatchEvent(new CustomEvent("pumpledger:start-tour"))}
-            className="inline-flex items-center justify-center rounded-lg border border-fuel-amber/40 bg-fuel-amber/10 p-2 sm:p-1.5 text-xs font-bold text-fuel-amber hover:bg-fuel-amber/20 transition cursor-pointer"
+            className="inline-flex items-center justify-center rounded-lg border border-primary/30 bg-primary/10 min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] text-xs font-bold text-primary hover:bg-primary/20 transition cursor-pointer"
             title={lang === "hi" ? "इस सेक्शन का टूर देखें (?)" : "Interactive Section Tour (?)"}
             aria-label={lang === "hi" ? "टूर देखें" : "Start section tour"}
           >
             <HelpCircle size={16} />
           </button>
 
-          {/* Divider (desktop+) */}
-          <div className="hidden sm:block h-6 w-px bg-hairline mx-0.5" />
-
-          {user && (
-            <div className="hidden sm:flex items-center gap-2.5">
-              {/* Avatar with gradient ring */}
-              <div className="rounded-full p-[2px] bg-gradient-to-br from-fuel-amber to-fuel-orange">
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-[11px] font-bold text-ink">
-                  {initials}
-                </div>
-              </div>
-              <div className="hidden leading-tight md:block">
-                <p className="text-xs font-medium text-ink">
-                  {user.full_name || user.username}
-                </p>
-                <p className="text-[9px] font-mono uppercase tracking-wider text-fuel-amber">
-                  {t({ ADMIN: "Admin", MANAGER: "Manager", OPERATOR: "Employee" }[user.role] ?? user.role)}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Live Sync Status Dot */}
-          <button
-            type="button"
-            onClick={() => queryClient.invalidateQueries()}
-            className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface-2 px-2 py-1 text-[10px] font-mono text-ink-muted hover:text-ink cursor-pointer"
-            title="Live sync status — click to refresh"
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                syncState.ok ? "bg-emerald-500" : "bg-rose-500 animate-pulse"
-              }`}
-            />
-            {syncState.ok ? `Synced ${secsAgo}s ago` : "Retry"}
-            {!syncState.ok && <RefreshCw size={10} />}
-          </button>
-
-          {/* Cmd+K Command Palette Button */}
+          {/* Thunder Search Pill (PetroByte Style, Desktop+) */}
           {onOpenCmdK && (
             <button
               type="button"
               onClick={onOpenCmdK}
-              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-hairline bg-surface-2 px-2 py-1.5 text-[11px] font-mono text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer"
-              title="Command Palette (Cmd+K)"
+              className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 px-3 h-[34px] text-xs font-medium text-blue-900 dark:text-blue-200 hover:bg-blue-100/80 dark:hover:bg-blue-500/20 transition cursor-pointer"
+              title="Thunder Search (Cmd+K)"
             >
-              <Command size={12} />
-              <span>K</span>
+              <Search size={13} className="text-blue-600 dark:text-blue-400" />
+              <span className="hidden lg:inline">Thunder Search · parties, DSR, tanks</span>
+              <span className="lg:hidden">Search</span>
+              <kbd className="inline-flex items-center gap-0.5 rounded border border-blue-200 dark:border-blue-500/30 bg-surface-1 px-1.5 py-0.5 text-[10px] font-mono text-blue-700 dark:text-blue-300">
+                <Command size={10} />K
+              </kbd>
             </button>
           )}
 
-          {/* Display & App Preferences + Mobile Quick Menu Popover */}
+          {/* Quick-Lock PIN (Desktop+) */}
+          {onLockPin && (
+            <button
+              type="button"
+              onClick={onLockPin}
+              className="hidden md:inline-flex items-center justify-center rounded-lg border border-hairline bg-surface-2 h-[34px] w-[34px] text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer"
+              title="Quick-Lock Screen (PIN)"
+              aria-label="Lock Screen"
+            >
+              <Lock size={14} />
+            </button>
+          )}
+
+          <div className="hidden sm:block">
+            <ThemeToggle />
+          </div>
+
+          {/* Display & App Preferences + Quick Counter Popover */}
           <div className="relative">
             <button
               type="button"
@@ -289,8 +256,9 @@ export default function Navbar({
                 setCashCalcOpen(false);
                 setPrefsOpen((v) => !v);
               }}
-              className="rounded-lg border border-hairline bg-surface-2 p-2 sm:p-1.5 text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer flex items-center gap-1.5"
-              title="Display, Font Size, Sunlight Mode & Menu"
+              className="rounded-lg border border-hairline bg-surface-2 min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] text-ink-muted hover:text-ink hover:bg-surface-3 cursor-pointer flex items-center justify-center"
+              title="Display, Cash Counter & Preferences"
+              aria-label="Preferences"
             >
               <SlidersHorizontal size={15} />
             </button>
@@ -421,28 +389,17 @@ export default function Navbar({
             )}
           </div>
 
-          {/* Language Switcher: English / हिन्दी (desktop+) */}
-          <button
-            type="button"
-            data-no-translate="true"
-            onClick={toggleLang}
-            className="hidden sm:inline-flex rounded-lg border border-hairline bg-surface-2 px-2.5 py-1.5 text-xs font-bold text-ink hover:bg-surface-3 transition cursor-pointer"
-            title={lang === "en" ? "Switch to Hindi (हिंदी)" : "Switch to English"}
-          >
-            {lang === "en" ? "EN / हिं" : "हिं / EN"}
-          </button>
-
+          {/* Quick Cash Counter trigger inside popover/desktop */}
           <div className="hidden sm:block">
-            <ThemeToggle />
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2 px-2.5 h-[34px] text-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-ink transition cursor-pointer"
+              title={t("Logout")}
+            >
+              <LogOut size={13} />
+              <span className="hidden lg:inline">{t("Logout")}</span>
+            </button>
           </div>
-
-          <button
-            onClick={handleLogout}
-            className="hidden sm:flex items-center gap-2 rounded-lg border border-hairline bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-3 hover:text-ink transition cursor-pointer ml-1"
-          >
-            <LogOut size={13} />
-            <span className="hidden md:inline">{t("Logout")}</span>
-          </button>
         </div>
     </header>
   );

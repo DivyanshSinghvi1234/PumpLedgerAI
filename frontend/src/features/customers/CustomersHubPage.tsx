@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Truck, Users, Wallet } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
-import { HubTabs } from "@/components/common/HubTabs";
+import { HubHeader } from "@/components/common/HubHeader";
 
 const CustomerListPage = lazy(() => import("@/features/customers/CustomerListPage"));
 const VehicleListPage = lazy(() => import("@/features/vehicles/VehicleListPage"));
@@ -29,21 +29,17 @@ export default function CustomersHubPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-ink">Customers &amp; Vehicles</h1>
-        <p className="text-xs text-ink-muted mt-0.5">
-          Track credit balances, vehicle-wise fuel slips, and record payments (auto-updates Cash &amp; Bank balances).
-        </p>
-      </div>
-
-      <HubTabs
+      <HubHeader
+        eyebrow="RECEIVABLES · CREDIT LEDGERS"
+        title="Customers & Fleet"
+        description="Track credit balances, vehicle-wise fuel slips, and record payments (auto-updates Cash & Bank balances)."
         dataTour="customers-tabs"
         tabs={TABS.map((t) => {
           const Icon = t.icon;
           return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
         })}
         activeTab={activeTab}
-        onChange={setTab}
+        onTabChange={setTab}
       />
 
       <div data-tour="customers-content">

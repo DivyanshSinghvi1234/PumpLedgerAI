@@ -15,6 +15,7 @@ import type { FuelType, FuelTankCreate, DipReadingCreate, TankTransferCreate } f
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import TankVisualization from "./TankVisualization";
 
 
@@ -384,13 +385,13 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
               setTransferDialogOpen(true);
             }}
             variant="outline"
-            className="border-hairline text-ink hover:bg-surface-2 cursor-pointer font-medium text-xs h-9"
+            className="min-h-[44px] sm:min-h-[36px] border-hairline-strong text-ink hover:bg-surface-2 cursor-pointer font-semibold text-xs"
           >
-            <ArrowRightLeft size={15} className="mr-2 text-fuel-amber" /> Inter-Tank Transfer
+            <ArrowRightLeft size={15} className="mr-2 text-[#2563EB]" /> Inter-Tank Transfer
           </Button>
           <Button
             onClick={() => setTankDialogOpen(true)}
-            className="bg-fuel-amber hover:bg-fuel-amber/90 text-canvas font-medium shadow-md shadow-fuel-amber/15 cursor-pointer text-xs h-9"
+            className="min-h-[44px] sm:min-h-[36px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold shadow-xs cursor-pointer text-xs"
           >
             <Plus size={16} className="mr-2" /> Add Fuel Tank
           </Button>
@@ -466,60 +467,86 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
         ) : tanks && tanks.length > 0 ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {tanks.map((tank) => {
+              const shortCode =
+                tank.fuel_type === "PETROL"
+                  ? "MS"
+                  : tank.fuel_type === "DIESEL"
+                    ? "HSD"
+                    : tank.fuel_type === "SPEED"
+                      ? "XP95"
+                      : tank.fuel_type;
+              const capL = Number(tank.capacity_liters ?? 0);
+              const curL = Number(tank.current_stock_liters ?? 0);
+              const fillPct = capL > 0 ? Math.min(100, Math.max(0, Math.round((curL / capL) * 100))) : 0;
+              const latestDip = dips?.find((d: any) => d.tank_uuid === tank.uuid);
+              const dipVar = latestDip ? Number(latestDip.variance_liters ?? 0) : null;
+
               return (
-                <Card key={tank.uuid} className="glass overflow-hidden border-hairline flex flex-col justify-between">
+                <Card key={tank.uuid} className="surface-card overflow-hidden flex flex-col justify-between">
                   <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
-                      <Badge className="text-[9px] uppercase font-mono font-bold bg-fuel-amber/15 text-fuel-amber border-transparent">
-                        {tank.fuel_type}
-                      </Badge>
-                      <span className="text-[10px] font-mono text-ink-subtle">Cap: {tank.capacity_liters.toLocaleString()} L</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Badge className="text-[10px] uppercase font-mono font-bold bg-primary/12 text-primary border border-primary/25">
+                          {shortCode}
+                        </Badge>
+                        {dipVar !== null && (
+                          <StatusBadge
+                            variant={Math.abs(dipVar) > 25 ? (dipVar < 0 ? "SHORTAGE" : "EXCESS") : "MATCHED"}
+                            label={`Dip ${dipVar >= 0 ? "+" : ""}${dipVar.toFixed(1)}L`}
+                          />
+                        )}
+                      </div>
+                      <span className="text-[11px] font-mono text-ink-muted tabular-nums">
+                        {fillPct}% · Cap {capL.toLocaleString()} L
+                      </span>
                     </div>
                     <div className="flex items-center justify-between mt-2">
                       <CardTitle className="text-sm font-bold tracking-tight text-ink">
                         {tank.name}
                       </CardTitle>
                       {isAdminOrManager && (
-                        <div className="flex items-center gap-1.5 no-print">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenAddStock(tank)}
-                            className="p-1 text-ink-subtle hover:text-fuel-amber hover:bg-surface-3 rounded transition-colors cursor-pointer"
-                            title="Add Stock (Tanker Delivery)"
-                          >
-                            <Plus size={13} />
-                          </button>
+                        <div className="flex items-center gap-1 no-print">
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(tank)}
-                            className="p-1 text-ink-subtle hover:text-fuel-amber hover:bg-surface-3 rounded transition-colors cursor-pointer"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-ink-subtle hover:text-primary hover:bg-surface-2 rounded-lg transition-colors cursor-pointer"
                             title="Edit Tank"
                           >
-                            <Edit size={13} />
+                            <Edit size={14} />
                           </button>
                           <button
                             type="button"
                             onClick={() => handleOpenDelete(tank)}
-                            className="p-1 text-ink-subtle hover:text-red-400 hover:bg-surface-3 rounded transition-colors cursor-pointer"
+                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-ink-subtle hover:text-rose-500 hover:bg-surface-2 rounded-lg transition-colors cursor-pointer"
                             title="Delete Tank"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       )}
                     </div>
                   </CardHeader>
                   <CardContent className="pt-2 pb-4 space-y-3">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xs text-ink-muted">Active Stock:</span>
-                      <span className="text-sm font-black font-mono text-ink">
-                        {tank.current_stock_liters.toLocaleString(undefined, { minimumFractionDigits: 1 })} L
-                      </span>
+                    <div className="space-y-1.5">
+                      <div className="flex items-baseline justify-between">
+                        <span className="text-xs text-ink-muted">Current Stock</span>
+                        <span className="text-sm font-bold font-mono text-ink tabular-nums">
+                          {curL.toLocaleString(undefined, { minimumFractionDigits: 1 })} / {capL.toLocaleString()} L
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            fillPct < 15 ? "bg-rose-500" : fillPct < 30 ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
                     </div>
                     {tank.tally_godown_name && (
                       <div className="flex items-baseline justify-between text-[10px] text-ink-subtle">
                         <span>Tally Godown:</span>
-                        <span className="font-mono font-bold text-fuel-amber">{tank.tally_godown_name}</span>
+                        <span className="font-mono font-bold text-primary">{tank.tally_godown_name}</span>
                       </div>
                     )}
 
@@ -538,7 +565,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                             daysUntilEmpty={daysLeft}
                           />
 
-                          <div className="mt-2.5 flex items-center justify-between text-xs border-t border-hairline/45 pt-2.5">
+                          <div className="mt-2.5 flex items-center justify-between text-xs border-t border-hairline/45 pt-2.5 tabular-nums">
                             <span className="text-ink-muted">Run-out Forecast:</span>
                             <span
                               className={`font-mono font-bold ${daysLeft !== null && daysLeft <= 3
@@ -551,9 +578,36 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                           </div>
 
                           {daysLeft !== null && (
-                            <div className="text-[10px] text-ink-subtle flex justify-between font-mono mt-0.5">
+                            <div className="text-[10px] text-ink-subtle flex justify-between font-mono mt-0.5 tabular-nums">
                               <span>Daily Demand (7d):</span>
                               <span>{avgSales.toLocaleString(undefined, { maximumFractionDigits: 1 })} L/day</span>
+                            </div>
+                          )}
+
+                          {isAdminOrManager && (
+                            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-hairline no-print">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedTankUuid(tank.uuid);
+                                  document.getElementById("dipTankSelect")?.focus();
+                                }}
+                                className="min-h-[44px] sm:min-h-[34px] text-xs font-semibold"
+                              >
+                                <Calculator size={13} className="mr-1.5 text-primary" />
+                                Record Dip
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => handleOpenAddStock(tank)}
+                                className="min-h-[44px] sm:min-h-[34px] text-xs font-semibold bg-primary text-primary-foreground"
+                              >
+                                <Plus size={13} className="mr-1.5" />
+                                Log Tanker
+                              </Button>
                             </div>
                           )}
                         </>

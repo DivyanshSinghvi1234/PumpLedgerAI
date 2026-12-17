@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { BarChart3, Landmark, Save, TrendingUp } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
-import { HubTabs } from "@/components/common/HubTabs";
+import { HubHeader } from "@/components/common/HubHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -86,21 +86,17 @@ export default function MoneyProfitHubPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-ink">Money &amp; Profit</h1>
-        <p className="text-xs text-ink-muted mt-0.5">
-          Live Cash-in-Hand, Bank balances, and Fuel Commission Profit minus expenses.
-        </p>
-      </div>
-
-      <HubTabs
+      <HubHeader
+        eyebrow="TREASURY · ACCOUNTS & P&L"
+        title="Money & Profit"
+        description="Live Cash-in-Hand, Bank & UPI accounts, and Fuel Commission Profit minus operating expenses."
         dataTour="money-tabs"
         tabs={TABS.map((t) => {
           const Icon = t.icon;
           return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
         })}
         activeTab={activeTab}
-        onChange={setTab}
+        onTabChange={setTab}
       />
 
       <div data-tour="money-content">
@@ -109,10 +105,11 @@ export default function MoneyProfitHubPage() {
 
         {activeTab === "profit" && (
           <div className="space-y-6">
-            <div className="rounded-xl border border-hairline bg-surface-1 p-5 space-y-4">
+            <div className="surface-card p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-ink">
+                  <span className="pl-micro-label block text-primary">MARGIN SETTINGS</span>
+                  <h2 className="text-base font-bold text-ink mt-0.5">
                     Dealer Commission per Liter (₹ / L)
                   </h2>
                   <p className="text-xs text-ink-muted">

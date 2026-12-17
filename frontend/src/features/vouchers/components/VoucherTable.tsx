@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 
 import { VoucherPaymentStatusBadge } from "./VoucherStatusBadge";
+import { PaymentModeBadge } from "@/components/common/PaymentModeBadge";
 import VoucherActions from "./VoucherActions";
 import InvoiceImageDialog from "./InvoiceImageDialog";
 import { invoiceImageUrl } from "../utils/invoiceImage";
@@ -81,10 +82,14 @@ export default function VoucherTable({
                 <p className="mt-1 truncate text-sm font-semibold text-ink">
                   {voucher.customer_name}
                 </p>
-                <p className="text-[11px] text-ink-muted tabular-nums">
-                  {voucher.invoice_date} • {voucher.payment_mode}
-                  {voucher.vehicle_number ? ` • ${voucher.vehicle_number}` : ""}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted tabular-nums">
+                  <span>{Number(voucher.quantity_liters ?? 0).toFixed(2)} L</span>
+                  <span>•</span>
+                  <PaymentModeBadge mode={voucher.payment_mode} />
+                  {voucher.vehicle_number && (
+                    <span className="font-mono text-ink">• {voucher.vehicle_number}</span>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-col items-end gap-1 shrink-0">

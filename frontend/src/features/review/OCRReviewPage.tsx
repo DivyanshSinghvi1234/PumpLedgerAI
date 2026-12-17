@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, SkipForward, CheckCircle2, Zap } from "lucid
 import { toast } from "sonner";
 
 import api from "@/api/client";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import OCRReviewForm from "./components/OCRReviewForm";
 
 type ReviewStatus = "pending" | "saved" | "skipped";
@@ -113,14 +114,31 @@ export default function OCRReviewPage() {
   }
 
   const currentStatus = statuses[reviewIndex] ?? "pending";
+  const currentItem = batch[reviewIndex] as any;
+  const currentConf = Number(currentItem?.ocr?.confidence ?? 0);
+  const currentErrors = currentItem?.validation?.errors ?? [];
+  const isHighConfidence = currentConf >= 0.9 && currentErrors.length === 0;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">OCR Review</h1>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">OCR Review</h1>
+            {currentConf > 0 && (
+              <StatusBadge
+                variant={isHighConfidence ? "MATCHED" : "REVIEW"}
+                label={
+                  isHighConfidence
+                    ? `${Math.round(currentConf * 100)}% Match`
+                    : `Needs Review (${Math.round(currentConf * 100)}%)`
+                }
+                showDot
+              />
+            )}
+          </div>
           {total > 1 && (
-            <p className="text-sm text-muted-foreground mt-1">
+            <p className="text-sm text-muted-foreground tabular-nums">
               Slip {reviewIndex + 1} of {total} · {savedCount} saved
             </p>
           )}

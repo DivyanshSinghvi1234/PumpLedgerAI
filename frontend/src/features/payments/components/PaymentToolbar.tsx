@@ -18,9 +18,9 @@ export default function PaymentToolbar({
   const [value, setValue] = useState("");
 
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <input
-        className="w-80 rounded-md border border-hairline bg-surface-1 px-4 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-tertiary focus:border-fuel-amber/50 focus:ring-1 focus:ring-fuel-amber/20"
+        className="w-full sm:w-80 min-h-[44px] sm:min-h-[36px] rounded-lg border border-hairline-strong bg-surface-1 px-3.5 py-2 text-sm text-ink outline-none transition placeholder:text-ink-subtle focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
         placeholder="Search reference or customer..."
         value={value}
         onChange={(e) => {
@@ -30,18 +30,21 @@ export default function PaymentToolbar({
       />
 
       {canCreate && (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           {onBulkCreate && (
             <Button
               type="button"
               variant="outline"
               onClick={onBulkCreate}
-              className="border-hairline text-ink hover:bg-surface-2 font-bold text-xs cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[36px] text-xs cursor-pointer"
             >
               Bulk Entry
             </Button>
           )}
-          <Button onClick={onCreate} className="shine bg-gradient-to-r from-fuel-amber to-fuel-orange hover:from-fuel-gold hover:to-fuel-amber hover:text-canvas text-canvas font-bold border-none shadow-md shadow-fuel-amber/20 cursor-pointer">
+          <Button
+            onClick={onCreate}
+            className="flex-1 sm:flex-initial min-h-[44px] sm:min-h-[36px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold cursor-pointer"
+          >
             + Receive Payment
           </Button>
         </div>

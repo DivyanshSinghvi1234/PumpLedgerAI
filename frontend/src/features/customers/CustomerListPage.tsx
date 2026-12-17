@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/api/client";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, getTodayDateString } from "@/lib/utils";
+import paymentService from "@/features/payments/services/paymentService";
 
 import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
@@ -81,6 +82,12 @@ export default function CustomerListPage() {
     onError: (err: any) => toast.error(err?.response?.data?.detail || "Merge failed."),
   });
 
+  const todayStr = getTodayDateString();
+  const { data: todayPayments } = useQuery({
+    queryKey: ["payments-today-kpi", todayStr],
+    queryFn: () => paymentService.getPayments({ payment_date: todayStr, page_size: 100 }),
+  });
+
   const {
     data,
     isLoading,
@@ -90,6 +97,15 @@ export default function CustomerListPage() {
     page,
     page_size: 20,
   });
+
+  const totalReceivable =
+    riskScores.length > 0
+      ? riskScores.reduce((acc, r) => acc + Math.max(0, Number(r.outstanding_balance ?? 0)), 0)
+      : (data?.items ?? []).reduce((acc, c) => acc + Math.max(0, Number(c.outstanding_balance ?? 0)), 0);
+
+  const overdue15Customers = riskScores.filter((r) => Number(r.overdue_days ?? 0) > 15 && Number(r.outstanding_balance ?? 0) > 0);
+  const overdue15Total = overdue15Customers.reduce((acc, r) => acc + Number(r.outstanding_balance ?? 0), 0);
+  const collectedTodayTotal = (todayPayments?.items ?? []).reduce((acc, p) => acc + Number(p.amount ?? 0), 0);
 
   function handleCreate() {
     setSelectedCustomer(undefined);
@@ -157,6 +173,37 @@ export default function CustomerListPage() {
       />
 
 
+      {/* Top 3-Card KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="surface-card p-4">
+          <span className="pl-micro-label block">Total Receivable</span>
+          <p className="mt-1 pl-metric-lg text-ink">
+            {formatCurrency(totalReceivable)}
+          </p>
+          <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
+            Across {riskScores.filter((r) => Number(r.outstanding_balance ?? 0) > 0).length || (data?.items ?? []).filter((c) => Number(c.outstanding_balance ?? 0) > 0).length} active dues
+          </p>
+        </div>
+        <div className="surface-card p-4">
+          <span className="pl-micro-label block">Overdue &gt; 15 Days</span>
+          <p className="mt-1 pl-metric-lg text-rose-500">
+            {formatCurrency(overdue15Total)}
+          </p>
+          <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
+            {overdue15Customers.length} {overdue15Customers.length === 1 ? "party" : "parties"} needing follow-up
+          </p>
+        </div>
+        <div className="surface-card p-4">
+          <span className="pl-micro-label block">Collected Today</span>
+          <p className="mt-1 pl-metric-lg text-emerald-500">
+            {formatCurrency(collectedTodayTotal)}
+          </p>
+          <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
+            {todayPayments?.items?.length ?? 0} {(todayPayments?.items?.length ?? 0) === 1 ? "payment" : "payments"} logged today
+          </p>
+        </div>
+      </div>
+
       <CustomerToolbar
         onSearch={(value) => {
           setSearch(value);
@@ -185,7 +232,7 @@ export default function CustomerListPage() {
                     type="button"
                     disabled={mergeMutation.isPending}
                     onClick={() => mergeMutation.mutate({ source_uuid: dup.uuid, target_uuid: primary.uuid })}
-                    className="rounded bg-fuel-amber px-2.5 py-1 text-[11px] font-semibold text-canvas hover:bg-fuel-amber/90 cursor-pointer disabled:opacity-50"
+                    className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1D4ED8] cursor-pointer disabled:opacity-50"
                   >
                     Merge into {primary.name}
                   </button>
@@ -210,11 +257,10 @@ export default function CustomerListPage() {
               .map((r) => (
                 <div
                   key={r.customer_uuid}
-                  className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${
-                    r.risk_score === "RED"
+                  className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${r.risk_score === "RED"
                       ? "border-rose-500/40 bg-rose-500/10"
                       : "border-amber-500/40 bg-amber-500/10"
-                  }`}
+                    }`}
                 >
                   <div className="min-w-0">
                     <div
@@ -306,4 +352,4 @@ export default function CustomerListPage() {
       />
     </div>
   );
-}
+}

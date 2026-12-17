@@ -21,6 +21,8 @@ import {
 
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
 import api from "@/api/client";
 import { pipelineService } from "@/features/pipeline/services/pipelineService";
@@ -416,20 +418,20 @@ export default function BankAccountsPage() {
               onClick={() => matchClosingMutation.mutate()}
               disabled={matchClosingMutation.isPending}
               variant="outline"
-              className="font-bold text-xs h-9 cursor-pointer"
+              className="font-semibold text-xs min-h-[44px] sm:min-h-[36px] cursor-pointer"
             >
-              <CheckCircle2 size={15} className="mr-1.5 text-emerald-500" />
+              <CheckCircle2 size={15} className="mr-1.5 text-emerald-600" />
               {matchClosingMutation.isPending ? "Matching..." : "Match Day Closing"}
             </Button>
             <Button
               onClick={() => setDepositCashOpen(true)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 cursor-pointer shadow-md"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs min-h-[44px] sm:min-h-[36px] cursor-pointer shadow-xs"
             >
               <ArrowUpRight size={16} className="mr-1.5" /> Deposit Cash to Bank
             </Button>
             <Button
               onClick={() => setAddBankOpen(true)}
-              className="bg-fuel-amber hover:bg-fuel-amber/90 text-canvas font-bold text-xs h-9 cursor-pointer shadow-md"
+              className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs min-h-[44px] sm:min-h-[36px] cursor-pointer shadow-xs"
             >
               <Plus size={16} className="mr-1.5" /> Add Bank Account
             </Button>
@@ -437,34 +439,34 @@ export default function BankAccountsPage() {
         }
       />
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="glass border-hairline">
+      {/* PetrolSoft 3-Card Treasury Summary */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 tabular-nums">
+        <Card className="surface-card border-t-2 border-t-amber-500">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-mono uppercase tracking-wider text-ink-subtle flex items-center justify-between">
+            <CardTitle className="pl-micro-label flex items-center justify-between">
               Total Cash Available
-              <Wallet size={18} className="text-amber-500" />
+              <Wallet size={17} className="text-amber-500" />
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-amber-400 font-mono">
+            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 font-mono">
               {formatCurrency(summary?.total_cash_available || 0)}
             </div>
             <p className="text-[11px] text-ink-subtle mt-1">
-              Forecourt register & safe cash drawer
+              Forecourt register &amp; safe cash drawer
             </p>
           </CardContent>
         </Card>
 
-        <Card className="glass border-hairline">
+        <Card className="surface-card border-t-2 border-t-[#2563EB]">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-mono uppercase tracking-wider text-ink-subtle flex items-center justify-between">
+            <CardTitle className="pl-micro-label flex items-center justify-between">
               Total Bank Balances
-              <Landmark size={18} className="text-blue-500" />
+              <Landmark size={17} className="text-[#2563EB]" />
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-400 font-mono">
+            <div className="text-2xl font-bold text-[#2563EB] dark:text-sky-400 font-mono">
               {formatCurrency(summary?.total_bank_balance || 0)}
             </div>
             <p className="text-[11px] text-ink-subtle mt-1">
@@ -473,15 +475,15 @@ export default function BankAccountsPage() {
           </CardContent>
         </Card>
 
-        <Card className="glass border-hairline bg-surface-2/40">
+        <Card className="surface-card border-t-2 border-t-emerald-600">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-mono uppercase tracking-wider text-ink-subtle flex items-center justify-between">
+            <CardTitle className="pl-micro-label flex items-center justify-between">
               Combined Liquid Funds
-              <TrendingUp size={18} className="text-emerald-500" />
+              <TrendingUp size={17} className="text-emerald-600" />
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-emerald-400 font-mono">
+            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
               {formatCurrency(summary?.total_liquid_funds || 0)}
             </div>
             <p className="text-[11px] text-ink-subtle mt-1">
@@ -508,30 +510,28 @@ export default function BankAccountsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {summary.accounts.map((acc) => (
-              <Card key={acc.uuid} className="glass border-hairline hover:border-blue-500/40 transition-colors">
+              <Card key={acc.uuid} className="surface-card hover:border-blue-500/40 transition-colors">
                 <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <Badge className="bg-blue-500/15 text-blue-400 border-transparent font-bold text-[10px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge className="bg-blue-500/12 text-blue-600 dark:text-blue-400 border border-blue-500/25 font-bold text-[10px]">
                       {acc.bank_name}
                     </Badge>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono text-ink-subtle uppercase">{acc.account_type}</span>
-                    </div>
+                    <StatusBadge variant="SYNCED" label={acc.account_type} />
                   </div>
                   <CardTitle className="text-sm font-bold text-ink mt-1.5">{acc.account_name}</CardTitle>
-                  <CardDescription className="text-xs font-mono text-ink-subtle">
+                  <CardDescription className="text-xs font-mono text-ink-subtle tabular-nums">
                     {acc.account_number ? `A/C: ****${acc.account_number.slice(-4)}` : "A/C: N/A"} {acc.ifsc_code ? `| IFSC: ${acc.ifsc_code}` : ""}
                   </CardDescription>
 
                 </CardHeader>
-                <CardContent className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2">
+                <CardContent className="pt-2.5 border-t border-hairline flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[10px] text-ink-subtle uppercase font-mono block">Current Balance</span>
-                    <span className="text-lg font-bold text-emerald-400 font-mono">
-                      {formatCurrency(acc.current_balance)}
+                    <span className="pl-micro-label block">Current Balance</span>
+                    <span className="text-lg font-bold text-emerald-500 font-mono tabular-nums">
+                      {formatCurrency(Number(acc.current_balance ?? 0))}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       size="sm"
                       variant="outline"
@@ -544,7 +544,7 @@ export default function BankAccountsPage() {
                         setEditAccType(acc.account_type);
                         setEditBankOpen(true);
                       }}
-                      className="h-8 text-xs border-hairline text-ink hover:bg-surface-3 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-0 sm:h-8 text-xs border-hairline text-ink hover:bg-surface-2 cursor-pointer"
                     >
                       <Pencil size={13} className="mr-1" /> Edit
                     </Button>
@@ -562,7 +562,7 @@ export default function BankAccountsPage() {
                           },
                         })
                       }
-                      className="h-8 text-xs border-hairline text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-0 sm:h-8 text-xs border-hairline text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                     >
                       <Trash2 size={13} className="mr-1" /> Delete
                     </Button>
@@ -573,7 +573,7 @@ export default function BankAccountsPage() {
                         setDepositBankUuid(acc.uuid);
                         setDepositCashOpen(true);
                       }}
-                      className="h-8 text-xs border-hairline text-blue-400 hover:bg-blue-500/10 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-0 sm:h-8 text-xs border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 cursor-pointer"
                     >
                       Deposit Cash
                     </Button>
@@ -615,22 +615,22 @@ export default function BankAccountsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {upiAccounts.map((u) => (
-              <Card key={u.uuid} className="glass border-hairline hover:border-emerald-500/40 transition-colors">
+              <Card key={u.uuid} className="surface-card hover:border-emerald-500/40 transition-colors">
                 <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <Badge className="bg-emerald-500/15 text-emerald-400 border-transparent font-bold text-[10px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge className="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 font-bold text-[10px]">
                       {u.provider}
                     </Badge>
-                    <span className="text-[10px] font-mono text-ink-subtle">
+                    <span className="text-[10px] font-mono text-ink-subtle truncate">
                       → {u.bank_name}
                     </span>
                   </div>
                   <CardTitle className="text-sm font-bold text-ink mt-1.5">{u.name}</CardTitle>
-                  <CardDescription className="text-xs font-mono text-ink-subtle">
+                  <CardDescription className="text-xs font-mono text-ink-subtle tabular-nums">
                     {u.upi_id ? `UPI ID: ${u.upi_id}` : "No VPA set"} · Linked: {u.bank_account_name}
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="pt-2 border-t border-hairline flex items-center justify-end gap-1.5">
+                <CardContent className="pt-2.5 border-t border-hairline flex items-center justify-end gap-1.5">
                   <Button
                     size="sm"
                     variant="outline"
@@ -642,7 +642,7 @@ export default function BankAccountsPage() {
                       setUpiBankUuid(u.bank_account_uuid);
                       setUpiDialogOpen(true);
                     }}
-                    className="h-8 text-xs border-hairline text-ink hover:bg-surface-3 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 text-xs border-hairline text-ink hover:bg-surface-2 cursor-pointer"
                   >
                     <Pencil size={13} className="mr-1" /> Edit
                   </Button>
@@ -660,7 +660,7 @@ export default function BankAccountsPage() {
                         },
                       })
                     }
-                    className="h-8 text-xs border-hairline text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 text-xs border-hairline text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                   >
                     <Trash2 size={13} className="mr-1" /> Delete
                   </Button>
@@ -963,17 +963,14 @@ export default function BankAccountsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Cash Deposit Dialog */}
-      <Dialog open={depositCashOpen} onOpenChange={setDepositCashOpen}>
-        <DialogContent className="glass border border-hairline sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-ink flex items-center gap-2">
-              <ArrowUpRight size={18} className="text-emerald-500" /> Deposit Cash to Bank Account
-            </DialogTitle>
-            <DialogDescription className="text-xs text-ink-subtle">
-              Transfer forecourt cash drawer money directly into station bank account
-            </DialogDescription>
-          </DialogHeader>
+      {/* Cash Deposit Sheet / Dialog */}
+      <ResponsiveSheet
+        open={depositCashOpen}
+        onOpenChange={setDepositCashOpen}
+        title="Deposit Cash to Bank Account"
+        description="Transfer forecourt cash drawer money directly into station bank account"
+        dialogClassName="glass border border-hairline sm:max-w-[440px]"
+      >
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1102,29 +1099,25 @@ export default function BankAccountsPage() {
               </div>
             </div>
 
-            <DialogFooter className="pt-3 border-t border-hairline">
-              <Button type="button" variant="ghost" onClick={() => setDepositCashOpen(false)} className="text-xs h-9 cursor-pointer">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-hairline">
+              <Button type="button" variant="ghost" onClick={() => setDepositCashOpen(false)} className="text-xs min-h-[44px] sm:min-h-0 sm:h-9 cursor-pointer">
                 Cancel
               </Button>
-              <Button type="submit" disabled={depositMutation.isPending} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-9 cursor-pointer">
+              <Button type="submit" disabled={depositMutation.isPending} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs min-h-[44px] sm:min-h-0 sm:h-9 cursor-pointer">
                 {depositMutation.isPending ? "Depositing..." : "Confirm Deposit"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
-        </DialogContent>
-      </Dialog>
+      </ResponsiveSheet>
 
-      {/* Bank-to-Bank Transfer Dialog */}
-      <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
-        <DialogContent className="glass border border-hairline sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-ink flex items-center gap-2">
-              <ArrowRightLeft size={16} className="text-blue-500" /> Bank-to-Bank Transfer
-            </DialogTitle>
-            <DialogDescription className="text-xs text-ink-subtle">
-              Move funds between accounts (e.g. SBI UPI → HDFC Current) without affecting P&L.
-            </DialogDescription>
-          </DialogHeader>
+      {/* Bank-to-Bank Transfer Sheet / Dialog */}
+      <ResponsiveSheet
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        title="Bank-to-Bank Transfer"
+        description="Move funds between accounts (e.g. SBI UPI → HDFC Current) without affecting P&L."
+        dialogClassName="glass border border-hairline sm:max-w-[440px]"
+      >
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1152,17 +1145,16 @@ export default function BankAccountsPage() {
                 placeholder="e.g. Sweep UPI balance to OMC account"
               />
             </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setTransferOpen(false)} className="text-xs h-9">
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setTransferOpen(false)} className="text-xs min-h-[44px] sm:min-h-0 sm:h-9">
                 Cancel
               </Button>
-              <Button type="submit" disabled={transferMutation.isPending} className="bg-blue-600 text-white text-xs h-9">
+              <Button type="submit" disabled={transferMutation.isPending} className="bg-blue-600 text-white text-xs min-h-[44px] sm:min-h-0 sm:h-9">
                 {transferMutation.isPending ? "Transferring..." : "Confirm Transfer"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
-        </DialogContent>
-      </Dialog>
+      </ResponsiveSheet>
 
       {/* Withdraw Bank to Cash Drawer Dialog */}
       <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
@@ -1270,17 +1262,14 @@ export default function BankAccountsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Bank Statement CSV Reconcile Dialog */}
-      <Dialog open={reconcileOpen} onOpenChange={setReconcileOpen}>
-        <DialogContent className="glass border border-hairline sm:max-w-[620px] max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-ink flex items-center gap-2">
-              <FileSpreadsheet size={16} className="text-emerald-500" /> Bank Statement CSV Auto-Reconciler
-            </DialogTitle>
-            <DialogDescription className="text-xs text-ink-subtle">
-              Upload or paste CSV (Date, Description, Credit, Debit) to match against recorded transactions.
-            </DialogDescription>
-          </DialogHeader>
+      {/* Bank Statement CSV Reconcile Sheet / Dialog */}
+      <ResponsiveSheet
+        open={reconcileOpen}
+        onOpenChange={setReconcileOpen}
+        title="Bank Statement CSV Auto-Reconciler"
+        description="Upload or paste CSV (Date, Description, Credit, Debit) to match against recorded transactions."
+        dialogClassName="glass border border-hairline sm:max-w-[620px] max-h-[85vh] overflow-y-auto"
+      >
           <div className="space-y-4 py-2">
             <BankAccountSelect value={reconcileBankUuid} onChange={setReconcileBankUuid} label="Select Bank Account" required />
             <div className="space-y-1">
@@ -1385,8 +1374,7 @@ export default function BankAccountsPage() {
               </div>
             )}
           </div>
-        </DialogContent>
-      </Dialog>
+      </ResponsiveSheet>
 
       {/* Add / Edit UPI Account Dialog */}
       <Dialog open={upiDialogOpen} onOpenChange={setUpiDialogOpen}>

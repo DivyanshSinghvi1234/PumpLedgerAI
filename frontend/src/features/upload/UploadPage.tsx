@@ -192,10 +192,10 @@ export default function UploadPage() {
 
       {/* Drop zone */}
       <div
-        className={`relative flex h-40 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed transition-all duration-200 ${
+        className={`surface-card relative flex min-h-[168px] cursor-pointer flex-col items-center justify-center border-2 border-dashed p-5 text-center transition-all duration-200 ${
           dragActive
-            ? "drag-zone-active border-fuel-amber"
-            : "border-hairline-strong hover:border-ink-tertiary bg-surface-1/50"
+            ? "drag-zone-active border-primary"
+            : "border-hairline-strong hover:border-ink-tertiary"
         }`}
         onClick={() => fileInputRef.current?.click()}
         onDrop={handleDrop}
@@ -205,17 +205,17 @@ export default function UploadPage() {
         }}
         onDragLeave={() => setDragActive(false)}
       >
-        <div className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
-          dragActive ? "bg-fuel-amber/15 text-fuel-amber" : "bg-surface-3 border border-hairline text-ink-subtle"
+        <div className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+          dragActive ? "bg-primary/15 text-primary" : "bg-surface-2 border border-hairline text-ink-subtle"
         }`}>
           <Upload size={20} />
         </div>
 
         <p className="mt-3 text-sm font-semibold text-ink">
-          Drag & drop or click to upload up to {MAX_BATCH_SIZE} invoices
+          Tap to pick from Gallery or drag &amp; drop up to {MAX_BATCH_SIZE} slips
         </p>
 
-        <p className="mt-2 text-[10px] font-mono text-ink-tertiary uppercase tracking-wider">
+        <p className="mt-1.5 text-[10px] font-mono text-ink-subtle uppercase tracking-wider">
           Supports JPG, PNG, WEBP · Max 10MB
         </p>
       </div>
@@ -226,7 +226,7 @@ export default function UploadPage() {
           type="button"
           onClick={openCamera}
           disabled={cameraLoading}
-          className="flex w-full items-center justify-center gap-4 rounded-xl border border-fuel-amber/30 bg-fuel-amber/5 hover:bg-fuel-amber/10 text-fuel-amber px-5 py-5 text-lg font-bold transition cursor-pointer disabled:opacity-50 shadow-sm shadow-fuel-amber/5"
+          className="flex w-full min-h-[56px] items-center justify-center gap-3 rounded-xl border border-primary/35 bg-primary/10 hover:bg-primary/15 text-primary px-5 py-4 text-base sm:text-lg font-bold transition cursor-pointer disabled:opacity-50"
         >
           {cameraLoading ? (
             <svg className="h-6 w-6 animate-spin text-fuel-amber" viewBox="0 0 24 24" fill="none">

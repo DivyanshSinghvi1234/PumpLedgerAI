@@ -284,18 +284,18 @@ export default function QuickEntryPage() {
               <button
                 type="button"
                 onClick={() => setKeypadOpen((v) => !v)}
-                className={`rounded-md border px-2 py-1 text-[10px] font-semibold cursor-pointer ${keypadOpen ? "bg-fuel-amber text-canvas border-fuel-amber" : "bg-surface-2 text-ink-muted border-hairline"}`}
+                className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${keypadOpen ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-surface-2 text-ink-muted border-hairline"}`}
                 title="Toggle Large Numeric Keypad"
               >
-                <Calculator size={11} className="inline mr-1" />Keypad
+                <Calculator size={12} className="inline mr-1" />Keypad
               </button>
               <button
                 type="button"
                 onClick={() => setLeftHanded(!leftHanded)}
-                className={`rounded-md border px-2 py-1 text-[10px] font-semibold cursor-pointer ${leftHanded ? "bg-indigo-500/20 text-indigo-300 border-indigo-400" : "bg-surface-2 text-ink-muted border-hairline"}`}
+                className={`min-h-[36px] rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${leftHanded ? "bg-indigo-600 text-white border-indigo-600" : "bg-surface-2 text-ink-muted border-hairline"}`}
                 title="Flip Left/Right-Handed Layout"
               >
-                <Hand size={11} className="inline mr-1" />{leftHanded ? "Left" : "Right"}
+                <Hand size={12} className="inline mr-1" />{leftHanded ? "Left" : "Right"}
               </button>
             </div>
           </CardHeader>
@@ -341,7 +341,7 @@ export default function QuickEntryPage() {
                       onClick={() => setFuelType(btn.value)}
                       className={`h-11 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         fuelType === btn.value
-                          ? "bg-fuel-amber text-canvas border-fuel-amber shadow-md"
+                          ? "bg-[#2563EB] text-white border-[#2563EB] shadow-xs"
                           : "bg-surface-2 text-ink-muted border-hairline hover:text-ink"
                       }`}
                     >
@@ -542,7 +542,7 @@ export default function QuickEntryPage() {
               <Button
                 type="submit"
                 disabled={createMutation.isPending}
-                className="w-full h-12 bg-fuel-amber hover:bg-fuel-amber/90 text-canvas font-bold text-sm cursor-pointer shadow-lg"
+                className="w-full h-12 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm cursor-pointer shadow-xs"
               >
                 <CheckCircle2 size={16} className="mr-2" />
                 {createMutation.isPending ? "Saving Slip..." : "Save Slip"}
@@ -553,10 +553,10 @@ export default function QuickEntryPage() {
 
         {/* Right: Today's Nozzle Totals & Recent Slips */}
         <div className="space-y-4 lg:col-span-5">
-          <Card className="glass border-hairline">
-            <CardHeader className="pb-2 border-b border-hairline">
-              <CardTitle className="text-sm font-bold text-ink flex items-center gap-2">
-                <Fuel size={16} className="text-fuel-amber" /> Today&apos;s Nozzle Totals
+          <Card className="surface-card overflow-hidden">
+            <CardHeader className="pb-2.5 bg-surface-2/60 border-b border-hairline">
+              <CardTitle className="text-xs font-bold uppercase tracking-wider text-ink-muted flex items-center gap-2">
+                <Fuel size={15} className="text-[#2563EB]" /> Today&apos;s Nozzle Totals
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-3 space-y-2">

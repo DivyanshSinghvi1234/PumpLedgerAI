@@ -37,6 +37,11 @@ const MoneyProfitHubPage = lazyWithRetry(
   () => import("../features/money/MoneyProfitHubPage")
 );
 const MoreToolsPage = lazyWithRetry(() => import("../features/settings/MoreToolsPage"));
+const PetroDashboardHubPage = lazyWithRetry(() => import("../features/dashboard/PetroDashboardHubPage"));
+const CommandCenterPage = lazyWithRetry(() => import("../features/command-center/CommandCenterPage"));
+const ShiftSettlementPage = lazyWithRetry(() => import("../features/shifts/ShiftSettlementPage"));
+const CloseDayWizardPage = lazyWithRetry(() => import("../features/day-closing/CloseDayWizardPage"));
+const ForecourtPOSPage = lazyWithRetry(() => import("../features/vouchers/ForecourtPOSPage"));
 
 // Detail & print views linked from within the 5 core pages
 const CustomerLedgerPage = lazyWithRetry(
@@ -119,16 +124,71 @@ const router = createBrowserRouter([
         ),
       },
 
-      /* ─── Legacy slip paths redirected cleanly ─── */
+      /* ─── Legacy slip paths & Forecourt POS ─── */
       { path: "upload", element: <Navigate to="/dashboard/slips" replace /> },
       { path: "quick-entry", element: <Navigate to="/dashboard/slips?tab=quick" replace /> },
-      { path: "pos", element: <Navigate to="/dashboard/slips?tab=quick" replace /> },
+      {
+        path: "pos",
+        element: (
+          <SuspenseWrapper>
+            <ForecourtPOSPage />
+          </SuspenseWrapper>
+        ),
+      },
       { path: "vouchers", element: <Navigate to="/dashboard/slips?tab=list" replace /> },
 
       /* ─── 3. Customers & Vehicles, 4. Inventory, 5. Money & Profit, Settings (Manager + Admin) ─── */
       {
         element: <ProtectedRoute allowedRoles={["ADMIN", "MANAGER"]} />,
         children: [
+          {
+            path: "business",
+            element: (
+              <SuspenseWrapper>
+                <PetroDashboardHubPage />
+              </SuspenseWrapper>
+            ),
+          },
+          {
+            path: "command-center",
+            element: (
+              <SuspenseWrapper>
+                <CommandCenterPage />
+              </SuspenseWrapper>
+            ),
+          },
+          {
+            path: "hyper-shift",
+            element: (
+              <SuspenseWrapper>
+                <ShiftSettlementPage />
+              </SuspenseWrapper>
+            ),
+          },
+          {
+            path: "day-closing",
+            element: (
+              <SuspenseWrapper>
+                <CloseDayWizardPage />
+              </SuspenseWrapper>
+            ),
+          },
+          {
+            path: "close-day",
+            element: (
+              <SuspenseWrapper>
+                <CloseDayWizardPage />
+              </SuspenseWrapper>
+            ),
+          },
+          {
+            path: "shift-settlement",
+            element: (
+              <SuspenseWrapper>
+                <ShiftSettlementPage />
+              </SuspenseWrapper>
+            ),
+          },
           {
             path: "customers",
             element: (
@@ -180,12 +240,8 @@ const router = createBrowserRouter([
           { path: "register-sheet", element: <Navigate to="/dashboard" replace /> },
 
           /* ─── Legacy overlapping routes redirected cleanly ─── */
-          { path: "day-closing", element: <Navigate to="/dashboard" replace /> },
-          { path: "close-day", element: <Navigate to="/dashboard" replace /> },
-          { path: "shift-settlement", element: <Navigate to="/dashboard" replace /> },
           { path: "register", element: <Navigate to="/dashboard" replace /> },
           { path: "income", element: <Navigate to="/dashboard" replace /> },
-          { path: "command-center", element: <Navigate to="/dashboard/money?tab=profit" replace /> },
           { path: "vehicles", element: <Navigate to="/dashboard/customers?tab=vehicles" replace /> },
           { path: "payments", element: <Navigate to="/dashboard/customers?tab=payments" replace /> },
           { path: "bank-accounts", element: <Navigate to="/dashboard/money" replace /> },

@@ -17,28 +17,28 @@ export default function PageHeader({
   const [showHelp, setShowHelp] = useState(false);
 
   return (
-    <div className="mb-6 font-sans space-y-2">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div className="mb-5 pb-3 border-b border-hairline font-sans space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-ink">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-ink">
               {title}
             </h1>
             {helpText && (
               <button
                 type="button"
                 onClick={() => setShowHelp((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-fuel-amber/40 transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink hover:border-primary/40 transition cursor-pointer"
                 title="How this page works"
               >
-                <HelpCircle size={12} className="text-fuel-amber" />
+                <HelpCircle size={12} className="text-primary" />
                 <span>Guide</span>
               </button>
             )}
           </div>
 
           {description && (
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-0.5 text-xs sm:text-sm text-ink-muted">
               {description}
             </p>
           )}
@@ -48,7 +48,7 @@ export default function PageHeader({
       </div>
 
       {helpText && showHelp && (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-fuel-amber/30 bg-fuel-amber/5 px-3.5 py-2.5 text-xs text-ink-muted">
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs text-ink-muted">
           <p className="leading-relaxed">{helpText}</p>
           <button
             type="button"

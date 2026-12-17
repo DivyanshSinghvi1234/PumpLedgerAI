@@ -13,7 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Fuel,
   Lock,
   Maximize2,
   MessageCircle,
@@ -44,6 +43,7 @@ import type { FuelType, PaymentMode as VoucherPaymentMode } from "@/types/vouche
 import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import api from "@/api/client";
 
 const DENOMINATIONS = [
@@ -114,6 +114,7 @@ export default function RegisterPage() {
   }));
   const [showStructuredForm, setShowStructuredForm] = useState(true);
   const [structuredTab, setStructuredTab] = useState<"meters" | "entries" | "cash">("meters");
+  const [mobileStep, setMobileStep] = useState<1 | 2 | 3>(1);
   const [mobileCloseSheetOpen, setMobileCloseSheetOpen] = useState(false);
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 1024 : false
@@ -1394,149 +1395,157 @@ export default function RegisterPage() {
     : Math.min(availW / bookBaseW, availH / measuredBookH, 1.15);
 
   return (
-    <div className="space-y-3 sm:space-y-4 min-w-0 pb-16 lg:pb-0 print-container">
-      {/* Compact Top Action Bar (ultra-clean on mobile, full toolbar on sm+) */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 no-print">
-        <div className="min-w-0">
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-ink">{t("Daily Register")}</h1>
-          <p className="hidden sm:block mt-0.5 text-xs sm:text-sm text-ink-muted">
-            {t(
-              "Type directly inside the register: Opening / Closing / Net readings & Slips / UPI / Cash."
-            )}
-          </p>
+    <div className="space-y-4 min-w-0 pb-24 lg:pb-0 print-container">
+      {/* PetroByte Mobile Royal Blue Hero Dashboard (< sm) */}
+      <section className="sm:hidden rounded-2xl bg-gradient-to-br from-[#0F2744] via-[#1E3A8A] to-[#2563EB] text-white p-4 shadow-md space-y-3.5 no-print">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] font-mono uppercase tracking-widest text-sky-200 truncate">
+              PETRO ERP · DSR SUMMARY
+            </p>
+            <p className="text-lg font-bold tracking-tight text-white truncate">
+              {stationName}
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${isLocked
+              ? "bg-white/15 text-slate-100 border border-white/20"
+              : "bg-emerald-400/20 text-emerald-200 border border-emerald-300/30"
+              }`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${isLocked ? "bg-slate-200" : "bg-emerald-300"}`} />
+            {isLocked ? "LOCKED" : "SHIFT OPEN"}
+          </span>
         </div>
 
-        {/* Mobile Compact 1-Row Bar (< sm): Date + Save + Full Book + ⋯ */}
-        <div className="flex sm:hidden items-center gap-1.5 w-full relative">
-          <div className="flex flex-1 min-w-0 items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10">
-            <button
-              type="button"
-              onClick={() => triggerPageTurn("prev")}
-              disabled={isFlipping}
-              className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setPageIndex(0);
-              }}
-              className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-0 w-28 cursor-pointer"
-            />
-            <button
-              type="button"
-              onClick={() => triggerPageTurn("next")}
-              disabled={isFlipping}
-              className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
-            >
-              <ChevronRight size={16} />
-            </button>
+        <div className="flex items-baseline justify-between gap-2 tabular-nums">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-sky-200 block">
+              Today&apos;s Fuel Sales
+            </span>
+            <p className="text-2xl font-bold font-mono tracking-tight text-white">
+              {formatCurrency(totalCalculatedFuelSales)}
+            </p>
           </div>
+          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-mono font-semibold text-sky-100">
+            {totalLitersLive.toFixed(1)} L
+          </span>
+        </div>
 
-          <Button
-            size="sm"
-            disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
-            onClick={() => saveReadingsMutation.mutate()}
-            variant={hasUnsavedReadings ? "default" : "outline"}
-            className="h-10 px-3 shrink-0"
-          >
-            <Save className="h-3.5 w-3.5 mr-1" />
-            {saveReadingsMutation.isPending ? t("Saving...") : t("Save")}
-          </Button>
+        <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/10 p-2.5 text-xs tabular-nums">
+          <div className="min-w-0">
+            <span className="text-[10px] text-sky-200 block truncate">Slips &amp; UPI</span>
+            <strong className="font-mono text-white truncate block">
+              {formatCurrency(totalVouchersAndUpi)}
+            </strong>
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] text-sky-200 block truncate">Drawer Cash</span>
+            <strong className="font-mono text-emerald-200 truncate block">
+              {formatCurrency(totalCashCounted)}
+            </strong>
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] text-sky-200 block truncate">Variance</span>
+            <strong className="font-mono text-white truncate block">
+              {cashVariance >= 0 ? "+" : ""}
+              {formatCurrency(cashVariance)}
+            </strong>
+          </div>
+        </div>
 
-          <Button
-            size="sm"
-            type="button"
-            variant={mobileBookView === "book" ? "default" : "outline"}
-            onClick={() => setMobileBookView((p) => (p === "book" ? "cards" : "book"))}
-            className="h-10 px-2.5 shrink-0 text-xs"
-          >
-            <BookOpen className="h-3.5 w-3.5 mr-1" />
-            {mobileBookView === "book" ? t("Cards") : t("Book")}
-          </Button>
-
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
-            onClick={() => setMobileMoreOpen((v) => !v)}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-2 text-ink cursor-pointer"
-            aria-label="More register actions"
+            onClick={() => setMobileCloseSheetOpen(true)}
+            className="min-h-[40px] rounded-xl bg-white text-[#0F2744] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition"
           >
-            <MoreVertical size={16} />
+            <Lock className="h-3.5 w-3.5" />
+            {isLocked ? "Locked" : "Hyper Shift"}
           </button>
-
-          {mobileMoreOpen && (
-            <div className="absolute right-0 top-12 z-40 w-44 rounded-xl border border-hairline bg-surface-1 p-1.5 shadow-2xl space-y-1 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  toggleFullscreenBook();
-                }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-fuel-amber font-semibold hover:bg-surface-2 cursor-pointer"
-              >
-                <Maximize2 size={13} /> {t("Full Screen")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  refetchVouchers();
-                  refetchNozzles();
-                  refetchSnapshot();
-                }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
-              >
-                <RefreshCw size={13} /> Reload Data
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  setIsRegisterMinimized((p) => !p);
-                }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
-              >
-                <Minimize2 size={13} /> {isRegisterMinimized ? t("Expand") : t("Minimize")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreOpen(false);
-                  window.print();
-                }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
-              >
-                <Printer size={13} /> {t("Print")}
-              </button>
-            </div>
-          )}
+          <Link
+            to="/dashboard/slips"
+            className="min-h-[40px] rounded-xl bg-white/15 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            + Scan Slip
+          </Link>
+          <button
+            type="button"
+            onClick={handleSendWhatsAppSummary}
+            className="min-h-[40px] rounded-xl bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            DSR WA
+          </button>
         </div>
 
-        {/* Desktop / Tablet Toolbar (sm+) */}
-        <div data-tour="register-actions" className="hidden sm:flex sm:flex-wrap sm:items-center gap-2">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => {
-                refetchVouchers();
-                refetchNozzles();
-                refetchSnapshot();
-              }}
-              className="flex items-center justify-center h-10 w-10 sm:h-9 sm:w-9 shrink-0 rounded-xl border border-hairline bg-surface-2 text-ink hover:bg-surface-3 transition cursor-pointer"
-              title="Reload Data"
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+          {[
+            { label: "5 Dashboards", to: "/dashboard/business" },
+            { label: "Hyper Shift", to: "/dashboard/hyper-shift" },
+            { label: "Tanks & Dip", to: "/dashboard/inventory" },
+            { label: "Credit Parties", to: "/dashboard/customers" },
+            { label: "P&L / Reports", to: "/dashboard/money?tab=reports" },
+          ].map((pill) => (
+            <Link
+              key={pill.to}
+              to={pill.to}
+              className="shrink-0 rounded-full bg-white/15 border border-white/20 px-3 py-1.5 text-[11px] font-semibold text-white whitespace-nowrap"
             >
-              <RefreshCw size={15} />
-            </button>
+              {pill.label} →
+            </Link>
+          ))}
+        </div>
+      </section>
 
-            <div className="flex flex-1 sm:flex-initial items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10 sm:h-9">
+      {/* PetroByte / PetrolSoft ERP Header + 4-Block Summary */}
+      <section className="surface-card overflow-hidden no-print">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 bg-surface-2/60 border-b border-hairline px-3.5 py-3 sm:px-5 sm:py-3.5">
+          <div className="hidden sm:block min-w-0 space-y-1">
+            <p className="pl-micro-label font-mono text-primary">HYPER SHIFT · DAILY SALES REGISTER (DSR)</p>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl font-bold tracking-tight text-ink">{t("Daily Register")}</h1>
+              <StatusBadge variant={isLocked ? "LOCKED" : "OPEN"} showDot />
+              {!isOperator && (
+                <div className="flex items-center gap-1 ml-1">
+                  <Link
+                    to="/dashboard/business"
+                    className="rounded-md bg-[#2563EB] text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#1D4ED8] transition"
+                  >
+                    5 Dashboards
+                  </Link>
+                  <Link
+                    to="/dashboard/hyper-shift"
+                    className="rounded-md border border-hairline-strong bg-surface-1 text-ink px-2.5 py-1 text-[11px] font-semibold hover:bg-surface-2 transition"
+                  >
+                    Hyper Shift
+                  </Link>
+                  <Link
+                    to="/dashboard/day-closing"
+                    className="rounded-md border border-hairline-strong bg-surface-1 text-ink px-2.5 py-1 text-[11px] font-semibold hover:bg-surface-2 transition"
+                  >
+                    5-Step Close
+                  </Link>
+                  <Link
+                    to="/dashboard/money?tab=reports"
+                    className="rounded-md border border-hairline-strong bg-surface-1 text-ink px-2.5 py-1 text-[11px] font-semibold hover:bg-surface-2 transition"
+                  >
+                    Reports
+                  </Link>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile Compact 1-Row Bar (< sm): Date + Save + Full Book + ⋯ */}
+          <div className="flex sm:hidden items-center gap-1.5 w-full relative">
+            <div className="flex flex-1 min-w-0 items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10">
               <button
                 type="button"
                 onClick={() => triggerPageTurn("prev")}
                 disabled={isFlipping}
-                className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
               >
                 <ChevronLeft size={16} />
               </button>
@@ -1547,88 +1556,254 @@ export default function RegisterPage() {
                   setDate(e.target.value);
                   setPageIndex(0);
                 }}
-                className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-1 text-center border-none focus:ring-0 w-28 sm:w-32 cursor-pointer"
+                className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-0 w-28 cursor-pointer"
               />
               <button
                 type="button"
                 onClick={() => triggerPageTurn("next")}
                 disabled={isFlipping}
-                className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
               >
                 <ChevronRight size={16} />
               </button>
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
             <Button
               size="sm"
               disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
               onClick={() => saveReadingsMutation.mutate()}
               variant={hasUnsavedReadings ? "default" : "outline"}
-              className="h-10 sm:h-9"
+              className="h-10 px-3 shrink-0"
             >
-              <Save className="h-3.5 w-3.5 mr-1.5" />
-              {saveReadingsMutation.isPending
-                ? t("Saving...")
-                : hasUnsavedReadings
-                  ? t("Save Readings *")
-                  : t("Save Readings")}
+              <Save className="h-3.5 w-3.5 mr-1" />
+              {saveReadingsMutation.isPending ? t("Saving...") : t("Save")}
             </Button>
 
             <Button
               size="sm"
               type="button"
-              variant="outline"
-              data-tour="register-fullscreen"
-              onClick={() => toggleFullscreenBook()}
-              className="h-10 sm:h-9 border-fuel-amber/40 text-fuel-amber hover:bg-fuel-amber/10"
-              title="Open Full Book in Full Screen"
+              variant={mobileBookView === "book" ? "default" : "outline"}
+              onClick={() => setMobileBookView((p) => (p === "book" ? "cards" : "book"))}
+              className="h-10 px-2.5 shrink-0 text-xs"
             >
-              <Maximize2 size={14} className="mr-1.5" />
-              <span>{t("Full Screen")}</span>
+              <BookOpen className="h-3.5 w-3.5 mr-1" />
+              {mobileBookView === "book" ? t("Cards") : t("Book")}
             </Button>
 
-            <Button
-              size="sm"
+            <button
               type="button"
-              variant="outline"
-              onClick={() => setIsRegisterMinimized((p) => !p)}
-              className="h-10 sm:h-9"
-              title={isRegisterMinimized ? "Expand Register" : "Minimize Register"}
+              onClick={() => setMobileMoreOpen((v) => !v)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-2 text-ink cursor-pointer"
+              aria-label="More register actions"
             >
-              {isRegisterMinimized ? (
-                <>
-                  <Maximize2 size={14} className="mr-1.5" />
-                  <span>{t("Expand")}</span>
-                </>
-              ) : (
-                <>
-                  <Minimize2 size={14} className="mr-1.5" />
-                  <span>{t("Minimize")}</span>
-                </>
-              )}
-            </Button>
+              <MoreVertical size={16} />
+            </button>
 
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => window.print()}
-              className="h-10 sm:h-9"
-            >
-              <Printer size={14} className="mr-1.5" />
-              <span>{t("Print")}</span>
-            </Button>
+            {mobileMoreOpen && (
+              <div className="absolute right-0 top-12 z-40 w-44 rounded-xl border border-hairline bg-surface-1 p-1.5 shadow-2xl space-y-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    toggleFullscreenBook();
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-fuel-amber font-semibold hover:bg-surface-2 cursor-pointer"
+                >
+                  <Maximize2 size={13} /> {t("Full Screen")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    refetchVouchers();
+                    refetchNozzles();
+                    refetchSnapshot();
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+                >
+                  <RefreshCw size={13} /> Reload Data
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setIsRegisterMinimized((p) => !p);
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+                >
+                  <Minimize2 size={13} /> {isRegisterMinimized ? t("Expand") : t("Minimize")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    window.print();
+                  }}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+                >
+                  <Printer size={13} /> {t("Print")}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Desktop / Tablet Toolbar (sm+) */}
+          <div data-tour="register-actions" className="hidden sm:flex sm:flex-wrap sm:items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  refetchVouchers();
+                  refetchNozzles();
+                  refetchSnapshot();
+                }}
+                className="flex items-center justify-center h-10 w-10 sm:h-9 sm:w-9 shrink-0 rounded-xl border border-hairline bg-surface-2 text-ink hover:bg-surface-3 transition cursor-pointer"
+                title="Reload Data"
+              >
+                <RefreshCw size={15} />
+              </button>
+
+              <div className="flex flex-1 sm:flex-initial items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10 sm:h-9">
+                <button
+                  type="button"
+                  onClick={() => triggerPageTurn("prev")}
+                  disabled={isFlipping}
+                  className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setPageIndex(0);
+                  }}
+                  className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-1 text-center border-none focus:ring-0 w-28 sm:w-32 cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => triggerPageTurn("next")}
+                  disabled={isFlipping}
+                  className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+              <Button
+                size="sm"
+                disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
+                onClick={() => saveReadingsMutation.mutate()}
+                variant={hasUnsavedReadings ? "default" : "outline"}
+                className="h-10 sm:h-9"
+              >
+                <Save className="h-3.5 w-3.5 mr-1.5" />
+                {saveReadingsMutation.isPending
+                  ? t("Saving...")
+                  : hasUnsavedReadings
+                    ? t("Save Readings *")
+                    : t("Save Readings")}
+              </Button>
+
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                data-tour="register-fullscreen"
+                onClick={() => toggleFullscreenBook()}
+                className="h-10 sm:h-9 border-fuel-amber/40 text-fuel-amber hover:bg-fuel-amber/10"
+                title="Open Full Book in Full Screen"
+              >
+                <Maximize2 size={14} className="mr-1.5" />
+                <span>{t("Full Screen")}</span>
+              </Button>
+
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                onClick={() => setIsRegisterMinimized((p) => !p)}
+                className="h-10 sm:h-9"
+                title={isRegisterMinimized ? "Expand Register" : "Minimize Register"}
+              >
+                {isRegisterMinimized ? (
+                  <>
+                    <Maximize2 size={14} className="mr-1.5" />
+                    <span>{t("Expand")}</span>
+                  </>
+                ) : (
+                  <>
+                    <Minimize2 size={14} className="mr-1.5" />
+                    <span>{t("Minimize")}</span>
+                  </>
+                )}
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => window.print()}
+                className="h-10 sm:h-9"
+              >
+                <Printer size={14} className="mr-1.5" />
+                <span>{t("Print")}</span>
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+
+        {/* PetrolSoft 4 Colored-Accent Summary Blocks (sm+) */}
+        <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 tabular-nums">
+          <div className="rounded-xl border border-hairline border-t-2 border-t-blue-600 bg-surface-1 px-3.5 py-2.5 min-w-0">
+            <span className="pl-micro-label block truncate">{t("Fuel Sold (Meters)")}</span>
+            <p className="mt-1 font-mono text-lg font-bold text-ink truncate">
+              {formatCurrency(totalCalculatedFuelSales)}
+            </p>
+            <span className="text-[11px] font-mono text-ink-muted">{totalLitersLive.toFixed(1)} L dispensed</span>
+          </div>
+          <div className="rounded-xl border border-hairline border-t-2 border-t-indigo-600 bg-surface-1 px-3.5 py-2.5 min-w-0">
+            <span className="pl-micro-label block truncate">Slips &amp; Digital</span>
+            <p className="mt-1 font-mono text-lg font-bold text-ink truncate">
+              {formatCurrency(totalVouchersAndUpi)}
+            </p>
+            <span className="text-[11px] font-mono text-ink-muted">{combinedLeftRows.length} entries recorded</span>
+          </div>
+          <div className="rounded-xl border border-hairline border-t-2 border-t-emerald-600 bg-surface-1 px-3.5 py-2.5 min-w-0">
+            <span className="pl-micro-label block truncate">Drawer Cash</span>
+            <p className="mt-1 font-mono text-lg font-bold text-emerald-600 dark:text-emerald-400 truncate">
+              {formatCurrency(totalCashCounted)}
+            </p>
+            <span className="text-[11px] font-mono text-ink-muted">Counted denominations</span>
+          </div>
+          <div className="rounded-xl border border-hairline border-t-2 border-t-amber-500 bg-surface-1 px-3.5 py-2.5 min-w-0">
+            <span className="pl-micro-label block truncate">Cash Variance</span>
+            <p
+              className={`mt-1 font-mono text-lg font-bold truncate ${Math.abs(cashVariance) <= 10
+                ? "text-emerald-600 dark:text-emerald-400"
+                : cashVariance < 0
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-amber-600 dark:text-amber-400"
+                }`}
+            >
+              {cashVariance >= 0 ? "+" : ""}
+              {formatCurrency(cashVariance)}
+            </p>
+            <span className="text-[11px] font-mono text-ink-muted">
+              {Math.abs(cashVariance) <= 10 ? "Shift Balanced" : cashVariance < 0 ? "Cash Shortage" : "Cash Excess"}
+            </span>
+          </div>
+        </div>
+      </section>
 
       {/* First-Time Station Setup Checklist (hidden once configured or dismissed) */}
       {!isBookFullscreen && !setupDismissed && needsStationSetup && (
-        <div className="rounded-2xl border border-fuel-amber/35 bg-fuel-amber/10 p-3.5 space-y-2.5 no-print">
+        <div className="surface-card p-3 space-y-2 no-print">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-ink">
-              <Sparkles size={15} className="text-fuel-amber shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+              <Sparkles size={14} className="text-primary shrink-0" />
               <span>{t("Station Setup Checklist")}</span>
             </div>
             <button
@@ -1663,11 +1838,10 @@ export default function RegisterPage() {
               <Link
                 key={item.label}
                 to={item.to}
-                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 font-medium transition ${
-                  item.done
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                    : "border-hairline bg-surface-1 text-ink hover:border-fuel-amber/50"
-                }`}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 font-medium transition ${item.done
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+                  : "border-hairline bg-surface-1 text-ink hover:border-fuel-amber/50"
+                  }`}
               >
                 <span className="truncate">{item.label}</span>
                 {item.done ? (
@@ -1700,891 +1874,333 @@ export default function RegisterPage() {
           </div>
         </div>
       ) : (
-      <>
-      {/* Mobile View Mode Switcher (< lg) */}
-      {!isBookFullscreen && (
-        <div className="lg:hidden space-y-2 no-print">
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-hairline bg-surface-2/80 p-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setMobileBookView("cards")}
-              className={`rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${mobileBookView === "cards"
-                ? "bg-surface-1 text-ink shadow-sm border border-hairline"
-                : "text-ink-muted hover:text-ink"
-                }`}
-            >
-              <span>{t("Mobile Cards")}</span>
-              <span className="text-[10px] opacity-75 font-mono">{t("Clean Entry")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileBookView("book")}
-              className={`rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight ${mobileBookView === "book"
-                ? "bg-fuel-amber text-canvas shadow-sm"
-                : "text-ink-muted hover:text-ink"
-                }`}
-            >
-              <span>{t("Full Book ↔")}</span>
-              <span className="text-[10px] opacity-85 font-mono">{t("2-Page View")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleFullscreenBook()}
-              className="rounded-lg px-2 py-2 font-semibold transition cursor-pointer flex flex-col items-center leading-tight text-fuel-amber hover:bg-fuel-amber/10"
-            >
-              <span>{t("Full Screen")}</span>
-              <span className="text-[10px] opacity-80 font-mono">{t("Auto-Fit")}</span>
-            </button>
-          </div>
-          {mobileBookView === "book" && (
-            <p className="text-[11px] text-center text-ink-muted">
-              Swipe left/right inside book, or tap Full Screen to fit cleanly.
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Mobile-First Clean Card View (< lg when mobileBookView === "cards" and not fullscreen) */}
-      {mobileBookView === "cards" && !isBookFullscreen && (
-        <div className="lg:hidden space-y-3 no-print">
-          {/* Card 1: Nozzles & Meter Readings */}
-          <div data-tour="register-nozzles" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">1</span>
-                <h2 className="text-sm font-bold text-ink">{t("Nozzles & Meter Readings")}</h2>
-              </div>
-              <span className="text-xs font-mono font-bold text-fuel-amber">
-                {formatCurrency(totalCalculatedFuelSales)}
-              </span>
-            </div>
-
-            {activeNozzles.length === 0 ? (
-              <p className="text-xs text-ink-muted py-2">
-                No nozzles configured.{" "}
-                <Link to="/dashboard/inventory" className="text-fuel-amber underline">Add in Inventory →</Link>
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {activeNozzles.map((noz) => (
-                  <div
-                    key={`mc-${noz.nozzle_uuid}`}
-                    className="rounded-xl border border-hairline bg-surface-2/60 p-3 space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-ink">{noz.nozzle_name}</span>
-                      <span className="text-[11px] font-mono text-ink-muted">{noz.dispenser_name}</span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="space-y-1">
-                        <span className="text-[10px] font-medium text-ink-muted block">{t("Opening")}</span>
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          step="0.01"
-                          disabled={isLocked}
-                          value={noz.opening_str}
-                          onChange={(e) =>
-                            handleNozzleFieldChange(noz.nozzle_uuid, "opening", e.target.value, noz.opening_reading, noz.meter_capacity)
-                          }
-                          className="h-10 font-mono text-sm px-2"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-[10px] font-medium text-ink-muted block">{t("Closing")}</span>
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          step="0.01"
-                          disabled={isLocked}
-                          value={noz.closing_str}
-                          placeholder="0.00"
-                          onChange={(e) =>
-                            handleNozzleFieldChange(noz.nozzle_uuid, "closing", e.target.value, noz.opening_reading, noz.meter_capacity)
-                          }
-                          className="h-10 font-mono text-sm font-bold px-2"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-[10px] font-semibold text-emerald-500 block">{t("Net L")}</span>
-                        <Input
-                          type="number"
-                          inputMode="decimal"
-                          step="0.01"
-                          min={0}
-                          disabled={isLocked}
-                          value={noz.net_str}
-                          placeholder="0"
-                          onChange={(e) =>
-                            handleNozzleFieldChange(noz.nozzle_uuid, "net", e.target.value, noz.opening_reading, noz.meter_capacity)
-                          }
-                          className="h-10 font-mono text-sm font-bold px-2 text-emerald-500"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Card 2: Slips, UPI, Cash Income & Expenses */}
-          <div data-tour="register-left-entry" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">2</span>
-                <h2 className="text-sm font-bold text-ink">{t("Slips, UPI & Expenses")}</h2>
-              </div>
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/dashboard/slips"
-                  className="inline-flex items-center gap-1 rounded-lg border border-fuel-amber/40 bg-fuel-amber/10 px-2 py-1 text-[11px] font-bold text-fuel-amber hover:bg-fuel-amber/20"
+        <>
+          {/* Unified Mobile Mode Bar (only shown in Full Book mode to jump back to 3-step cards) */}
+          {!isBookFullscreen && mobileBookView === "book" && (
+            <div className="lg:hidden flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-1 px-3 py-2 text-xs no-print">
+              <span className="text-ink-muted truncate">Bound Book View</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileBookView("cards")}
+                  className="min-h-[36px] rounded-lg border border-hairline bg-surface-2 px-2.5 font-semibold text-ink cursor-pointer"
                 >
-                  <Camera size={12} /> Scan Photo
-                </Link>
-                <span className="text-xs font-mono font-bold text-ink">
-                  {formatCurrency(totalVouchersAndUpi + totalExpensesAmount)}
-                </span>
+                  Cards View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleFullscreenBook()}
+                  className="min-h-[36px] rounded-lg bg-primary px-2.5 font-semibold text-primary-foreground cursor-pointer"
+                >
+                  {t("Full Screen")}
+                </button>
               </div>
             </div>
+          )}
 
-            {!isLocked && (
-              <div className="space-y-2.5 rounded-xl border border-hairline bg-surface-2/60 p-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={leftMode}
-                    onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
-                    className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
-                  >
-                    <option value="CREDIT">{t("Credit")}</option>
-                    <option value="CASH">{t("Cash Slip")}</option>
-                    <option value="INC_CASH">{t("Inc ₹")}</option>
-                    <option value="UPI">{t("UPI")}</option>
-                    <option value="CARD">Card</option>
-                    <option value="EXP_CASH">{t("Exp ₹")}</option>
-                    <option value="EXP_BANK">{t("Exp Bk")}</option>
-                    <option value="LEND_CASH">{t("Loan")}</option>
-                  </select>
-
-                  {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") ? (
-                    <select
-                      value={leftFuel}
-                      onChange={(e) => setLeftFuel(e.target.value as FuelType)}
-                      className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
+          {/* Mobile-First 3-Step Segmented Flow (< lg when mobileBookView === "cards" and not fullscreen) */}
+          {mobileBookView === "cards" && !isBookFullscreen && (
+            <div className="lg:hidden space-y-3 no-print">
+              {/* 3-Step Segmented Header + Quick Bound Book / Fullscreen Toggle */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-1 items-center gap-1 rounded-xl border border-hairline bg-surface-2 p-1 overflow-x-auto no-scrollbar">
+                  {([
+                    { step: 1 as const, label: "1. Nozzles" },
+                    { step: 2 as const, label: "2. Slips & Exp" },
+                    { step: 3 as const, label: "3. Cash & Close" },
+                  ]).map((s) => (
+                    <button
+                      key={s.step}
+                      type="button"
+                      onClick={() => setMobileStep(s.step)}
+                      className={`flex-1 min-h-[44px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-all cursor-pointer ${mobileStep === s.step
+                        ? "bg-[#2563EB] text-white shadow-xs"
+                        : "text-ink-muted hover:text-ink"
+                        }`}
                     >
-                      <option value="DIESEL">{t("Diesel")}</option>
-                      <option value="PETROL">{t("Petrol")}</option>
-                      <option value="SPEED">{t("Speed")}</option>
-                    </select>
-                  ) : (
-                    <div className="h-10 flex items-center px-2 text-xs text-ink-muted font-medium">
-                      {leftMode === "INC_CASH" ? "→ Cash Income" : "→ Expense / Loan"}
-                    </div>
-                  )}
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileBookView("book")}
+                  className="min-h-[44px] shrink-0 inline-flex items-center gap-1 rounded-xl border border-hairline bg-surface-1 px-2.5 text-xs font-semibold text-ink cursor-pointer"
+                  title="Open Bound Book View"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-primary" />
+                  Book
+                </button>
+              </div>
+
+              {/* Card 1: Nozzles & Meter Readings */}
+              <div data-tour="register-nozzles" className={`surface-card p-3.5 space-y-3 ${mobileStep === 1 ? "" : "hidden"}`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">1</span>
+                    <h2 className="text-sm font-bold text-ink">{t("Nozzles & Meter Readings")}</h2>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-fuel-amber">
+                    {formatCurrency(totalCalculatedFuelSales)}
+                  </span>
                 </div>
 
-                {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
-                  <select
-                    value={leftUpiUuid}
-                    onChange={(e) => {
-                      const uuid = e.target.value;
-                      setLeftUpiUuid(uuid);
-                      const matched = upiAccounts.find((u) => u.uuid === uuid);
-                      setLeftUpiBankUuid(matched?.bank_account_uuid || "");
-                    }}
-                    className="h-10 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-emerald-500 outline-none"
-                  >
-                    {upiAccounts.map((u) => (
-                      <option key={`mupi-${u.uuid}`} value={u.uuid}>
-                        {u.name} ({u.provider})
-                      </option>
+                {activeNozzles.length === 0 ? (
+                  <p className="text-xs text-ink-muted py-2">
+                    No nozzles configured.{" "}
+                    <Link to="/dashboard/inventory" className="text-fuel-amber underline">Add in Inventory →</Link>
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {activeNozzles.map((noz) => (
+                      <div
+                        key={`mc-${noz.nozzle_uuid}`}
+                        className="rounded-xl border border-hairline bg-surface-2/60 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-ink">{noz.nozzle_name}</span>
+                          <span className="text-[11px] font-mono text-ink-muted">{noz.dispenser_name}</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-medium text-ink-muted block">{t("Opening")}</span>
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.01"
+                              disabled={isLocked}
+                              value={noz.opening_str}
+                              onChange={(e) =>
+                                handleNozzleFieldChange(noz.nozzle_uuid, "opening", e.target.value, noz.opening_reading, noz.meter_capacity)
+                              }
+                              className="h-11 font-mono text-sm px-2 tabular-nums"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-medium text-ink-muted block">{t("Closing")}</span>
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.01"
+                              disabled={isLocked}
+                              value={noz.closing_str}
+                              placeholder="0.00"
+                              onChange={(e) =>
+                                handleNozzleFieldChange(noz.nozzle_uuid, "closing", e.target.value, noz.opening_reading, noz.meter_capacity)
+                              }
+                              className="h-11 font-mono text-sm font-bold px-2 tabular-nums"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-emerald-500 block">{t("Net L")}</span>
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.01"
+                              min={0}
+                              disabled={isLocked}
+                              value={noz.net_str}
+                              placeholder="0"
+                              onChange={(e) =>
+                                handleNozzleFieldChange(noz.nozzle_uuid, "net", e.target.value, noz.opening_reading, noz.meter_capacity)
+                              }
+                              className="h-11 font-mono text-sm font-bold px-2 text-emerald-500 tabular-nums"
+                            />
+                          </label>
+                        </div>
+                      </div>
                     ))}
-                  </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Card 2: Slips, UPI, Cash Income & Expenses */}
+              <div data-tour="register-left-entry" className={`surface-card p-3.5 space-y-3 ${mobileStep === 2 ? "" : "hidden"}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">2</span>
+                    <h2 className="text-sm font-bold text-ink">{t("Slips, UPI & Expenses")}</h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to="/dashboard/slips"
+                      className="inline-flex items-center gap-1 rounded-lg border border-fuel-amber/40 bg-fuel-amber/10 px-2 py-1 text-[11px] font-bold text-fuel-amber hover:bg-fuel-amber/20"
+                    >
+                      <Camera size={12} /> Scan Photo
+                    </Link>
+                    <span className="text-xs font-mono font-bold text-ink">
+                      {formatCurrency(totalVouchersAndUpi + totalExpensesAmount)}
+                    </span>
+                  </div>
+                </div>
+
+                {!isLocked && (
+                  <div className="space-y-2.5 rounded-xl border border-hairline bg-surface-2/60 p-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={leftMode}
+                        onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
+                        className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
+                      >
+                        <option value="CREDIT">{t("Credit")}</option>
+                        <option value="CASH">{t("Cash Slip")}</option>
+                        <option value="INC_CASH">{t("Inc ₹")}</option>
+                        <option value="UPI">{t("UPI")}</option>
+                        <option value="CARD">Card</option>
+                        <option value="EXP_CASH">{t("Exp ₹")}</option>
+                        <option value="EXP_BANK">{t("Exp Bk")}</option>
+                        <option value="LEND_CASH">{t("Loan")}</option>
+                      </select>
+
+                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") ? (
+                        <select
+                          value={leftFuel}
+                          onChange={(e) => setLeftFuel(e.target.value as FuelType)}
+                          className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
+                        >
+                          <option value="DIESEL">{t("Diesel")}</option>
+                          <option value="PETROL">{t("Petrol")}</option>
+                          <option value="SPEED">{t("Speed")}</option>
+                        </select>
+                      ) : (
+                        <div className="h-10 flex items-center px-2 text-xs text-ink-muted font-medium">
+                          {leftMode === "INC_CASH" ? "→ Cash Income" : "→ Expense / Loan"}
+                        </div>
+                      )}
+                    </div>
+
+                    {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
+                      <select
+                        value={leftUpiUuid}
+                        onChange={(e) => {
+                          const uuid = e.target.value;
+                          setLeftUpiUuid(uuid);
+                          const matched = upiAccounts.find((u) => u.uuid === uuid);
+                          setLeftUpiBankUuid(matched?.bank_account_uuid || "");
+                        }}
+                        className="h-10 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-emerald-500 outline-none"
+                      >
+                        {upiAccounts.map((u) => (
+                          <option key={`mupi-${u.uuid}`} value={u.uuid}>
+                            {u.name} ({u.provider})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <div className="relative">
+                      <Input
+                        type="text"
+                        value={leftParticulars}
+                        placeholder={
+                          leftMode === "CREDIT" || leftMode === "LEND_CASH"
+                            ? "Type customer name (autocomplete)..."
+                            : "Customer / Vehicle / Description..."
+                        }
+                        onFocus={() => setLeftCustomerSuggestOpen(true)}
+                        onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
+                        onChange={(e) => {
+                          setLeftParticulars(e.target.value);
+                          setLeftCustomerUuid(null);
+                          setLeftCustomerSuggestOpen(true);
+                        }}
+                        className="h-10 text-sm"
+                      />
+                      {renderCustomerDropdown()}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        disabled={leftMode === "INC_CASH" || leftMode === "EXP_CASH" || leftMode === "EXP_BANK" || leftMode === "LEND_CASH"}
+                        value={leftQty}
+                        placeholder="Qty L"
+                        onChange={(e) => setLeftQty(e.target.value)}
+                        className="h-10 w-24 font-mono text-sm"
+                      />
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        value={leftAmt}
+                        placeholder="₹ Amount"
+                        onChange={(e) => setLeftAmt(e.target.value)}
+                        className="h-10 flex-1 font-mono text-sm font-bold"
+                      />
+                      <Button
+                        size="sm"
+                        disabled={saveLeftBookEntryMutation.isPending}
+                        onClick={() => saveLeftBookEntryMutation.mutate()}
+                        className="h-10 px-4 shrink-0"
+                      >
+                        {t("+ Add")}
+                      </Button>
+                    </div>
+                  </div>
                 )}
 
-                <div className="relative">
-                  <Input
-                    type="text"
-                    value={leftParticulars}
-                    placeholder={
-                      leftMode === "CREDIT" || leftMode === "LEND_CASH"
-                        ? "Type customer name (autocomplete)..."
-                        : "Customer / Vehicle / Description..."
-                    }
-                    onFocus={() => setLeftCustomerSuggestOpen(true)}
-                    onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
-                    onChange={(e) => {
-                      setLeftParticulars(e.target.value);
-                      setLeftCustomerUuid(null);
-                      setLeftCustomerSuggestOpen(true);
-                    }}
-                    className="h-10 text-sm"
-                  />
-                  {renderCustomerDropdown()}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    disabled={leftMode === "INC_CASH" || leftMode === "EXP_CASH" || leftMode === "EXP_BANK" || leftMode === "LEND_CASH"}
-                    value={leftQty}
-                    placeholder="Qty L"
-                    onChange={(e) => setLeftQty(e.target.value)}
-                    className="h-10 w-24 font-mono text-sm"
-                  />
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    value={leftAmt}
-                    placeholder="₹ Amount"
-                    onChange={(e) => setLeftAmt(e.target.value)}
-                    className="h-10 flex-1 font-mono text-sm font-bold"
-                  />
-                  <Button
-                    size="sm"
-                    disabled={saveLeftBookEntryMutation.isPending}
-                    onClick={() => saveLeftBookEntryMutation.mutate()}
-                    className="h-10 px-4 shrink-0"
-                  >
-                    {t("+ Add")}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {combinedLeftRows.length > 0 && (
-              <div className="divide-y divide-hairline max-h-48 overflow-y-auto text-xs">
-                {combinedLeftRows.slice(0, 8).map((row) => (
-                  <div key={`mc-row-${row.uuid}`} className="py-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex items-center gap-2">
-                      <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-bold text-fuel-amber shrink-0">
-                        {row.typeLabel}
-                      </span>
-                      <span className="truncate text-ink font-medium">{row.customer_name}</span>
-                    </div>
-                    <span className="font-mono font-bold text-ink shrink-0">
-                      {formatCurrency(row.amount)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Card 3: Drawer Cash Note Counts */}
-          <div data-tour="register-denominations" className="rounded-2xl border border-hairline bg-surface-1 p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">3</span>
-                <h2 className="text-sm font-bold text-ink">{t("Drawer Cash & Bank Deposit")}</h2>
-              </div>
-              <span className="text-xs font-mono font-bold text-emerald-500">
-                {formatCurrency(totalCashCounted)}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {DENOMINATIONS.map(({ value, key }) => (
-                <label
-                  key={`mc-note-${key}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-2/60 px-2.5 py-1.5"
-                >
-                  <span className="font-mono text-xs font-bold text-ink">₹{value}</span>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    disabled={isLocked}
-                    value={notes[key] || ""}
-                    placeholder="0"
-                    onChange={(e) => {
-                      const updated = { ...notes, [key]: parseInt(e.target.value) || 0 };
-                      setNotes(updated);
-                      saveDenominations(updated);
-                    }}
-                    className="h-9 w-16 font-mono text-sm text-right"
-                  />
-                </label>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1">
-                <span className="text-[11px] text-ink-muted block">{t("Cash Sent Home:")}</span>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  disabled={isLocked}
-                  value={cashHome || ""}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value) || 0;
-                    setCashHome(val);
-                    saveDenominations(notes, val, prevDeposit, ledgerInterest);
-                  }}
-                  className="h-10 font-mono text-sm"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-[11px] text-ink-muted block">{t("Deposited to Bank:")}</span>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  disabled={isLocked}
-                  value={prevDeposit || ""}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value) || 0;
-                    setPrevDeposit(val);
-                    saveDenominations(notes, cashHome, val, ledgerInterest);
-                  }}
-                  className="h-10 font-mono text-sm"
-                />
-              </label>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Bound Book Container (Normal at top — hidden on < lg when Mobile Cards active unless Fullscreen) */}
-      <div
-        className={
-          isBookFullscreen
-            ? "fixed inset-0 z-[95] bg-[#0A0908] flex flex-col overflow-hidden no-print"
-            : mobileBookView === "cards"
-              ? "hidden lg:block"
-              : ""
-        }
-      >
-        {isBookFullscreen && (
-          <div className="relative z-20 h-12 shrink-0 px-3 flex items-center justify-between gap-2 bg-[#131110] border-b border-white/10 text-white text-xs">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => triggerPageTurn("prev")}
-                className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
-              >
-                <ChevronLeft size={15} />
-              </button>
-              <span className="font-mono font-bold truncate">{formattedDateHeader}</span>
-              <button
-                type="button"
-                onClick={() => triggerPageTurn("next")}
-                className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
-                onClick={() => saveReadingsMutation.mutate()}
-                className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
-              >
-                <Save size={12} />
-                <span className="hidden sm:inline">{t("Save")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFitToScreen((p) => !p)}
-                className={`h-8 px-2.5 rounded-lg border font-semibold cursor-pointer ${
-                  fitToScreen
-                    ? "border-fuel-amber bg-fuel-amber/20 text-fuel-amber"
-                    : "border-white/20 bg-white/10 text-white"
-                }`}
-              >
-                {fitToScreen ? t("Auto-Fit Screen") : t("100% Zoom")}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIsRotatedLandscape((prev) => !prev);
-                  setFitToScreen(true);
-                }}
-                className={`h-8 px-2.5 rounded-lg border inline-flex items-center gap-1 font-semibold cursor-pointer ${
-                  isRotatedLandscape
-                    ? "border-fuel-amber bg-fuel-amber text-black"
-                    : "border-white/20 bg-white/10 text-white"
-                }`}
-                title="Rotate 90°"
-              >
-                <RotateCw size={13} />
-                <span>{t("Rotate")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => toggleFullscreenBook()}
-                className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
-                title="Minimize / Exit Full Screen (Esc)"
-              >
-                <Minimize2 size={13} />
-                <span>{t("Minimize")}</span>
-                <span className="hidden md:inline opacity-75 text-[10px] font-mono">(Esc)</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div
-          ref={containerRef}
-          onMouseDown={handleMouseDown}
-          style={{ WebkitOverflowScrolling: "touch" }}
-          className={
-            isBookFullscreen
-              ? fitToScreen
-                ? "relative flex-1 overflow-hidden bg-[#0A0908]"
-                : "flex-1 overflow-auto p-2 sm:p-4 bg-[#0A0908]"
-              : `pl-register-container w-full max-w-full ${
-                  isWideLayout ? "overflow-x-auto" : "overflow-x-hidden lg:overflow-x-auto"
-                } ${isGrabbing ? "cursor-grabbing select-none" : "lg:cursor-grab"}`
-          }
-        >
-          <div
-            style={
-              isBookFullscreen && fitToScreen
-                ? {
-                    position: "absolute",
-                    top: "50%",
-                    left: "50%",
-                    width: `${bookBaseW}px`,
-                    transform: `translate(-50%, -50%) ${
-                      isRotatedLandscape ? "rotate(90deg) " : ""
-                    }scale(${fsScale})`,
-                    transformOrigin: "center center",
-                  }
-                : undefined
-            }
-          >
-            <div
-              ref={bookShellRef}
-              className={`pl-book-shell relative w-full max-w-[1250px] mx-auto rounded-2xl overflow-hidden border border-amber-950/30 ${
-                isWideLayout
-                  ? "pl-book-wide min-w-[960px] min-h-[820px]"
-                  : "pl-book-mobile-single lg:min-w-[1000px] lg:min-h-[820px]"
-              }`}
-            >
-          {/* Left Stacked Page Edges (Desktop or Wide Book) */}
-          <div
-            onClick={() => triggerPageTurn("prev")}
-            className={`${isWideLayout ? "flex" : "hidden lg:flex"
-              } absolute left-0 top-0 bottom-0 w-[48px] z-40 cursor-pointer group hover:bg-black/[0.03] transition-all duration-300 items-center justify-start pl-3 no-print`}
-            title="Click to turn to previous page/day"
-          >
-            <div className="absolute left-0 inset-y-0 w-[12px] flex pointer-events-none">
-              <div className="w-[3px] h-full bg-[#e7dcc2] border-r border-[#c4b391]/30" />
-              <div className="w-[3px] h-full bg-[#efe6d0] border-r border-[#c4b391]/30" />
-              <div className="w-[3px] h-full bg-[#faf6ee] border-r border-[#c4b391]/30" />
-            </div>
-            <div className="opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300 bg-white/90 p-2.5 rounded-full shadow-lg border border-[#e5dac3] text-black ml-1.5 flex items-center justify-center">
-              <ChevronLeft size={18} />
-            </div>
-          </div>
-
-          {/* Right Stacked Page Edges (Desktop or Wide Book) */}
-          <div
-            onClick={() => triggerPageTurn("next")}
-            className={`${isWideLayout ? "flex" : "hidden lg:flex"
-              } absolute right-0 top-0 bottom-0 w-[48px] z-40 cursor-pointer group hover:bg-black/[0.03] transition-all duration-300 items-center justify-end pr-3 no-print`}
-            title="Click to turn to next page/day"
-          >
-            <div className="absolute right-0 inset-y-0 w-[12px] flex justify-end pointer-events-none">
-              <div className="w-[3px] h-full bg-[#faf6ee] border-l border-[#c4b391]/30" />
-              <div className="w-[3px] h-full bg-[#efe6d0] border-l border-[#c4b391]/30" />
-              <div className="w-[3px] h-full bg-[#e7dcc2] border-l border-[#c4b391]/30" />
-            </div>
-            <div className="opacity-0 group-hover:opacity-100 group-hover:-translate-x-1 transition-all duration-300 bg-white/90 p-2.5 rounded-full shadow-lg border border-[#e5dac3] text-black mr-1.5 flex items-center justify-center">
-              <ChevronRight size={18} />
-            </div>
-          </div>
-
-          <div
-            className={`grid relative bg-[#F7F1E3] ${isWideLayout ? "grid-cols-2 min-h-[820px]" : "grid-cols-1 lg:grid-cols-2 lg:min-h-[820px]"
-              }`}
-          >
-            {isFlipping && (
-              <div className={`pl-flip-container ${flipDirection === "next" ? "pl-flip-next" : "pl-flip-prev"}`}>
-                <div className="pl-flip-page-front" />
-                <div className="pl-flip-page-back" />
-              </div>
-            )}
-
-            {/* Central spine fold crease */}
-            <div
-              className={`${isWideLayout ? "block" : "hidden lg:block"
-                } absolute inset-y-0 left-1/2 -ml-2.5 w-5 bg-gradient-to-r from-black/10 via-black/30 to-black/10 z-30 pointer-events-none border-l border-r border-black/5`}
-            />
-
-            {/* ========================================================
-                LEFT PAGE: PARTICULARS (QTY -> PARTICULAR -> MODE/UPI -> AMT) & CASH
-               ======================================================== */}
-            <div
-              className={`pl-register-page-left flex-col justify-between select-none ${mobileBookView === "right" ? "hidden lg:flex" : "flex"
-                }`}
-            >
-              <div
-                onClick={() => triggerPageTurn("prev")}
-                className={`pl-page-corner-left no-print ${isWideLayout ? "block" : "hidden lg:block"}`}
-                title="Click to turn to previous page/day"
-              />
-
-              <div className="pl-register-page-header">
-                <div className="hidden sm:block text-[10px] leading-3.5 text-neutral-700 rotate-[-0.5deg]" />
-                <div className="text-center flex-1 sm:pr-6 flex flex-col items-center min-w-0">
-                  <span className="pl-handwritten-header pl-handwritten-red tracking-wide sm:tracking-widest font-bold truncate max-w-full">
-                    {stationName} — Daily Register
-                  </span>
-                  <div className="text-[10px] font-mono font-bold inline-flex items-center gap-2 px-2 sm:px-4 text-neutral-800">
-                    <span>{formattedDateHeader}</span>
-                    {totalPages > 1 && (
-                      <span className="inline-flex items-center gap-1 no-print">
-                        <button
-                          type="button"
-                          disabled={currentPageIndex === 0}
-                          onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                          className="px-1 rounded border border-[#A33A32]/30 disabled:opacity-30 cursor-pointer"
-                        >
-                          ‹
-                        </button>
-                        <span>
-                          Sheet {currentPageIndex + 1}/{totalPages}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={currentPageIndex >= totalPages - 1}
-                          onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-                          className="px-1 rounded border border-[#A33A32]/30 disabled:opacity-30 cursor-pointer"
-                        >
-                          ›
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Transactions & Particulars grid (Type before Qty) */}
-              <div className="text-xs space-y-0 flex-1 min-w-0">
-                <div className={`grid ${leftGridCols} border-b-2 border-[#A33A32] pl-handwritten-red font-bold min-h-[22px] items-center`}>
-                  <div className="text-center pr-1 border-r border-[#A33A32]/25">Type</div>
-                  <div className="text-center pr-1 border-r border-[#A33A32]/25">Qty</div>
-                  <div className="pl-2 sm:pl-3 truncate">Particulars / Accounts</div>
-                  <div className="text-right pr-1">Amt (₹)</div>
-                </div>
-
-                <div className="space-y-[0px]">
-                  {visibleLeftRows.map((row) =>
-                    row.kind === "VOUCHER" ? (
-                      <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
-                        <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-semibold text-[#103F91]">
-                          {row.typeLabel}
+                {combinedLeftRows.length > 0 && (
+                  <div className="divide-y divide-hairline max-h-48 overflow-y-auto text-xs">
+                    {combinedLeftRows.slice(0, 8).map((row) => (
+                      <div key={`mc-row-${row.uuid}`} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-bold text-fuel-amber shrink-0">
+                            {row.typeLabel}
+                          </span>
+                          <span className="truncate text-ink font-medium">{row.customer_name}</span>
                         </div>
-                        <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px]">
-                          {row.quantity_liters > 0 ? row.quantity_liters.toFixed(1) : "—"}
-                        </div>
-                        <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
-                          <span className="pl-handwritten-strong truncate">{row.customer_name}</span>
-                          {!isLocked && (
-                            <button
-                              type="button"
-                              onClick={() => deleteVoucherMutation.mutate(row.uuid)}
-                              className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 ml-1 shrink-0 no-print cursor-pointer"
-                              title="Remove slip"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px]">
-                          {formatLedgerAmount(row.amount)}
-                        </div>
-                      </div>
-                    ) : row.kind === "UPI_SUMMARY" ? (
-                      <div key={row.uuid} className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
-                        <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-emerald-800">
-                          UPI
-                        </div>
-                        <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] text-neutral-500">
-                          —
-                        </div>
-                        <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center min-w-0">
-                          <span className="pl-handwritten-strong text-emerald-900 truncate">{row.customer_name}</span>
-                        </div>
-                        <div className="text-right font-bold pr-1 pl-handwritten-strong text-emerald-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
-                          {formatLedgerAmount(row.amount)}
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        key={row.uuid}
-                        className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center rotate-[-0.1deg]`}
-                      >
-                        <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-[#A33A32]">
-                          {row.typeLabel}
-                        </div>
-                        <div className="text-center pr-1 border-r border-[#A33A32]/25 text-neutral-500 h-full flex items-center justify-center text-[11px]">
-                          —
-                        </div>
-                        <div className="pl-2 sm:pl-3 truncate h-full flex items-center justify-between pr-1 min-w-0">
-                          <span className="pl-handwritten-red truncate">{row.customer_name}</span>
-                          {!isLocked && (
-                            <button
-                              type="button"
-                              onClick={() => deleteIncomeMutation.mutate(row.uuid)}
-                              className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 ml-1 shrink-0 no-print cursor-pointer"
-                              title="Delete entry"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="text-right pr-1 pl-handwritten-red h-full flex items-center justify-end text-[12px] sm:text-[13px]">
-                          {formatLedgerAmount(row.amount)}
-                        </div>
-                      </div>
-                    )
-                  )}
-
-                  {/* Unified Inline Entry Row: Type (Income/Expense) -> Qty -> Particulars -> Amount */}
-                  {!isLocked && (
-                    <div data-tour="register-left-entry" className="pt-1.5 space-y-1.5 no-print">
-                      <div className={`grid ${leftGridCols} h-8 sm:h-[22px] items-center`}>
-                        <div className="pr-1 border-r border-[#A33A32]/25 h-full flex items-center">
-                          <select
-                            value={leftMode}
-                            onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
-                            title="Select Income / Expense / Credit / UPI / Loan"
-                            className="w-full h-7 sm:h-5 rounded border border-[#A33A32]/30 bg-white/85 px-0.5 text-[10px] font-sans font-bold text-neutral-800 outline-none"
-                          >
-                            <option value="CREDIT">Credit</option>
-                            <option value="CASH">Cash Slip</option>
-                            <option value="INC_CASH">Inc ₹</option>
-                            <option value="UPI">UPI</option>
-                            <option value="CARD">Card</option>
-                            <option value="EXP_CASH">Exp ₹</option>
-                            <option value="EXP_BANK">Exp Bk</option>
-                            <option value="LEND_CASH">Loan</option>
-                          </select>
-                        </div>
-
-                        <div className="pr-1 border-r border-[#A33A32]/25 h-full flex items-center">
-                          <input
-                            ref={leftQtyRef}
-                            type="number"
-                            inputMode="decimal"
-                            step="0.01"
-                            value={leftQty}
-                            placeholder="Qty"
-                            disabled={
-                              leftMode === "INC_CASH" ||
-                              leftMode === "EXP_CASH" ||
-                              leftMode === "EXP_BANK" ||
-                              leftMode === "LEND_CASH"
-                            }
-                            onChange={(e) => setLeftQty(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                leftParticularsRef.current?.focus();
-                              }
-                            }}
-                            className="w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-center text-[#103F91] placeholder:text-[#103F91]/40 pl-handwritten text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid disabled:opacity-30 select-text"
-                          />
-                        </div>
-
-                        <div className="pl-2 sm:pl-3 pr-1 h-full flex items-center min-w-0 relative">
-                          <input
-                            ref={leftParticularsRef}
-                            type="text"
-                            value={leftParticulars}
-                            placeholder={
-                              leftMode === "LEND_CASH"
-                                ? "Customer (Loan)..."
-                                : leftMode === "INC_CASH"
-                                  ? "Cash income..."
-                                  : leftMode === "EXP_CASH" || leftMode === "EXP_BANK"
-                                    ? "Expense..."
-                                    : "Particulars..."
-                            }
-                            onFocus={() => setLeftCustomerSuggestOpen(true)}
-                            onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
-                            onChange={(e) => {
-                              setLeftParticulars(e.target.value);
-                              setLeftCustomerUuid(null);
-                              setLeftCustomerSuggestOpen(true);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                setLeftCustomerSuggestOpen(false);
-                                leftAmtRef.current?.focus();
-                              }
-                            }}
-                            className={`w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${leftMode.startsWith("EXP") || leftMode === "LEND_CASH"
-                              ? "text-[#A33A32] pl-handwritten-red placeholder:text-[#A33A32]/45"
-                              : "text-[#103F91] pl-handwritten-strong placeholder:text-[#103F91]/40"
-                              }`}
-                          />
-                          {renderCustomerDropdown(() => leftAmtRef.current?.focus())}
-                        </div>
-
-                        <div className="pr-1 h-full flex items-center gap-1">
-                          <input
-                            ref={leftAmtRef}
-                            type="number"
-                            inputMode="decimal"
-                            step="0.01"
-                            value={leftAmt}
-                            placeholder="₹ Amt"
-                            onChange={(e) => setLeftAmt(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                saveLeftBookEntryMutation.mutate();
-                              }
-                            }}
-                            className={`w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-right font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${leftMode.startsWith("EXP") || leftMode === "LEND_CASH"
-                              ? "text-[#A33A32] pl-handwritten-red placeholder:text-[#A33A32]/45"
-                              : "text-[#103F91] pl-handwritten-strong placeholder:text-[#103F91]/40"
-                              }`}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Sub-row: Fuel + Individual UPI Handle selector + Add button */}
-                      <div
-                        className={`${isWideLayout ? "pl-[66px]" : "pl-0 sm:pl-[66px]"
-                          } pr-1 flex flex-wrap items-center gap-1.5 text-[11px] font-sans`}
-                      >
-                        {(leftMode === "CREDIT" ||
-                          leftMode === "CASH" ||
-                          leftMode === "UPI" ||
-                          leftMode === "CARD") && (
-                            <select
-                              value={leftFuel}
-                              onChange={(e) => setLeftFuel(e.target.value as FuelType)}
-                              className="h-7 sm:h-5 rounded border border-[#103F91]/30 bg-white/80 px-1.5 text-[#103F91] font-semibold outline-none"
-                            >
-                              <option value="DIESEL">Diesel</option>
-                              <option value="PETROL">Petrol</option>
-                              <option value="SPEED">Speed</option>
-                            </select>
-                          )}
-
-                        {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
-                          <select
-                            value={leftUpiUuid}
-                            onChange={(e) => {
-                              const uuid = e.target.value;
-                              setLeftUpiUuid(uuid);
-                              const matched = upiAccounts.find((u) => u.uuid === uuid);
-                              setLeftUpiBankUuid(matched?.bank_account_uuid || "");
-                            }}
-                            className="h-7 sm:h-5 max-w-[180px] rounded border border-emerald-700/35 bg-white/85 px-1.5 text-emerald-900 font-semibold outline-none"
-                          >
-                            {upiAccounts.map((u) => (
-                              <option key={u.uuid} value={u.uuid}>
-                                {u.name} ({u.provider})
-                              </option>
-                            ))}
-                          </select>
-                        )}
-
-                        <Link
-                          to="/dashboard/slips"
-                          className="ml-auto h-7 sm:h-5 px-2 rounded border border-[#103F91]/30 bg-white/80 text-[#103F91] font-semibold inline-flex items-center gap-1 hover:bg-white"
-                          title="Scan handwritten slip photo with OCR"
-                        >
-                          <Camera size={11} /> Photo
-                        </Link>
-
-                        <button
-                          type="button"
-                          disabled={saveLeftBookEntryMutation.isPending}
-                          onClick={() => saveLeftBookEntryMutation.mutate()}
-                          className="h-7 sm:h-5 px-3 sm:px-2 rounded bg-[#A33A32] text-white font-semibold hover:bg-[#8c2e27] cursor-pointer disabled:opacity-50"
-                        >
-                          {saveLeftBookEntryMutation.isPending ? "..." : "+ Add"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Bottom Cash Denomination Breakdown */}
-              <div
-                data-tour="register-denominations"
-                className={`mt-4 sm:mt-2 border-t-2 border-[#A33A32]/50 pt-2 grid gap-4 text-[#2B2621] ${isWideLayout ? "grid-cols-[1.25fr_1fr]" : "grid-cols-1 sm:grid-cols-[1.25fr_1fr]"
-                  }`}
-              >
-                <div
-                  className={`${isWideLayout
-                    ? "border-r border-[#A33A32]/25 pr-3"
-                    : "sm:border-r border-[#A33A32]/25 sm:pr-3"
-                    } text-[11px] leading-5`}
-                >
-                  <div className="border-b border-[#A33A32]/25 mb-1 text-[12px] pl-handwritten-red font-bold">
-                    Cash Collection Counts
-                  </div>
-
-                  <div className="space-y-0.5 sm:space-y-[0px] pl-handwritten">
-                    {DENOMINATIONS.map(({ value, key }) => (
-                      <div key={key} className="grid grid-cols-[34px_10px_1fr_10px_auto] items-center gap-1 h-7 sm:h-[20px]">
-                        <span className="text-right">{value}</span>
-                        <span className="text-center">×</span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          disabled={isLocked}
-                          value={notes[key] || ""}
-                          placeholder="0"
-                          onChange={(e) => {
-                            const updated = { ...notes, [key]: parseInt(e.target.value) || 0 };
-                            setNotes(updated);
-                            saveDenominations(updated);
-                          }}
-                          className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-center w-full h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
-                        />
-                        <span className="text-center">=</span>
-                        <span className="pl-handwritten-strong font-bold text-neutral-800 pr-1 text-[13px] text-right min-w-[64px]">
-                          {(notes[key] * value).toLocaleString("en-IN")}
+                        <span className="font-mono font-bold text-ink shrink-0">
+                          {formatCurrency(row.amount)}
                         </span>
                       </div>
                     ))}
-                    <div className="grid grid-cols-[34px_10px_1fr_10px_auto] items-center gap-1 h-7 sm:h-[20px] border-t border-[#A33A32]/30 font-bold">
-                      <span className="col-span-4 text-right pr-1 text-[#A33A32]">Total</span>
-                      <span className="pl-handwritten-strong text-neutral-900 text-[13px] text-right min-w-[64px]">
-                        {totalCashCounted.toLocaleString("en-IN")}
-                      </span>
-                    </div>
                   </div>
+                )}
+              </div>
+
+              {/* Card 3: Drawer Cash Note Counts */}
+              <div data-tour="register-denominations" className={`surface-card p-3.5 space-y-3 ${mobileStep === 3 ? "" : "hidden"}`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">3</span>
+                    <h2 className="text-sm font-bold text-ink">{t("Drawer Cash & Bank Deposit")}</h2>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-emerald-500">
+                    {formatCurrency(totalCashCounted)}
+                  </span>
                 </div>
 
-                <div className="flex flex-col justify-end text-[11px] leading-4 select-none pl-0 sm:pl-1 font-handwritten">
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-1 h-6 sm:h-[20px]">
-                    <span className="truncate">Cash Collection:</span>
-                    <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
-                      {totalCashCounted.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/25 h-6 sm:h-[20px]">
-                    <span className="text-[#A33A32] truncate">Slips &amp; Expenses:</span>
-                    <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
-                      {(totalVouchersAndUpi + totalExpensesAmount).toLocaleString("en-IN")}
-                    </span>
-                  </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {DENOMINATIONS.map(({ value, key }) => (
+                    <label
+                      key={`mc-note-${key}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-2/60 px-2.5 py-1.5"
+                    >
+                      <span className="font-mono text-xs font-bold text-ink">₹{value}</span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        disabled={isLocked}
+                        value={notes[key] || ""}
+                        placeholder="0"
+                        onChange={(e) => {
+                          const updated = { ...notes, [key]: parseInt(e.target.value) || 0 };
+                          setNotes(updated);
+                          saveDenominations(updated);
+                        }}
+                        className="h-9 w-16 font-mono text-sm text-right"
+                      />
+                    </label>
+                  ))}
+                </div>
 
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-1 h-7 sm:h-[20px]">
-                    <span className="truncate">Cash Sent Home:</span>
-                    <input
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-ink-muted block">{t("Cash Sent Home:")}</span>
+                    <Input
                       type="number"
                       inputMode="numeric"
                       disabled={isLocked}
@@ -2595,13 +2211,12 @@ export default function RegisterPage() {
                         setCashHome(val);
                         saveDenominations(notes, val, prevDeposit, ledgerInterest);
                       }}
-                      className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-right w-24 h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
+                      className="h-10 font-mono text-sm"
                     />
-                  </div>
-
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/20 h-7 sm:h-[20px]">
-                    <span className="truncate">Deposited to Bank:</span>
-                    <input
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-ink-muted block">{t("Deposited to Bank:")}</span>
+                    <Input
                       type="number"
                       inputMode="numeric"
                       disabled={isLocked}
@@ -2612,576 +2227,1170 @@ export default function RegisterPage() {
                         setPrevDeposit(val);
                         saveDenominations(notes, cashHome, val, ledgerInterest);
                       }}
-                      className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-right w-24 h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
+                      className="h-11 font-mono text-sm tabular-nums"
                     />
-                  </div>
-
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-1 font-bold text-red-800 border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px]">
-                    <span className="pl-handwritten-red truncate">Grand Total:</span>
-                    <span className="pl-handwritten-strong underline decoration-double decoration-[#A33A32] text-neutral-900 text-[13px] text-right">
-                      {grandTotalLeft.toLocaleString("en-IN")}
-                    </span>
-                  </div>
+                  </label>
                 </div>
+              </div>
+
+              {/* Mobile Step Navigation Bar */}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={mobileStep === 1}
+                  onClick={() => setMobileStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : 1))}
+                  className="min-h-[44px] flex-1 text-xs font-semibold"
+                >
+                  ← Prev Step
+                </Button>
+                {mobileStep < 3 ? (
+                  <Button
+                    type="button"
+                    onClick={() => setMobileStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : 3))}
+                    className="min-h-[44px] flex-1 text-xs font-bold bg-primary text-primary-foreground"
+                  >
+                    Next Step →
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={() => setMobileCloseSheetOpen(true)}
+                    className="min-h-[44px] flex-1 text-xs font-bold bg-primary text-primary-foreground"
+                  >
+                    <Lock className="h-3.5 w-3.5 mr-1.5" />
+                    {isLocked ? t("Locked") : "Review & Lock Day"}
+                  </Button>
+                )}
               </div>
             </div>
+          )}
 
-            {/* ========================================================
-                RIGHT PAGE: EDITABLE OPENING / CLOSING / NET + CASH INCOME / LOAN
-               ======================================================== */}
-            <div
-              className={`pl-register-page-right flex-col select-none ${mobileBookView === "left" ? "hidden lg:flex" : "flex"
-                }`}
-            >
-              <div
-                onClick={() => triggerPageTurn("next")}
-                className={`pl-page-corner-right no-print ${isWideLayout ? "block" : "hidden lg:block"}`}
-                title="Click to turn to next page/day"
-              />
+          {/* Bound Book Container (Normal at top — hidden on < lg when Mobile Cards active unless Fullscreen) */}
+          <div
+            className={
+              isBookFullscreen
+                ? "fixed inset-0 z-[95] bg-[#0A0908] flex flex-col overflow-hidden no-print"
+                : mobileBookView === "cards"
+                  ? "hidden lg:block"
+                  : ""
+            }
+          >
+            {isBookFullscreen && (
+              <div className="relative z-20 h-12 shrink-0 px-3 flex items-center justify-between gap-2 bg-[#131110] border-b border-white/10 text-white text-xs">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => triggerPageTurn("prev")}
+                    className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <span className="font-mono font-bold truncate">{formattedDateHeader}</span>
+                  <button
+                    type="button"
+                    onClick={() => triggerPageTurn("next")}
+                    className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
 
-              <div className="pl-register-page-header">
-                <div className="text-center flex-1 flex flex-col items-center min-w-0">
-                  <span className="pl-handwritten-header pl-handwritten-red tracking-wide sm:tracking-widest font-bold truncate max-w-full">
-                    Nozzle Readings &amp; Sales
-                  </span>
-                  <div className="text-[10px] font-mono font-bold inline-block px-2 sm:px-4 text-neutral-800 truncate max-w-full">
-                    {formattedDateHeader}{" "}
-                    <span className="hidden sm:inline text-[9px] text-neutral-500 font-normal no-print">
-                      (Open / Close / Net editable · Enter jumps across row)
-                    </span>
-                  </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
+                    onClick={() => saveReadingsMutation.mutate()}
+                    className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 font-bold text-white inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Save size={12} />
+                    <span className="hidden sm:inline">{t("Save")}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFitToScreen((p) => !p)}
+                    className={`h-8 px-2.5 rounded-lg border font-semibold cursor-pointer ${fitToScreen
+                      ? "border-fuel-amber bg-fuel-amber/20 text-fuel-amber"
+                      : "border-white/20 bg-white/10 text-white"
+                      }`}
+                  >
+                    {fitToScreen ? t("Auto-Fit Screen") : t("100% Zoom")}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRotatedLandscape((prev) => !prev);
+                      setFitToScreen(true);
+                    }}
+                    className={`h-8 px-2.5 rounded-lg border inline-flex items-center gap-1 font-semibold cursor-pointer ${isRotatedLandscape
+                      ? "border-fuel-amber bg-fuel-amber text-black"
+                      : "border-white/20 bg-white/10 text-white"
+                      }`}
+                    title="Rotate 90°"
+                  >
+                    <RotateCw size={13} />
+                    <span>{t("Rotate")}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleFullscreenBook()}
+                    className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title="Minimize / Exit Full Screen (Esc)"
+                  >
+                    <Minimize2 size={13} />
+                    <span>{t("Minimize")}</span>
+                    <span className="hidden md:inline opacity-75 text-[10px] font-mono">(Esc)</span>
+                  </button>
                 </div>
               </div>
+            )}
 
-              {/* Editable Nozzle Readings inside the book lines */}
-              <div data-tour="register-nozzles" className="text-[12px] relative mt-[0px]">
-                {activeNozzles.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-neutral-600 font-sans">
-                    No nozzles configured yet.{" "}
-                    <Link to="/dashboard/inventory" className="text-[#A33A32] underline font-semibold">
-                      Add Tanks &amp; Nozzles in Inventory →
-                    </Link>
+            <div
+              ref={containerRef}
+              onMouseDown={handleMouseDown}
+              style={{ WebkitOverflowScrolling: "touch" }}
+              className={
+                isBookFullscreen
+                  ? fitToScreen
+                    ? "relative flex-1 overflow-hidden bg-[#0A0908]"
+                    : "flex-1 overflow-auto p-2 sm:p-4 bg-[#0A0908]"
+                  : `pl-register-container w-full max-w-full ${isWideLayout ? "overflow-x-auto" : "overflow-x-hidden lg:overflow-x-auto"
+                  } ${isGrabbing ? "cursor-grabbing select-none" : "lg:cursor-grab"}`
+              }
+            >
+              <div
+                style={
+                  isBookFullscreen && fitToScreen
+                    ? {
+                      position: "absolute",
+                      top: "50%",
+                      left: "50%",
+                      width: `${bookBaseW}px`,
+                      transform: `translate(-50%, -50%) ${isRotatedLandscape ? "rotate(90deg) " : ""
+                        }scale(${fsScale})`,
+                      transformOrigin: "center center",
+                    }
+                    : undefined
+                }
+              >
+                <div
+                  ref={bookShellRef}
+                  className={`pl-book-shell relative w-full max-w-[1250px] mx-auto rounded-2xl overflow-hidden border border-amber-950/30 ${isWideLayout
+                    ? "pl-book-wide min-w-[960px] min-h-[820px]"
+                    : "pl-book-mobile-single lg:min-w-[1000px] lg:min-h-[820px]"
+                    }`}
+                >
+                  {/* Left Stacked Page Edges (Desktop or Wide Book) */}
+                  <div
+                    onClick={() => triggerPageTurn("prev")}
+                    className={`${isWideLayout ? "flex" : "hidden lg:flex"
+                      } absolute left-0 top-0 bottom-0 w-[48px] z-40 cursor-pointer group hover:bg-black/[0.03] transition-all duration-300 items-center justify-start pl-3 no-print`}
+                    title="Click to turn to previous page/day"
+                  >
+                    <div className="absolute left-0 inset-y-0 w-[12px] flex pointer-events-none">
+                      <div className="w-[3px] h-full bg-[#e7dcc2] border-r border-[#c4b391]/30" />
+                      <div className="w-[3px] h-full bg-[#efe6d0] border-r border-[#c4b391]/30" />
+                      <div className="w-[3px] h-full bg-[#faf6ee] border-r border-[#c4b391]/30" />
+                    </div>
+                    <div className="opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all duration-300 bg-white/90 p-2.5 rounded-full shadow-lg border border-[#e5dac3] text-black ml-1.5 flex items-center justify-center">
+                      <ChevronLeft size={18} />
+                    </div>
                   </div>
-                ) : useCompactNozzleCards ? (
-                  /* Mobile Single-Page 2-Column Touch-Friendly Nozzle Cards */
-                  <div className="space-y-3 pb-2">
-                    {Object.entries(groupedDispensers).map(([dispName, dispNozzles]) => (
-                      <div key={dispName} className="space-y-1.5 border-b border-[#A33A32]/25 pb-2.5">
-                        <div className="flex items-center justify-between text-[11px] font-bold text-[#A33A32]">
-                          <span className="pl-handwritten-red font-bold text-[13px]">{dispName}</span>
-                          <span className="text-[9px] font-mono text-neutral-500">Open → Close → Net L</span>
+
+                  {/* Right Stacked Page Edges (Desktop or Wide Book) */}
+                  <div
+                    onClick={() => triggerPageTurn("next")}
+                    className={`${isWideLayout ? "flex" : "hidden lg:flex"
+                      } absolute right-0 top-0 bottom-0 w-[48px] z-40 cursor-pointer group hover:bg-black/[0.03] transition-all duration-300 items-center justify-end pr-3 no-print`}
+                    title="Click to turn to next page/day"
+                  >
+                    <div className="absolute right-0 inset-y-0 w-[12px] flex justify-end pointer-events-none">
+                      <div className="w-[3px] h-full bg-[#faf6ee] border-l border-[#c4b391]/30" />
+                      <div className="w-[3px] h-full bg-[#efe6d0] border-l border-[#c4b391]/30" />
+                      <div className="w-[3px] h-full bg-[#e7dcc2] border-l border-[#c4b391]/30" />
+                    </div>
+                    <div className="opacity-0 group-hover:opacity-100 group-hover:-translate-x-1 transition-all duration-300 bg-white/90 p-2.5 rounded-full shadow-lg border border-[#e5dac3] text-black mr-1.5 flex items-center justify-center">
+                      <ChevronRight size={18} />
+                    </div>
+                  </div>
+
+                  <div
+                    className={`grid relative bg-[#F7F1E3] ${isWideLayout ? "grid-cols-2 min-h-[820px]" : "grid-cols-1 lg:grid-cols-2 lg:min-h-[820px]"
+                      }`}
+                  >
+                    {isFlipping && (
+                      <div className={`pl-flip-container ${flipDirection === "next" ? "pl-flip-next" : "pl-flip-prev"}`}>
+                        <div className="pl-flip-page-front" />
+                        <div className="pl-flip-page-back" />
+                      </div>
+                    )}
+
+                    {/* Central spine fold crease */}
+                    <div
+                      className={`${isWideLayout ? "block" : "hidden lg:block"
+                        } absolute inset-y-0 left-1/2 -ml-2.5 w-5 bg-gradient-to-r from-black/10 via-black/30 to-black/10 z-30 pointer-events-none border-l border-r border-black/5`}
+                    />
+
+                    {/* ========================================================
+                LEFT PAGE: PARTICULARS (QTY -> PARTICULAR -> MODE/UPI -> AMT) & CASH
+               ======================================================== */}
+                    <div
+                      className={`pl-register-page-left flex-col justify-between select-none ${mobileBookView === "right" ? "hidden lg:flex" : "flex"
+                        }`}
+                    >
+                      <div
+                        onClick={() => triggerPageTurn("prev")}
+                        className={`pl-page-corner-left no-print ${isWideLayout ? "block" : "hidden lg:block"}`}
+                        title="Click to turn to previous page/day"
+                      />
+
+                      <div className="pl-register-page-header">
+                        <div className="hidden sm:block text-[10px] leading-3.5 text-neutral-700 rotate-[-0.5deg]" />
+                        <div className="text-center flex-1 sm:pr-6 flex flex-col items-center min-w-0">
+                          <span className="pl-handwritten-header pl-handwritten-red tracking-wide sm:tracking-widest font-bold truncate max-w-full">
+                            {stationName} — Daily Register
+                          </span>
+                          <div className="text-[10px] font-mono font-bold inline-flex items-center gap-2 px-2 sm:px-4 text-neutral-800">
+                            <span>{formattedDateHeader}</span>
+                            {totalPages > 1 && (
+                              <span className="inline-flex items-center gap-1 no-print">
+                                <button
+                                  type="button"
+                                  disabled={currentPageIndex === 0}
+                                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                                  className="px-1 rounded border border-[#A33A32]/30 disabled:opacity-30 cursor-pointer"
+                                >
+                                  ‹
+                                </button>
+                                <span>
+                                  Sheet {currentPageIndex + 1}/{totalPages}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={currentPageIndex >= totalPages - 1}
+                                  onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+                                  className="px-1 rounded border border-[#A33A32]/30 disabled:opacity-30 cursor-pointer"
+                                >
+                                  ›
+                                </button>
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {dispNozzles.map((noz) => (
-                            <div
-                              key={noz.nozzle_uuid}
-                              className="rounded-lg border border-[#A33A32]/20 bg-white/45 p-2 space-y-1.5"
-                            >
-                              <div className="text-center pl-handwritten-strong text-[#103F91] font-bold text-[13px] border-b border-[#A33A32]/15 pb-0.5 truncate">
-                                {noz.nozzle_name}
+                      </div>
+
+                      {/* Transactions & Particulars grid (Type before Qty) */}
+                      <div className="text-xs space-y-0 flex-1 min-w-0">
+                        <div className={`grid ${leftGridCols} border-b-2 border-[#A33A32] pl-handwritten-red font-bold min-h-[22px] items-center`}>
+                          <div className="text-center pr-1 border-r border-[#A33A32]/25">Type</div>
+                          <div className="text-center pr-1 border-r border-[#A33A32]/25">Qty</div>
+                          <div className="pl-2 sm:pl-3 truncate">Particulars / Accounts</div>
+                          <div className="text-right pr-1">Amt (₹)</div>
+                        </div>
+
+                        <div className="space-y-[0px]">
+                          {visibleLeftRows.map((row) =>
+                            row.kind === "VOUCHER" ? (
+                              <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-semibold text-[#103F91]">
+                                  {row.typeLabel}
+                                </div>
+                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px]">
+                                  {row.quantity_liters > 0 ? row.quantity_liters.toFixed(1) : "—"}
+                                </div>
+                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
+                                  <span className="pl-handwritten-strong truncate">{row.customer_name}</span>
+                                  {!isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteVoucherMutation.mutate(row.uuid)}
+                                      className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 ml-1 shrink-0 no-print cursor-pointer"
+                                      title="Remove slip"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                  {formatLedgerAmount(row.amount)}
+                                </div>
                               </div>
-                              <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-neutral-600">
-                                <span>Open</span>
-                                <input
-                                  ref={(el) => {
-                                    openingInputRefs.current[noz.idx] = el;
-                                  }}
-                                  type="number"
-                                  inputMode="decimal"
-                                  step="0.01"
-                                  disabled={isLocked}
-                                  value={noz.opening_str}
-                                  placeholder="Opening"
-                                  onChange={(e) =>
-                                    handleNozzleFieldChange(
-                                      noz.nozzle_uuid,
-                                      "opening",
-                                      e.target.value,
-                                      noz.opening_reading,
-                                      noz.meter_capacity
-                                    )
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key !== "Enter") return;
-                                    e.preventDefault();
-                                    const nextEl = openingInputRefs.current[noz.idx + 1];
-                                    if (nextEl) {
-                                      nextEl.focus();
-                                      nextEl.select();
-                                    }
-                                  }}
-                                  className="w-24 h-7 bg-white/80 rounded border border-[#103F91]/25 px-1 text-right text-[#103F91] outline-none focus:border-[#103F91] pl-handwritten text-[13px] select-text"
-                                />
-                              </label>
-                              {rateChanged6am && (
-                                <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-[#A33A32]">
-                                  <span>6 AM</span>
+                            ) : row.kind === "UPI_SUMMARY" ? (
+                              <div key={row.uuid} className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-emerald-800">
+                                  UPI
+                                </div>
+                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] text-neutral-500">
+                                  —
+                                </div>
+                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center min-w-0">
+                                  <span className="pl-handwritten-strong text-emerald-900 truncate">{row.customer_name}</span>
+                                </div>
+                                <div className="text-right font-bold pr-1 pl-handwritten-strong text-emerald-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                  {formatLedgerAmount(row.amount)}
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                key={row.uuid}
+                                className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center rotate-[-0.1deg]`}
+                              >
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-[#A33A32]">
+                                  {row.typeLabel}
+                                </div>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 text-neutral-500 h-full flex items-center justify-center text-[11px]">
+                                  —
+                                </div>
+                                <div className="pl-2 sm:pl-3 truncate h-full flex items-center justify-between pr-1 min-w-0">
+                                  <span className="pl-handwritten-red truncate">{row.customer_name}</span>
+                                  {!isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteIncomeMutation.mutate(row.uuid)}
+                                      className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 ml-1 shrink-0 no-print cursor-pointer"
+                                      title="Delete entry"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="text-right pr-1 pl-handwritten-red h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                  {formatLedgerAmount(row.amount)}
+                                </div>
+                              </div>
+                            )
+                          )}
+
+                          {/* Unified Inline Entry Row: Type (Income/Expense) -> Qty -> Particulars -> Amount */}
+                          {!isLocked && (
+                            <div data-tour="register-left-entry" className="pt-1.5 space-y-1.5 no-print">
+                              <div className={`grid ${leftGridCols} h-8 sm:h-[22px] items-center`}>
+                                <div className="pr-1 border-r border-[#A33A32]/25 h-full flex items-center">
+                                  <select
+                                    value={leftMode}
+                                    onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
+                                    title="Select Income / Expense / Credit / UPI / Loan"
+                                    className="w-full h-7 sm:h-5 rounded border border-[#A33A32]/30 bg-white/85 px-0.5 text-[10px] font-sans font-bold text-neutral-800 outline-none"
+                                  >
+                                    <option value="CREDIT">Credit</option>
+                                    <option value="CASH">Cash Slip</option>
+                                    <option value="INC_CASH">Inc ₹</option>
+                                    <option value="UPI">UPI</option>
+                                    <option value="CARD">Card</option>
+                                    <option value="EXP_CASH">Exp ₹</option>
+                                    <option value="EXP_BANK">Exp Bk</option>
+                                    <option value="LEND_CASH">Loan</option>
+                                  </select>
+                                </div>
+
+                                <div className="pr-1 border-r border-[#A33A32]/25 h-full flex items-center">
                                   <input
+                                    ref={leftQtyRef}
                                     type="number"
                                     inputMode="decimal"
                                     step="0.01"
-                                    disabled={isLocked}
-                                    value={noz.interim_str}
-                                    placeholder="6 AM"
-                                    onChange={(e) =>
-                                      handleNozzleFieldChange(
-                                        noz.nozzle_uuid,
-                                        "interim6am",
-                                        e.target.value,
-                                        noz.opening_reading,
-                                        noz.meter_capacity
-                                      )
+                                    value={leftQty}
+                                    placeholder="Qty"
+                                    disabled={
+                                      leftMode === "INC_CASH" ||
+                                      leftMode === "EXP_CASH" ||
+                                      leftMode === "EXP_BANK" ||
+                                      leftMode === "LEND_CASH"
                                     }
-                                    className="w-24 h-7 bg-white/80 rounded border border-[#A33A32]/30 px-1 text-right text-[#A33A32] outline-none text-[12px] select-text"
+                                    onChange={(e) => setLeftQty(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        leftParticularsRef.current?.focus();
+                                      }
+                                    }}
+                                    className="w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-center text-[#103F91] placeholder:text-[#103F91]/40 pl-handwritten text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid disabled:opacity-30 select-text"
                                   />
-                                </label>
-                              )}
-                              <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-[#103F91] font-bold">
-                                <span>Close</span>
-                                <input
-                                  ref={(el) => {
-                                    closingInputRefs.current[noz.idx] = el;
-                                  }}
-                                  type="number"
-                                  inputMode="decimal"
-                                  step="0.01"
-                                  disabled={isLocked}
-                                  value={noz.closing_str}
-                                  placeholder="Closing"
-                                  onChange={(e) =>
-                                    handleNozzleFieldChange(
-                                      noz.nozzle_uuid,
-                                      "closing",
-                                      e.target.value,
-                                      noz.opening_reading,
-                                      noz.meter_capacity
-                                    )
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key !== "Enter") return;
-                                    e.preventDefault();
-                                    const nextEl = closingInputRefs.current[noz.idx + 1];
-                                    if (nextEl) {
-                                      nextEl.focus();
-                                      nextEl.select();
-                                    } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                      saveReadingsMutation.mutate();
+                                </div>
+
+                                <div className="pl-2 sm:pl-3 pr-1 h-full flex items-center min-w-0 relative">
+                                  <input
+                                    ref={leftParticularsRef}
+                                    type="text"
+                                    value={leftParticulars}
+                                    placeholder={
+                                      leftMode === "LEND_CASH"
+                                        ? "Customer (Loan)..."
+                                        : leftMode === "INC_CASH"
+                                          ? "Cash income..."
+                                          : leftMode === "EXP_CASH" || leftMode === "EXP_BANK"
+                                            ? "Expense..."
+                                            : "Particulars..."
                                     }
-                                  }}
-                                  className="w-24 h-7 bg-white/90 rounded border border-[#103F91]/45 px-1 text-right text-[#103F91] font-bold outline-none focus:border-[#103F91] pl-handwritten-strong text-[13px] select-text"
-                                />
-                              </label>
-                              <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-emerald-800 font-bold">
-                                <span>Net L</span>
-                                <input
-                                  ref={(el) => {
-                                    netInputRefs.current[noz.idx] = el;
-                                  }}
-                                  type="number"
-                                  inputMode="decimal"
-                                  step="0.01"
-                                  min="0"
-                                  disabled={isLocked}
-                                  value={noz.net_str}
-                                  placeholder="Net L"
-                                  onChange={(e) =>
-                                    handleNozzleFieldChange(
-                                      noz.nozzle_uuid,
-                                      "net",
-                                      e.target.value,
-                                      noz.opening_reading,
-                                      noz.meter_capacity
-                                    )
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key !== "Enter") return;
-                                    e.preventDefault();
-                                    const nextEl = netInputRefs.current[noz.idx + 1];
-                                    if (nextEl) {
-                                      nextEl.focus();
-                                      nextEl.select();
-                                    } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                      saveReadingsMutation.mutate();
-                                    }
-                                  }}
-                                  className="w-24 h-7 bg-emerald-50/70 rounded border border-emerald-700/35 px-1 text-right text-emerald-800 font-bold outline-none focus:border-emerald-800 pl-handwritten-strong text-[13px] select-text"
-                                />
-                              </label>
+                                    onFocus={() => setLeftCustomerSuggestOpen(true)}
+                                    onBlur={() => setTimeout(() => setLeftCustomerSuggestOpen(false), 150)}
+                                    onChange={(e) => {
+                                      setLeftParticulars(e.target.value);
+                                      setLeftCustomerUuid(null);
+                                      setLeftCustomerSuggestOpen(true);
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        setLeftCustomerSuggestOpen(false);
+                                        leftAmtRef.current?.focus();
+                                      }
+                                    }}
+                                    className={`w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${leftMode.startsWith("EXP") || leftMode === "LEND_CASH"
+                                      ? "text-[#A33A32] pl-handwritten-red placeholder:text-[#A33A32]/45"
+                                      : "text-[#103F91] pl-handwritten-strong placeholder:text-[#103F91]/40"
+                                      }`}
+                                  />
+                                  {renderCustomerDropdown(() => leftAmtRef.current?.focus())}
+                                </div>
+
+                                <div className="pr-1 h-full flex items-center gap-1">
+                                  <input
+                                    ref={leftAmtRef}
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.01"
+                                    value={leftAmt}
+                                    placeholder="₹ Amt"
+                                    onChange={(e) => setLeftAmt(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        saveLeftBookEntryMutation.mutate();
+                                      }
+                                    }}
+                                    className={`w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-right font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${leftMode.startsWith("EXP") || leftMode === "LEND_CASH"
+                                      ? "text-[#A33A32] pl-handwritten-red placeholder:text-[#A33A32]/45"
+                                      : "text-[#103F91] pl-handwritten-strong placeholder:text-[#103F91]/40"
+                                      }`}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Sub-row: Fuel + Individual UPI Handle selector + Add button */}
+                              <div
+                                className={`${isWideLayout ? "pl-[66px]" : "pl-0 sm:pl-[66px]"
+                                  } pr-1 flex flex-wrap items-center gap-1.5 text-[11px] font-sans`}
+                              >
+                                {(leftMode === "CREDIT" ||
+                                  leftMode === "CASH" ||
+                                  leftMode === "UPI" ||
+                                  leftMode === "CARD") && (
+                                    <select
+                                      value={leftFuel}
+                                      onChange={(e) => setLeftFuel(e.target.value as FuelType)}
+                                      className="h-7 sm:h-5 rounded border border-[#103F91]/30 bg-white/80 px-1.5 text-[#103F91] font-semibold outline-none"
+                                    >
+                                      <option value="DIESEL">Diesel</option>
+                                      <option value="PETROL">Petrol</option>
+                                      <option value="SPEED">Speed</option>
+                                    </select>
+                                  )}
+
+                                {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
+                                  <select
+                                    value={leftUpiUuid}
+                                    onChange={(e) => {
+                                      const uuid = e.target.value;
+                                      setLeftUpiUuid(uuid);
+                                      const matched = upiAccounts.find((u) => u.uuid === uuid);
+                                      setLeftUpiBankUuid(matched?.bank_account_uuid || "");
+                                    }}
+                                    className="h-7 sm:h-5 max-w-[180px] rounded border border-emerald-700/35 bg-white/85 px-1.5 text-emerald-900 font-semibold outline-none"
+                                  >
+                                    {upiAccounts.map((u) => (
+                                      <option key={u.uuid} value={u.uuid}>
+                                        {u.name} ({u.provider})
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+
+                                <Link
+                                  to="/dashboard/slips"
+                                  className="ml-auto h-7 sm:h-5 px-2 rounded border border-[#103F91]/30 bg-white/80 text-[#103F91] font-semibold inline-flex items-center gap-1 hover:bg-white"
+                                  title="Scan handwritten slip photo with OCR"
+                                >
+                                  <Camera size={11} /> Photo
+                                </Link>
+
+                                <button
+                                  type="button"
+                                  disabled={saveLeftBookEntryMutation.isPending}
+                                  onClick={() => saveLeftBookEntryMutation.mutate()}
+                                  className="h-7 sm:h-5 px-3 sm:px-2 rounded bg-[#A33A32] text-white font-semibold hover:bg-[#8c2e27] cursor-pointer disabled:opacity-50"
+                                >
+                                  {saveLeftBookEntryMutation.isPending ? "..." : "+ Add"}
+                                </button>
+                              </div>
                             </div>
-                          ))}
+                          )}
                         </div>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  /* Classic Desktop / Full-Book 4-Column Bound Ledger Nozzles */
-                  Object.entries(groupedDispensers).map(([dispName, dispNozzles], dispIdx, arr) => (
-                    <React.Fragment key={dispName}>
-                      <div className="relative">
-                        <div className="absolute -left-[68px] top-0 w-[64px] text-right pl-handwritten-strong font-bold text-[#A33A32] text-[11px] h-[80px] flex flex-col justify-center items-end select-none z-20 leading-tight">
-                          <span>{dispName}</span>
-                          <span className="text-[9px] font-normal text-neutral-500">Open / Close / Net</span>
-                        </div>
 
-                        {/* Row 1: Nozzle Names */}
-                        <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
-                          {dispNozzles.map((noz) => (
-                            <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center">
-                              {noz.nozzle_name}
-                            </div>
-                          ))}
-                          {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                            <div key={`ph1-${i}`} className="h-full" />
-                          ))}
-                        </div>
+                      {/* Bottom Cash Denomination Breakdown */}
+                      <div
+                        data-tour="register-denominations"
+                        className={`mt-4 sm:mt-2 border-t-2 border-[#A33A32]/50 pt-2 grid gap-4 text-[#2B2621] ${isWideLayout ? "grid-cols-[1.25fr_1fr]" : "grid-cols-1 sm:grid-cols-[1.25fr_1fr]"
+                          }`}
+                      >
+                        <div
+                          className={`${isWideLayout
+                            ? "border-r border-[#A33A32]/25 pr-3"
+                            : "sm:border-r border-[#A33A32]/25 sm:pr-3"
+                            } text-[11px] leading-5`}
+                        >
+                          <div className="border-b border-[#A33A32]/25 mb-1 text-[12px] pl-handwritten-red font-bold">
+                            Cash Collection Counts
+                          </div>
 
-                        {/* Row 2 (Upper): Editable Opening Readings */}
-                        <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten text-[#103F91]">
-                          {dispNozzles.map((noz) => (
-                            <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                              <input
-                                ref={(el) => {
-                                  openingInputRefs.current[noz.idx] = el;
-                                }}
-                                type="number"
-                                inputMode="decimal"
-                                step="0.01"
-                                disabled={isLocked}
-                                value={noz.opening_str}
-                                placeholder="Opening"
-                                title="Opening reading (Enter → next nozzle opening)"
-                                onChange={(e) =>
-                                  handleNozzleFieldChange(
-                                    noz.nozzle_uuid,
-                                    "opening",
-                                    e.target.value,
-                                    noz.opening_reading,
-                                    noz.meter_capacity
-                                  )
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key !== "Enter") return;
-                                  e.preventDefault();
-                                  const nextEl = openingInputRefs.current[noz.idx + 1];
-                                  if (nextEl) {
-                                    nextEl.focus();
-                                    nextEl.select();
-                                  }
-                                }}
-                                className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/25 text-center text-[#103F91] outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten text-[12px] select-text"
-                              />
-                            </div>
-                          ))}
-                          {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                            <div key={`ph3-${i}`} className="h-full" />
-                          ))}
-                        </div>
-
-                        {/* Optional Row: 6 AM Interim Reading */}
-                        {rateChanged6am && (
-                          <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten text-[#A33A32] text-[11px]">
-                            {dispNozzles.map((noz) => (
-                              <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                          <div className="space-y-0.5 sm:space-y-[0px] pl-handwritten">
+                            {DENOMINATIONS.map(({ value, key }) => (
+                              <div key={key} className="grid grid-cols-[34px_10px_1fr_10px_auto] items-center gap-1 h-7 sm:h-[20px]">
+                                <span className="text-right">{value}</span>
+                                <span className="text-center">×</span>
                                 <input
                                   type="number"
-                                  inputMode="decimal"
-                                  step="0.01"
+                                  inputMode="numeric"
                                   disabled={isLocked}
-                                  value={noz.interim_str}
-                                  placeholder="6 AM"
-                                  onChange={(e) =>
-                                    handleNozzleFieldChange(
-                                      noz.nozzle_uuid,
-                                      "interim6am",
-                                      e.target.value,
-                                      noz.opening_reading,
-                                      noz.meter_capacity
-                                    )
-                                  }
-                                  className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#A33A32]/40 text-center text-[#A33A32] outline-none focus:bg-yellow-50/70 text-[11px] select-text"
+                                  value={notes[key] || ""}
+                                  placeholder="0"
+                                  onChange={(e) => {
+                                    const updated = { ...notes, [key]: parseInt(e.target.value) || 0 };
+                                    setNotes(updated);
+                                    saveDenominations(updated);
+                                  }}
+                                  className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-center w-full h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
                                 />
+                                <span className="text-center">=</span>
+                                <span className="pl-handwritten-strong font-bold text-neutral-800 pr-1 text-[13px] text-right min-w-[64px]">
+                                  {(notes[key] * value).toLocaleString("en-IN")}
+                                </span>
                               </div>
                             ))}
-                            {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                              <div key={`ph6-${i}`} className="h-full" />
+                            <div className="grid grid-cols-[34px_10px_1fr_10px_auto] items-center gap-1 h-7 sm:h-[20px] border-t border-[#A33A32]/30 font-bold">
+                              <span className="col-span-4 text-right pr-1 text-[#A33A32]">Total</span>
+                              <span className="pl-handwritten-strong text-neutral-900 text-[13px] text-right min-w-[64px]">
+                                {totalCashCounted.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col justify-end text-[11px] leading-4 select-none pl-0 sm:pl-1 font-handwritten">
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 h-6 sm:h-[20px]">
+                            <span className="truncate">Cash Collection:</span>
+                            <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
+                              {totalCashCounted.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/25 h-6 sm:h-[20px]">
+                            <span className="text-[#A33A32] truncate">Slips &amp; Expenses:</span>
+                            <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
+                              {(totalVouchersAndUpi + totalExpensesAmount).toLocaleString("en-IN")}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 h-7 sm:h-[20px]">
+                            <span className="truncate">Cash Sent Home:</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              disabled={isLocked}
+                              value={cashHome || ""}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value) || 0;
+                                setCashHome(val);
+                                saveDenominations(notes, val, prevDeposit, ledgerInterest);
+                              }}
+                              className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-right w-24 h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/20 h-7 sm:h-[20px]">
+                            <span className="truncate">Deposited to Bank:</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              disabled={isLocked}
+                              value={prevDeposit || ""}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value) || 0;
+                                setPrevDeposit(val);
+                                saveDenominations(notes, cashHome, val, ledgerInterest);
+                              }}
+                              className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-right w-24 h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 font-bold text-red-800 border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px]">
+                            <span className="pl-handwritten-red truncate">Grand Total:</span>
+                            <span className="pl-handwritten-strong underline decoration-double decoration-[#A33A32] text-neutral-900 text-[13px] text-right">
+                              {grandTotalLeft.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* ========================================================
+                RIGHT PAGE: EDITABLE OPENING / CLOSING / NET + CASH INCOME / LOAN
+               ======================================================== */}
+                    <div
+                      className={`pl-register-page-right flex-col select-none ${mobileBookView === "left" ? "hidden lg:flex" : "flex"
+                        }`}
+                    >
+                      <div
+                        onClick={() => triggerPageTurn("next")}
+                        className={`pl-page-corner-right no-print ${isWideLayout ? "block" : "hidden lg:block"}`}
+                        title="Click to turn to next page/day"
+                      />
+
+                      <div className="pl-register-page-header">
+                        <div className="text-center flex-1 flex flex-col items-center min-w-0">
+                          <span className="pl-handwritten-header pl-handwritten-red tracking-wide sm:tracking-widest font-bold truncate max-w-full">
+                            Nozzle Readings &amp; Sales
+                          </span>
+                          <div className="text-[10px] font-mono font-bold inline-block px-2 sm:px-4 text-neutral-800 truncate max-w-full">
+                            {formattedDateHeader}{" "}
+                            <span className="hidden sm:inline text-[9px] text-neutral-500 font-normal no-print">
+                              (Open / Close / Net editable · Enter jumps across row)
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Editable Nozzle Readings inside the book lines */}
+                      <div data-tour="register-nozzles" className="text-[12px] relative mt-[0px]">
+                        {activeNozzles.length === 0 ? (
+                          <div className="py-8 text-center text-xs text-neutral-600 font-sans">
+                            No nozzles configured yet.{" "}
+                            <Link to="/dashboard/inventory" className="text-[#A33A32] underline font-semibold">
+                              Add Tanks &amp; Nozzles in Inventory →
+                            </Link>
+                          </div>
+                        ) : useCompactNozzleCards ? (
+                          /* Mobile Single-Page 2-Column Touch-Friendly Nozzle Cards */
+                          <div className="space-y-3 pb-2">
+                            {Object.entries(groupedDispensers).map(([dispName, dispNozzles]) => (
+                              <div key={dispName} className="space-y-1.5 border-b border-[#A33A32]/25 pb-2.5">
+                                <div className="flex items-center justify-between text-[11px] font-bold text-[#A33A32]">
+                                  <span className="pl-handwritten-red font-bold text-[13px]">{dispName}</span>
+                                  <span className="text-[9px] font-mono text-neutral-500">Open → Close → Net L</span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {dispNozzles.map((noz) => (
+                                    <div
+                                      key={noz.nozzle_uuid}
+                                      className="rounded-lg border border-[#A33A32]/20 bg-white/45 p-2 space-y-1.5"
+                                    >
+                                      <div className="text-center pl-handwritten-strong text-[#103F91] font-bold text-[13px] border-b border-[#A33A32]/15 pb-0.5 truncate">
+                                        {noz.nozzle_name}
+                                      </div>
+                                      <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-neutral-600">
+                                        <span>Open</span>
+                                        <input
+                                          ref={(el) => {
+                                            openingInputRefs.current[noz.idx] = el;
+                                          }}
+                                          type="number"
+                                          inputMode="decimal"
+                                          step="0.01"
+                                          disabled={isLocked}
+                                          value={noz.opening_str}
+                                          placeholder="Opening"
+                                          onChange={(e) =>
+                                            handleNozzleFieldChange(
+                                              noz.nozzle_uuid,
+                                              "opening",
+                                              e.target.value,
+                                              noz.opening_reading,
+                                              noz.meter_capacity
+                                            )
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key !== "Enter") return;
+                                            e.preventDefault();
+                                            const nextEl = openingInputRefs.current[noz.idx + 1];
+                                            if (nextEl) {
+                                              nextEl.focus();
+                                              nextEl.select();
+                                            }
+                                          }}
+                                          className="w-24 h-7 bg-white/80 rounded border border-[#103F91]/25 px-1 text-right text-[#103F91] outline-none focus:border-[#103F91] pl-handwritten text-[13px] select-text"
+                                        />
+                                      </label>
+                                      {rateChanged6am && (
+                                        <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-[#A33A32]">
+                                          <span>6 AM</span>
+                                          <input
+                                            type="number"
+                                            inputMode="decimal"
+                                            step="0.01"
+                                            disabled={isLocked}
+                                            value={noz.interim_str}
+                                            placeholder="6 AM"
+                                            onChange={(e) =>
+                                              handleNozzleFieldChange(
+                                                noz.nozzle_uuid,
+                                                "interim6am",
+                                                e.target.value,
+                                                noz.opening_reading,
+                                                noz.meter_capacity
+                                              )
+                                            }
+                                            className="w-24 h-7 bg-white/80 rounded border border-[#A33A32]/30 px-1 text-right text-[#A33A32] outline-none text-[12px] select-text"
+                                          />
+                                        </label>
+                                      )}
+                                      <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-[#103F91] font-bold">
+                                        <span>Close</span>
+                                        <input
+                                          ref={(el) => {
+                                            closingInputRefs.current[noz.idx] = el;
+                                          }}
+                                          type="number"
+                                          inputMode="decimal"
+                                          step="0.01"
+                                          disabled={isLocked}
+                                          value={noz.closing_str}
+                                          placeholder="Closing"
+                                          onChange={(e) =>
+                                            handleNozzleFieldChange(
+                                              noz.nozzle_uuid,
+                                              "closing",
+                                              e.target.value,
+                                              noz.opening_reading,
+                                              noz.meter_capacity
+                                            )
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key !== "Enter") return;
+                                            e.preventDefault();
+                                            const nextEl = closingInputRefs.current[noz.idx + 1];
+                                            if (nextEl) {
+                                              nextEl.focus();
+                                              nextEl.select();
+                                            } else if (!isLocked && !saveReadingsMutation.isPending) {
+                                              saveReadingsMutation.mutate();
+                                            }
+                                          }}
+                                          className="w-24 h-7 bg-white/90 rounded border border-[#103F91]/45 px-1 text-right text-[#103F91] font-bold outline-none focus:border-[#103F91] pl-handwritten-strong text-[13px] select-text"
+                                        />
+                                      </label>
+                                      <label className="flex items-center justify-between gap-1 text-[10px] font-mono text-emerald-800 font-bold">
+                                        <span>Net L</span>
+                                        <input
+                                          ref={(el) => {
+                                            netInputRefs.current[noz.idx] = el;
+                                          }}
+                                          type="number"
+                                          inputMode="decimal"
+                                          step="0.01"
+                                          min="0"
+                                          disabled={isLocked}
+                                          value={noz.net_str}
+                                          placeholder="Net L"
+                                          onChange={(e) =>
+                                            handleNozzleFieldChange(
+                                              noz.nozzle_uuid,
+                                              "net",
+                                              e.target.value,
+                                              noz.opening_reading,
+                                              noz.meter_capacity
+                                            )
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key !== "Enter") return;
+                                            e.preventDefault();
+                                            const nextEl = netInputRefs.current[noz.idx + 1];
+                                            if (nextEl) {
+                                              nextEl.focus();
+                                              nextEl.select();
+                                            } else if (!isLocked && !saveReadingsMutation.isPending) {
+                                              saveReadingsMutation.mutate();
+                                            }
+                                          }}
+                                          className="w-24 h-7 bg-emerald-50/70 rounded border border-emerald-700/35 px-1 text-right text-emerald-800 font-bold outline-none focus:border-emerald-800 pl-handwritten-strong text-[13px] select-text"
+                                        />
+                                      </label>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
                             ))}
                           </div>
+                        ) : (
+                          /* Classic Desktop / Full-Book 4-Column Bound Ledger Nozzles */
+                          Object.entries(groupedDispensers).map(([dispName, dispNozzles], dispIdx, arr) => (
+                            <React.Fragment key={dispName}>
+                              <div className="relative">
+                                <div className="absolute -left-[68px] top-0 w-[64px] text-right pl-handwritten-strong font-bold text-[#A33A32] text-[11px] h-[80px] flex flex-col justify-center items-end select-none z-20 leading-tight">
+                                  <span>{dispName}</span>
+                                  <span className="text-[9px] font-normal text-neutral-500">Open / Close / Net</span>
+                                </div>
+
+                                {/* Row 1: Nozzle Names */}
+                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
+                                  {dispNozzles.map((noz) => (
+                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center">
+                                      {noz.nozzle_name}
+                                    </div>
+                                  ))}
+                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
+                                    <div key={`ph1-${i}`} className="h-full" />
+                                  ))}
+                                </div>
+
+                                {/* Row 2 (Upper): Editable Opening Readings */}
+                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten text-[#103F91]">
+                                  {dispNozzles.map((noz) => (
+                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                      <input
+                                        ref={(el) => {
+                                          openingInputRefs.current[noz.idx] = el;
+                                        }}
+                                        type="number"
+                                        inputMode="decimal"
+                                        step="0.01"
+                                        disabled={isLocked}
+                                        value={noz.opening_str}
+                                        placeholder="Opening"
+                                        title="Opening reading (Enter → next nozzle opening)"
+                                        onChange={(e) =>
+                                          handleNozzleFieldChange(
+                                            noz.nozzle_uuid,
+                                            "opening",
+                                            e.target.value,
+                                            noz.opening_reading,
+                                            noz.meter_capacity
+                                          )
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key !== "Enter") return;
+                                          e.preventDefault();
+                                          const nextEl = openingInputRefs.current[noz.idx + 1];
+                                          if (nextEl) {
+                                            nextEl.focus();
+                                            nextEl.select();
+                                          }
+                                        }}
+                                        className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/25 text-center text-[#103F91] outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten text-[12px] select-text"
+                                      />
+                                    </div>
+                                  ))}
+                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
+                                    <div key={`ph3-${i}`} className="h-full" />
+                                  ))}
+                                </div>
+
+                                {/* Optional Row: 6 AM Interim Reading */}
+                                {rateChanged6am && (
+                                  <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten text-[#A33A32] text-[11px]">
+                                    {dispNozzles.map((noz) => (
+                                      <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                        <input
+                                          type="number"
+                                          inputMode="decimal"
+                                          step="0.01"
+                                          disabled={isLocked}
+                                          value={noz.interim_str}
+                                          placeholder="6 AM"
+                                          onChange={(e) =>
+                                            handleNozzleFieldChange(
+                                              noz.nozzle_uuid,
+                                              "interim6am",
+                                              e.target.value,
+                                              noz.opening_reading,
+                                              noz.meter_capacity
+                                            )
+                                          }
+                                          className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#A33A32]/40 text-center text-[#A33A32] outline-none focus:bg-yellow-50/70 text-[11px] select-text"
+                                        />
+                                      </div>
+                                    ))}
+                                    {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
+                                      <div key={`ph6-${i}`} className="h-full" />
+                                    ))}
+                                  </div>
+                                )}
+
+                                {/* Row 3 (Below Opening): Editable Closing Readings */}
+                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
+                                  {dispNozzles.map((noz) => (
+                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                      <input
+                                        ref={(el) => {
+                                          closingInputRefs.current[noz.idx] = el;
+                                        }}
+                                        type="number"
+                                        inputMode="decimal"
+                                        step="0.01"
+                                        disabled={isLocked}
+                                        value={noz.closing_str}
+                                        placeholder="Closing"
+                                        title="Closing reading (Enter → next nozzle closing)"
+                                        onChange={(e) =>
+                                          handleNozzleFieldChange(
+                                            noz.nozzle_uuid,
+                                            "closing",
+                                            e.target.value,
+                                            noz.opening_reading,
+                                            noz.meter_capacity
+                                          )
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key !== "Enter") return;
+                                          e.preventDefault();
+                                          const nextEl = closingInputRefs.current[noz.idx + 1];
+                                          if (nextEl) {
+                                            nextEl.focus();
+                                            nextEl.select();
+                                          } else if (!isLocked && !saveReadingsMutation.isPending) {
+                                            saveReadingsMutation.mutate();
+                                          }
+                                        }}
+                                        className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[13px] select-text"
+                                      />
+                                    </div>
+                                  ))}
+                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
+                                    <div key={`ph2-${i}`} className="h-full" />
+                                  ))}
+                                </div>
+
+                                {/* Row 4: Editable Net Liters Sold */}
+                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
+                                  {dispNozzles.map((noz) => (
+                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                      <input
+                                        ref={(el) => {
+                                          netInputRefs.current[noz.idx] = el;
+                                        }}
+                                        type="number"
+                                        inputMode="decimal"
+                                        step="0.01"
+                                        min="0"
+                                        disabled={isLocked}
+                                        value={noz.net_str}
+                                        placeholder="Net L"
+                                        title="Net liters sold — typing Net auto-computes Closing!"
+                                        onChange={(e) =>
+                                          handleNozzleFieldChange(
+                                            noz.nozzle_uuid,
+                                            "net",
+                                            e.target.value,
+                                            noz.opening_reading,
+                                            noz.meter_capacity
+                                          )
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key !== "Enter") return;
+                                          e.preventDefault();
+                                          const nextEl = netInputRefs.current[noz.idx + 1];
+                                          if (nextEl) {
+                                            nextEl.focus();
+                                            nextEl.select();
+                                          } else if (!isLocked && !saveReadingsMutation.isPending) {
+                                            saveReadingsMutation.mutate();
+                                          }
+                                        }}
+                                        className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-emerald-800 font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[12px] select-text"
+                                      />
+                                    </div>
+                                  ))}
+                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
+                                    <div key={`ph4-${i}`} className="h-full" />
+                                  ))}
+                                </div>
+                              </div>
+
+                              {dispIdx < arr.length - 1 && <div className="h-[20px]" />}
+                            </React.Fragment>
+                          ))
                         )}
-
-                        {/* Row 3 (Below Opening): Editable Closing Readings */}
-                        <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
-                          {dispNozzles.map((noz) => (
-                            <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                              <input
-                                ref={(el) => {
-                                  closingInputRefs.current[noz.idx] = el;
-                                }}
-                                type="number"
-                                inputMode="decimal"
-                                step="0.01"
-                                disabled={isLocked}
-                                value={noz.closing_str}
-                                placeholder="Closing"
-                                title="Closing reading (Enter → next nozzle closing)"
-                                onChange={(e) =>
-                                  handleNozzleFieldChange(
-                                    noz.nozzle_uuid,
-                                    "closing",
-                                    e.target.value,
-                                    noz.opening_reading,
-                                    noz.meter_capacity
-                                  )
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key !== "Enter") return;
-                                  e.preventDefault();
-                                  const nextEl = closingInputRefs.current[noz.idx + 1];
-                                  if (nextEl) {
-                                    nextEl.focus();
-                                    nextEl.select();
-                                  } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                    saveReadingsMutation.mutate();
-                                  }
-                                }}
-                                className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[13px] select-text"
-                              />
-                            </div>
-                          ))}
-                          {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                            <div key={`ph2-${i}`} className="h-full" />
-                          ))}
-                        </div>
-
-                        {/* Row 4: Editable Net Liters Sold */}
-                        <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
-                          {dispNozzles.map((noz) => (
-                            <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                              <input
-                                ref={(el) => {
-                                  netInputRefs.current[noz.idx] = el;
-                                }}
-                                type="number"
-                                inputMode="decimal"
-                                step="0.01"
-                                min="0"
-                                disabled={isLocked}
-                                value={noz.net_str}
-                                placeholder="Net L"
-                                title="Net liters sold — typing Net auto-computes Closing!"
-                                onChange={(e) =>
-                                  handleNozzleFieldChange(
-                                    noz.nozzle_uuid,
-                                    "net",
-                                    e.target.value,
-                                    noz.opening_reading,
-                                    noz.meter_capacity
-                                  )
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key !== "Enter") return;
-                                  e.preventDefault();
-                                  const nextEl = netInputRefs.current[noz.idx + 1];
-                                  if (nextEl) {
-                                    nextEl.focus();
-                                    nextEl.select();
-                                  } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                    saveReadingsMutation.mutate();
-                                  }
-                                }}
-                                className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-emerald-800 font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[12px] select-text"
-                              />
-                            </div>
-                          ))}
-                          {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                            <div key={`ph4-${i}`} className="h-full" />
-                          ))}
-                        </div>
                       </div>
 
-                      {dispIdx < arr.length - 1 && <div className="h-[20px]" />}
-                    </React.Fragment>
-                  ))
-                )}
-              </div>
+                      {/* Fuel type calculation equations */}
+                      <div className={isWideLayout ? "pr-8" : "pr-1 sm:pr-8"}>
+                        <div className="h-2 sm:h-[20px]" />
 
-              {/* Fuel type calculation equations */}
-              <div className={isWideLayout ? "pr-8" : "pr-1 sm:pr-8"}>
-                <div className="h-2 sm:h-[20px]" />
-
-                {[
-                  { label: "H.S.D", fuelKey: "DIESEL" as const, summary: hsdSummary, rate: hsdRate, amt: hsdAmt },
-                  { label: "M.S", fuelKey: "PETROL" as const, summary: msSummary, rate: msRate, amt: msAmt },
-                  { label: "Speed", fuelKey: "SPEED" as const, summary: speedSummary, rate: msRate2, amt: speedAmt },
-                ].map(({ label, fuelKey, summary, rate, amt }) => (
-                  <div
-                    key={label}
-                    className={`flex ${isWideLayout ? "flex-nowrap h-[20px]" : "flex-wrap sm:flex-nowrap min-h-[24px] sm:h-[20px] py-0.5 sm:py-0"
-                      } items-center gap-x-1 pl-handwritten text-[#103F91] text-[12px] sm:text-[13px]`}
-                  >
-                    <span className="font-bold text-[#A33A32] w-[44px] sm:w-[50px] shrink-0">{label}</span>
-                    <span>= {summary.rawQty.toLocaleString()}</span>
-                    <span className="inline-flex items-center">
-                      -{" "}
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.5"
-                        disabled={isLocked}
-                        value={summary.testing || ""}
-                        placeholder="0"
-                        title="Testing liters (editable)"
-                        onChange={(e) => updateFuelTesting(fuelKey, e.target.value)}
-                        className="w-10 h-5 sm:h-4 mx-0.5 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-semibold outline-none focus:bg-yellow-50/70 focus:border-solid text-[12px] select-text"
-                      />
-                    </span>
-                    <span>= {summary.netVol.toLocaleString()} L</span>
-                    <span className="text-[#A33A32]">× {rate}</span>
-                    <span className="ml-auto font-bold pl-handwritten-strong text-[13px] pr-1">
-                      {formatLedgerAmount(amt)}
-                    </span>
-                  </div>
-                ))}
-
-                <div className="h-2 sm:h-[20px]" />
-
-                {/* Cash Income, Recoveries & Inline Cash Income / Money Lended */}
-                <div className="border-t border-[#A33A32]/30">
-                  {activeVouchers
-                    .filter((row) => row.paymentMode === "CASH")
-                    .map((row) => (
-                      <div key={row.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
-                        <span className="truncate flex-1 pr-2">{row.customer_name} [CASH]</span>
-                        <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
-                          {formatLedgerAmount(row.amount)}
-                        </span>
-                      </div>
-                    ))}
-                  {realCashOtherIncomes.map((row) => (
-                    <div key={row.uuid} className="group flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
-                      <span className="truncate flex-1 pr-2">
-                        {row.customer_name}
-                        {!isLocked && (
-                          <button
-                            type="button"
-                            onClick={() => deleteIncomeMutation.mutate(row.uuid)}
-                            className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-rose-600 ml-1 no-print cursor-pointer"
-                            title="Delete income"
+                        {[
+                          { label: "H.S.D", fuelKey: "DIESEL" as const, summary: hsdSummary, rate: hsdRate, amt: hsdAmt },
+                          { label: "M.S", fuelKey: "PETROL" as const, summary: msSummary, rate: msRate, amt: msAmt },
+                          { label: "Speed", fuelKey: "SPEED" as const, summary: speedSummary, rate: msRate2, amt: speedAmt },
+                        ].map(({ label, fuelKey, summary, rate, amt }) => (
+                          <div
+                            key={label}
+                            className={`flex ${isWideLayout ? "flex-nowrap h-[20px]" : "flex-wrap sm:flex-nowrap min-h-[24px] sm:h-[20px] py-0.5 sm:py-0"
+                              } items-center gap-x-1 pl-handwritten text-[#103F91] text-[12px] sm:text-[13px]`}
                           >
-                            <Trash2 size={12} className="inline" />
-                          </button>
-                        )}
-                      </span>
-                      <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
-                        {formatLedgerAmount(row.amount)}
-                      </span>
-                    </div>
-                  ))}
-                  {cashPaymentsForDate.map((p) => (
-                    <div key={p.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
-                      <span className="truncate flex-1 pr-2">Jama: {p.customer_name} [CASH]</span>
-                      <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
-                        {formatLedgerAmount(p.amount)}
-                      </span>
-                    </div>
-                  ))}
+                            <span className="font-bold text-[#A33A32] w-[44px] sm:w-[50px] shrink-0">{label}</span>
+                            <span>= {summary.rawQty.toLocaleString()}</span>
+                            <span className="inline-flex items-center">
+                              -{" "}
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                step="0.5"
+                                disabled={isLocked}
+                                value={summary.testing || ""}
+                                placeholder="0"
+                                title="Testing liters (editable)"
+                                onChange={(e) => updateFuelTesting(fuelKey, e.target.value)}
+                                className="w-10 h-5 sm:h-4 mx-0.5 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-semibold outline-none focus:bg-yellow-50/70 focus:border-solid text-[12px] select-text"
+                              />
+                            </span>
+                            <span>= {summary.netVol.toLocaleString()} L</span>
+                            <span className="text-[#A33A32]">× {rate}</span>
+                            <span className="ml-auto font-bold pl-handwritten-strong text-[13px] pr-1">
+                              {formatLedgerAmount(amt)}
+                            </span>
+                          </div>
+                        ))}
 
-                  {/* Inline Right-Page Cash Income / Money Lended Entry */}
-                  {!isLocked && (
-                    <div
-                      className={`flex ${isWideLayout ? "flex-nowrap h-[24px]" : "flex-wrap sm:flex-nowrap min-h-[28px] sm:h-[24px] py-1 sm:py-0"
-                        } items-center gap-1.5 pl-handwritten text-[12px] no-print`}
-                    >
-                      <select
-                        value={rightMode}
-                        onChange={(e) => setRightMode(e.target.value as RightEntryMode)}
-                        className="h-7 sm:h-5 rounded border border-[#103F91]/30 bg-white/80 px-1 text-[10px] font-sans font-semibold text-[#103F91] outline-none"
-                      >
-                        <option value="INCOME">+ Cash Income</option>
-                        <option value="LEND_CASH">− Money Lended</option>
-                      </select>
-                      <input
-                        ref={rightDescRef}
-                        type="text"
-                        value={rightDesc}
-                        placeholder={
-                          rightMode === "LEND_CASH"
-                            ? "Customer (Loan)..."
-                            : "Lube, Scrap..."
-                        }
-                        onChange={(e) => setRightDesc(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            rightAmtRef.current?.focus();
-                          }
-                        }}
-                        className={`flex-1 min-w-[120px] h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${rightMode === "LEND_CASH"
-                          ? "text-[#A33A32] pl-handwritten-red placeholder:text-[#A33A32]/45"
-                          : "text-[#103F91] pl-handwritten placeholder:text-[#103F91]/45"
-                          }`}
-                      />
-                      <input
-                        ref={rightAmtRef}
-                        type="number"
-                        inputMode="decimal"
-                        value={rightAmt}
-                        placeholder="₹ Amt"
-                        onChange={(e) => setRightAmt(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            saveRightBookEntryMutation.mutate();
-                          }
-                        }}
-                        className="w-20 h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-right text-[#103F91] placeholder:text-[#103F91]/45 pl-handwritten-strong font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text"
-                      />
-                      <button
-                        type="button"
-                        disabled={saveRightBookEntryMutation.isPending || !rightDesc || !rightAmt}
-                        onClick={() => saveRightBookEntryMutation.mutate()}
-                        className="h-7 sm:h-5 px-2 rounded bg-[#103F91] text-white font-sans font-semibold text-[10px] cursor-pointer disabled:opacity-35"
-                        title="Save"
-                      >
-                        +
-                      </button>
+                        <div className="h-2 sm:h-[20px]" />
+
+                        {/* Cash Income, Recoveries & Inline Cash Income / Money Lended */}
+                        <div className="border-t border-[#A33A32]/30">
+                          {activeVouchers
+                            .filter((row) => row.paymentMode === "CASH")
+                            .map((row) => (
+                              <div key={row.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
+                                <span className="truncate flex-1 pr-2">{row.customer_name} [CASH]</span>
+                                <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                                  {formatLedgerAmount(row.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          {realCashOtherIncomes.map((row) => (
+                            <div key={row.uuid} className="group flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
+                              <span className="truncate flex-1 pr-2">
+                                {row.customer_name}
+                                {!isLocked && (
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteIncomeMutation.mutate(row.uuid)}
+                                    className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-rose-600 ml-1 no-print cursor-pointer"
+                                    title="Delete income"
+                                  >
+                                    <Trash2 size={12} className="inline" />
+                                  </button>
+                                )}
+                              </span>
+                              <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                                {formatLedgerAmount(row.amount)}
+                              </span>
+                            </div>
+                          ))}
+                          {cashPaymentsForDate.map((p) => (
+                            <div key={p.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
+                              <span className="truncate flex-1 pr-2">Jama: {p.customer_name} [CASH]</span>
+                              <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                                {formatLedgerAmount(p.amount)}
+                              </span>
+                            </div>
+                          ))}
+
+                          {/* Inline Right-Page Cash Income / Money Lended Entry */}
+                          {!isLocked && (
+                            <div
+                              className={`flex ${isWideLayout ? "flex-nowrap h-[24px]" : "flex-wrap sm:flex-nowrap min-h-[28px] sm:h-[24px] py-1 sm:py-0"
+                                } items-center gap-1.5 pl-handwritten text-[12px] no-print`}
+                            >
+                              <select
+                                value={rightMode}
+                                onChange={(e) => setRightMode(e.target.value as RightEntryMode)}
+                                className="h-7 sm:h-5 rounded border border-[#103F91]/30 bg-white/80 px-1 text-[10px] font-sans font-semibold text-[#103F91] outline-none"
+                              >
+                                <option value="INCOME">+ Cash Income</option>
+                                <option value="LEND_CASH">− Money Lended</option>
+                              </select>
+                              <input
+                                ref={rightDescRef}
+                                type="text"
+                                value={rightDesc}
+                                placeholder={
+                                  rightMode === "LEND_CASH"
+                                    ? "Customer (Loan)..."
+                                    : "Lube, Scrap..."
+                                }
+                                onChange={(e) => setRightDesc(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    rightAmtRef.current?.focus();
+                                  }
+                                }}
+                                className={`flex-1 min-w-[120px] h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${rightMode === "LEND_CASH"
+                                  ? "text-[#A33A32] pl-handwritten-red placeholder:text-[#A33A32]/45"
+                                  : "text-[#103F91] pl-handwritten placeholder:text-[#103F91]/45"
+                                  }`}
+                              />
+                              <input
+                                ref={rightAmtRef}
+                                type="number"
+                                inputMode="decimal"
+                                value={rightAmt}
+                                placeholder="₹ Amt"
+                                onChange={(e) => setRightAmt(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    saveRightBookEntryMutation.mutate();
+                                  }
+                                }}
+                                className="w-20 h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-right text-[#103F91] placeholder:text-[#103F91]/45 pl-handwritten-strong font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text"
+                              />
+                              <button
+                                type="button"
+                                disabled={saveRightBookEntryMutation.isPending || !rightDesc || !rightAmt}
+                                onClick={() => saveRightBookEntryMutation.mutate()}
+                                className="h-7 sm:h-5 px-2 rounded bg-[#103F91] text-white font-sans font-semibold text-[10px] cursor-pointer disabled:opacity-35"
+                                title="Save"
+                              >
+                                +
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="h-2 sm:h-[20px]" />
+
+                        <div className="flex justify-between text-red-800 font-bold text-sm border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px] items-center">
+                          <span className="pl-handwritten-red">Grand Total:</span>
+                          <span className="pl-handwritten-strong underline decoration-double decoration-[#A33A32] text-neutral-900 text-[14px] pr-1">
+                            {grandTotalRight.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </div>
-
-                <div className="h-2 sm:h-[20px]" />
-
-                <div className="flex justify-between text-red-800 font-bold text-sm border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px] items-center">
-                  <span className="pl-handwritten-red">Grand Total:</span>
-                  <span className="pl-handwritten-strong underline decoration-double decoration-[#A33A32] text-neutral-900 text-[14px] pr-1">
-                    {grandTotalRight.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
-                  </span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
-      </div>
-      </div>
-      </>
+        </>
       )}
 
       {/* BELOW REGISTER 1: Interlinked Simple Entry Form (Desktop & Full-Book view) */}
       <div
         data-tour="register-structured-form"
-        className={`rounded-xl border border-hairline bg-surface-1 p-3 sm:p-4 space-y-3 no-print ${
-          mobileBookView === "cards" ? "hidden lg:block" : ""
-        }`}
+        className={`surface-card overflow-hidden no-print ${mobileBookView === "cards" ? "hidden lg:block" : ""
+          }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-2/60 border-b border-hairline px-4 py-3">
           <div className="min-w-0">
+            <p className="pl-micro-label font-mono text-primary">QUICK SHIFT WORKSPACE</p>
             <h3 className="text-sm font-bold text-ink">
               {t("Simple Entry Form (Linked Live with Register Above)")}
             </h3>
-            <p className="text-[11px] text-ink-muted">
-              {t("Type here or inside the bound register — both stay synced automatically.")}
-            </p>
           </div>
           <Button
             size="sm"
@@ -3202,9 +3411,9 @@ export default function RegisterPage() {
         </div>
 
         {showStructuredForm && (
-          <div className="space-y-3 pt-1">
-            {/* Sub-header tabs inside Simple Form */}
-            <div className="flex border-b border-hairline gap-2 overflow-x-auto">
+          <div className="p-3 sm:p-4 space-y-3">
+            {/* Sub-header pill tabs inside Simple Form */}
+            <div className="flex items-center gap-1.5 rounded-xl border border-hairline bg-surface-2 p-1 overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: "meters", label: t("Meter Readings (Open / Close / Net)") },
@@ -3216,11 +3425,10 @@ export default function RegisterPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setStructuredTab(tab.id)}
-                  className={`pb-2 px-2.5 text-xs border-b-2 transition whitespace-nowrap cursor-pointer ${
-                    structuredTab === tab.id
-                      ? "border-fuel-amber text-ink font-bold"
-                      : "border-transparent text-ink-muted hover:text-ink font-medium"
-                  }`}
+                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs transition whitespace-nowrap cursor-pointer ${structuredTab === tab.id
+                    ? "bg-[#2563EB] text-white font-semibold shadow-xs"
+                    : "text-ink-muted hover:text-ink font-medium hover:bg-surface-1"
+                    }`}
                 >
                   {tab.label}
                 </button>
@@ -3321,45 +3529,43 @@ export default function RegisterPage() {
                     </Button>
                   </div>
                 )}
-              </div>
-            )}
+                {structuredTab === "entries" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end text-xs">
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-ink-muted block">{t("Type")}</span>
+                      <select
+                        disabled={isLocked}
+                        value={leftMode}
+                        onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
+                        className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink font-semibold outline-none"
+                      >
+                        <option value="CREDIT">{t("Credit")}</option>
+                        <option value="CASH">{t("Cash Slip")}</option>
+                        <option value="INC_CASH">{t("Inc ₹")}</option>
+                        <option value="UPI">{t("UPI")}</option>
+                        <option value="CARD">Card</option>
+                        <option value="EXP_CASH">{t("Exp ₹")}</option>
+                        <option value="EXP_BANK">{t("Exp Bk")}</option>
+                        <option value="LEND_CASH">{t("Loan")}</option>
+                      </select>
+                    </label>
 
-            {structuredTab === "entries" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end text-xs">
-                <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-ink-muted block">{t("Type")}</span>
-                  <select
-                    disabled={isLocked}
-                    value={leftMode}
-                    onChange={(e) => setLeftMode(e.target.value as LeftEntryMode)}
-                    className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink font-semibold outline-none"
-                  >
-                    <option value="CREDIT">{t("Credit")}</option>
-                    <option value="CASH">{t("Cash Slip")}</option>
-                    <option value="INC_CASH">{t("Inc ₹")}</option>
-                    <option value="UPI">{t("UPI")}</option>
-                    <option value="CARD">Card</option>
-                    <option value="EXP_CASH">{t("Exp ₹")}</option>
-                    <option value="EXP_BANK">{t("Exp Bk")}</option>
-                    <option value="LEND_CASH">{t("Loan")}</option>
-                  </select>
-                </label>
-
-                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") && (
-                  <label className="space-y-1">
-                    <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
-                    <select
-                      disabled={isLocked}
-                      value={leftFuel}
-                      onChange={(e) => setLeftFuel(e.target.value as FuelType)}
-                      className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
-                    >
-                      <option value="DIESEL">{t("Diesel")}</option>
-                      <option value="PETROL">{t("Petrol")}</option>
-                      <option value="SPEED">{t("Speed")}</option>
-                    </select>
-                  </label>
-                )}
+                    {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") && (
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
+                        <select
+                          disabled={isLocked}
+                          value={leftFuel}
+                          onChange={(e) => setLeftFuel(e.target.value as FuelType)}
+                          className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
+                        >
+                          <option value="DIESEL">{t("Diesel")}</option>
+                          <option value="PETROL">{t("Petrol")}</option>
+                          <option value="SPEED">{t("Speed")}</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
 
                 {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
                   <label className="space-y-1">
@@ -3521,266 +3727,288 @@ export default function RegisterPage() {
         )}
       </div>
 
-      {/* BELOW REGISTER 2: 4 Live Connected KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 no-print">
-        <div className="rounded-xl border border-hairline bg-surface-1 p-2.5 sm:p-3.5 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-ink-muted">
-            <span className="truncate">{t("Fuel Sold (Meters)")}</span>
-            <Fuel className="h-3.5 w-3.5 text-fuel-amber shrink-0" />
-          </div>
-          <div className="text-base sm:text-lg font-bold text-ink mt-0.5 truncate">
-            {formatCurrency(totalCalculatedFuelSales)}
-          </div>
-          <div className="text-[10px] sm:text-[11px] text-ink-muted truncate">
-            {totalLitersLive.toFixed(1)} L (auto-updates tanks)
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-hairline bg-surface-1 p-2.5 sm:p-3.5 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-ink-muted">
-            <span className="truncate">{t("Credit + Digital")}</span>
-            <Link to="/dashboard/slips" className="text-fuel-amber hover:underline font-semibold shrink-0">
-              + OCR
-            </Link>
-          </div>
-          <div className="text-base sm:text-lg font-bold text-ink mt-0.5 truncate">
-            {formatCurrency(
-              (pipelineSnapshot?.vouchers?.credit_sales ?? 0) +
+      {/* BELOW REGISTER 2: Shift Profit & Expected Cash Reconciliation Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 tabular-nums no-print">
+        <div className="surface-card border-l-4 border-l-[#2563EB] p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="pl-micro-label block">Expected Drawer Cash</span>
+            <p className="mt-0.5 font-mono text-lg font-bold text-ink">
+              {formatCurrency(expectedCash)}
+            </p>
+            <span className="text-[11px] text-ink-muted">
+              Credit {formatCurrency(pipelineSnapshot?.vouchers?.credit_sales ?? 0)} · Digital{" "}
+              {formatCurrency(
                 (pipelineSnapshot?.vouchers?.upi_sales ?? 0) +
                 (pipelineSnapshot?.vouchers?.card_sales ?? 0)
-            )}
-          </div>
-          <div className="text-[10px] sm:text-[11px] text-ink-muted truncate">
-            {t("Credit")} {formatCurrency(pipelineSnapshot?.vouchers?.credit_sales ?? 0)} · Digital{" "}
-            {formatCurrency(
-              (pipelineSnapshot?.vouchers?.upi_sales ?? 0) +
-                (pipelineSnapshot?.vouchers?.card_sales ?? 0)
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-hairline bg-surface-1 p-2.5 sm:p-3.5 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-ink-muted">
-            <span className="truncate">{t("Drawer Cash")}</span>
-            {isLocked ? (
-              <span className="text-emerald-500 font-semibold inline-flex items-center gap-1 shrink-0">
-                <Lock className="h-3 w-3" /> {t("Locked")}
-              </span>
-            ) : (
-              <span className="text-amber-500 font-semibold shrink-0">{t("Open")}</span>
-            )}
-          </div>
-          <div className="text-base sm:text-lg font-bold text-ink mt-0.5 truncate">
-            {formatCurrency(totalCashCounted)}
-          </div>
-          <div
-            className={`text-[10px] sm:text-[11px] font-medium truncate ${
-              Math.abs(cashVariance) <= 10
-                ? "text-emerald-500"
-                : cashVariance < 0
-                ? "text-rose-500"
-                : "text-amber-500"
-            }`}
-          >
-            Exp {formatCurrency(expectedCash)} ({cashVariance >= 0 ? "+" : ""}
-            {formatCurrency(cashVariance)})
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-hairline bg-surface-1 p-2.5 sm:p-3.5 min-w-0">
-          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs text-ink-muted">
-            <span className="truncate">{t("Net Profit")}</span>
-            <TrendingUp className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-          </div>
-          <div
-            className={`text-base sm:text-lg font-bold mt-0.5 truncate ${
-              (profit?.net_profit ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"
-            }`}
-          >
-            {formatCurrency(profit?.net_profit ?? 0)}
-          </div>
-          <div className="text-[10px] sm:text-[11px] text-ink-muted truncate">
-            {profit?.margin_source === "UNCONFIGURED" ? (
-              <Link to="/dashboard/money?tab=profit" className="text-fuel-amber underline">
-                Set ₹/L commission →
-              </Link>
-            ) : (
-              <>
-                Margin {formatCurrency(profit?.fuel_gross_margin ?? 0)} − Exp{" "}
-                {formatCurrency(profit?.total_expenses ?? totalExpensesAmount)}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* BELOW REGISTER 3: Day Closing, 6 AM Toggle, Tank Dip, Bank Settlement & 8 PM WhatsApp */}
-      <div className="rounded-xl border border-hairline bg-surface-1 p-3 space-y-3 no-print">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-hairline bg-surface-2 cursor-pointer text-xs text-ink-muted hover:text-ink">
-              <input
-                type="checkbox"
-                checked={rateChanged6am}
-                disabled={isLocked}
-                onChange={(e) => setRateChanged6am(e.target.checked)}
-                className="accent-fuel-amber"
-              />
-              {t("6 AM Rate?")}
-            </label>
-
-            {(closingDraft?.tank_dips?.length ?? 0) > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowDips((p) => !p)}
-                className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-hairline bg-surface-2 text-xs text-ink-muted hover:text-ink cursor-pointer"
-              >
-                {showDips ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                {t("Tank Dip")}
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={isLocked}
-              onClick={handleAutoFillFromShift}
-              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-fuel-amber/30 bg-fuel-amber/10 text-xs font-semibold text-fuel-amber hover:bg-fuel-amber/20 cursor-pointer disabled:opacity-40"
-            >
-              <Sparkles size={12} /> {t("Sync 8 PM Shift Notes")}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-ink-muted">{t("Float:")}</span>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                disabled={isLocked}
-                value={cashToNextDay}
-                onChange={(e) => setCashToNextDay(e.target.value)}
-                className="h-8 w-20 font-mono text-xs"
-              />
-            </div>
-            <div className="flex-1 min-w-[160px] sm:flex-initial sm:w-44">
-              <BankAccountSelect
-                value={settlementBankUuid}
-                onChange={setSettlementBankUuid}
-                label=""
-                autoSelectDefault
-              />
-            </div>
-            <div data-tour="register-lock-whatsapp" className="flex items-center gap-2.5 w-full sm:w-auto">
-              {isLocked && isAdmin ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={reopenMutation.isPending}
-                  onClick={() => reopenMutation.mutate()}
-                  className="h-10 sm:h-8 flex-1 sm:flex-initial border-amber-500/40 text-amber-500 font-semibold"
-                >
-                  <Unlock className="h-3.5 w-3.5 mr-1.5" /> {t("Reopen")}
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  disabled={isLocked || closeDayMutation.isPending}
-                  onClick={() => closeDayMutation.mutate()}
-                  className="h-10 sm:h-8 flex-1 sm:flex-initial font-semibold"
-                >
-                  <Lock className="h-3.5 w-3.5 mr-1.5" />
-                  {isLocked ? t("Locked") : closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}
-                </Button>
               )}
-              <Button
-                size="sm"
-                type="button"
-                variant={isLocked ? "default" : "outline"}
-                onClick={handleSendWhatsAppSummary}
-                className={`h-10 sm:h-8 flex-1 sm:flex-initial font-semibold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
-              >
-                <MessageCircle className="h-3.5 w-3.5 mr-1.5" /> {t("WhatsApp")}
-              </Button>
+            </span>
+            <div className="text-base sm:text-lg font-bold text-ink mt-0.5 truncate">
+              {formatCurrency(totalCalculatedFuelSales)}
+            </div>
+            <div className="text-[10px] sm:text-[11px] text-ink-muted truncate">
+              {totalLitersLive.toFixed(1)} L (auto-updates tanks)
             </div>
           </div>
+          <StatusBadge
+            variant={cashVariance < -10 ? "SHORTAGE" : cashVariance > 10 ? "EXCESS" : "MATCHED"}
+            label={
+              cashVariance < -10
+                ? `SHORTAGE ${formatCurrency(cashVariance)}`
+                : cashVariance > 10
+                  ? `EXCESS +${formatCurrency(cashVariance)}`
+                  : "MATCHED"
+            }
+          />
         </div>
 
-        {/* Inline Optional Tank Dip Check */}
-        {showDips && (closingDraft?.tank_dips?.length ?? 0) > 0 && (
-          <div className="pt-2 border-t border-hairline grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-2 items-center">
-            {closingDraft!.tank_dips.map((td) => {
-              const dipStr = tankDips[td.tank_uuid] ?? "";
-              const dipNum = Number(dipStr);
-              const hasDip = dipStr !== "" && !Number.isNaN(dipNum);
-              const varL = hasDip
-                ? Math.round((dipNum - Number(td.book_stock ?? 0)) * 10) / 10
-                : td.variance_liters;
-              return (
-                <div
-                  key={td.tank_uuid}
-                  className="flex items-center gap-2 rounded-md border border-hairline bg-surface-2 px-2.5 py-1.5 text-xs"
+        <div className="surface-card border-l-4 border-l-emerald-600 p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="pl-micro-label block">{t("Net Profit")} (Est.)</span>
+            <p
+              className={`mt-0.5 font-mono text-lg font-bold ${(profit?.net_profit ?? 0) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}
+            >
+              {formatCurrency(profit?.net_profit ?? 0)}
+            </p>
+            <div className="text-[11px] text-ink-muted truncate">
+              {profit?.margin_source === "UNCONFIGURED" ? (
+                <Link to="/dashboard/money?tab=profit" className="text-[#2563EB] hover:underline font-semibold">
+                  Set ₹/L commission →
+                </Link>
+              ) : (
+                <>
+                  Margin {formatCurrency(profit?.fuel_gross_margin ?? 0)} − Exp{" "}
+                  {formatCurrency(profit?.total_expenses ?? totalExpensesAmount)}
+                </>
+              )}
+            </div>
+          </div>
+          <TrendingUp className="h-5 w-5 text-emerald-600 shrink-0" />
+        </div>
+
+        {/* BELOW REGISTER 3: Hyper Shift 8 PM Closing & Tank Dip */}
+        <div className="surface-card overflow-hidden no-print">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-2/60 border-b border-hairline px-4 py-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="pl-micro-label font-mono text-primary">8 PM HYPER SHIFT CLOSING</span>
+              <StatusBadge variant={isLocked ? "LOCKED" : "OPEN"} showDot />
+            </div>
+            <span className="text-[11px] font-mono text-ink-muted tabular-nums">
+              Counted Drawer: <strong className="text-ink">{formatCurrency(totalCashCounted)}</strong>
+            </span>
+          </div>
+          <div className="p-3.5 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-md border border-hairline bg-surface-2 cursor-pointer text-xs text-ink-muted hover:text-ink">
+                  <input
+                    type="checkbox"
+                    checked={rateChanged6am}
+                    disabled={isLocked}
+                    onChange={(e) => setRateChanged6am(e.target.checked)}
+                    className="accent-fuel-amber"
+                  />
+                  {t("6 AM Rate?")}
+                </label>
+
+                {(closingDraft?.tank_dips?.length ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDips((p) => !p)}
+                    className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-hairline bg-surface-2 text-xs text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    {showDips ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    {t("Tank Dip")}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={handleAutoFillFromShift}
+                  className="inline-flex items-center gap-1 px-2.5 h-8 rounded-md border border-fuel-amber/30 bg-fuel-amber/10 text-xs font-semibold text-fuel-amber hover:bg-fuel-amber/20 cursor-pointer disabled:opacity-40"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-ink truncate">{td.tank_name}</div>
-                    <div className="text-[10px] text-ink-muted font-mono">
-                      Book: {Number(td.book_stock ?? 0).toFixed(0)} L
-                      {varL != null && (
-                        <span
-                          className={`ml-1.5 font-bold ${
-                            varL < -50 ? "text-rose-500" : "text-emerald-500"
-                          }`}
-                        >
-                          ({varL >= 0 ? "+" : ""}
-                          {Number(varL).toFixed(0)} L)
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                  <Sparkles size={12} /> {t("Sync 8 PM Shift Notes")}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-ink-muted">{t("Float:")}</span>
                   <Input
                     type="number"
+                    inputMode="numeric"
+                    min={0}
                     disabled={isLocked}
-                    placeholder="Dip L"
-                    value={dipStr}
-                    onChange={(e) => setTankDips((p) => ({ ...p, [td.tank_uuid]: e.target.value }))}
-                    className="h-7 w-20 font-mono text-xs"
+                    value={cashToNextDay}
+                    onChange={(e) => setCashToNextDay(e.target.value)}
+                    className="h-8 w-20 font-mono text-xs"
                   />
                 </div>
-              );
-            })}
-            {!isLocked && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={saveDipsMutation.isPending}
-                onClick={() => saveDipsMutation.mutate()}
-                className="h-8 w-fit"
-              >
-                {saveDipsMutation.isPending ? t("Saving...") : "Save Dips"}
-              </Button>
-            )}
-          </div>
-        )}
+                <div className="flex-1 min-w-[160px] sm:flex-initial sm:w-44">
+                  <BankAccountSelect
+                    value={settlementBankUuid}
+                    onChange={setSettlementBankUuid}
+                    label=""
+                    autoSelectDefault
+                  />
+                </div>
+                <div data-tour="register-lock-whatsapp" className="flex items-center gap-2.5 w-full sm:w-auto">
+                  {isLocked && isAdmin ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={reopenMutation.isPending}
+                      onClick={() => reopenMutation.mutate()}
+                      className="h-10 sm:h-8 flex-1 sm:flex-initial border-amber-500/40 text-amber-500 font-semibold"
+                    >
+                      <Unlock className="h-3.5 w-3.5 mr-1.5" /> {t("Reopen")}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={isLocked || closeDayMutation.isPending}
+                      onClick={() => closeDayMutation.mutate()}
+                      className="h-10 sm:h-8 flex-1 sm:flex-initial font-semibold"
+                    >
+                      <Lock className="h-3.5 w-3.5 mr-1.5" />
+                      {isLocked ? t("Locked") : closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    type="button"
+                    variant={isLocked ? "default" : "outline"}
+                    onClick={handleSendWhatsAppSummary}
+                    className={`h-10 sm:h-8 flex-1 sm:flex-initial font-semibold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""}`}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 mr-1.5" /> {t("WhatsApp")}
+                  </Button>
+                </div>
+              </div>
+            </div>
 
-        {/* Per-UPI Account Breakdown (Paytm, PhonePe, GPay, etc.) */}
-        <UpiCollectionBreakdown date={date} />
+            {/* Inline Optional Tank Dip Check */}
+            {showDips && (closingDraft?.tank_dips?.length ?? 0) > 0 && (
+              <div className="pt-2 border-t border-hairline grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-2 items-center">
+                {closingDraft!.tank_dips.map((td) => {
+                  const dipStr = tankDips[td.tank_uuid] ?? "";
+                  const dipNum = Number(dipStr);
+                  const hasDip = dipStr !== "" && !Number.isNaN(dipNum);
+                  const varL = hasDip
+                    ? Math.round((dipNum - Number(td.book_stock ?? 0)) * 10) / 10
+                    : td.variance_liters;
+                  return (
+                    <div
+                      key={td.tank_uuid}
+                      className="flex items-center gap-2 rounded-md border border-hairline bg-surface-2 px-2.5 py-1.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-ink truncate">{td.tank_name}</div>
+                        <div className="text-[10px] text-ink-muted font-mono">
+                          Book: {Number(td.book_stock ?? 0).toFixed(0)} L
+                          {varL != null && (
+                            <span
+                              className={`ml-1.5 font-bold ${varL < -50 ? "text-rose-500" : "text-emerald-500"
+                                }`}
+                            >
+                              ({varL >= 0 ? "+" : ""}
+                              {Number(varL).toFixed(0)} L)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <Input
+                        type="number"
+                        disabled={isLocked}
+                        placeholder="Dip L"
+                        value={dipStr}
+                        onChange={(e) => setTankDips((p) => ({ ...p, [td.tank_uuid]: e.target.value }))}
+                        className="h-7 w-20 font-mono text-xs"
+                      />
+                    </div>
+                  );
+                })}
+                {!isLocked && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={saveDipsMutation.isPending}
+                    onClick={() => saveDipsMutation.mutate()}
+                    className="h-8 w-fit"
+                  >
+                    {saveDipsMutation.isPending ? t("Saving...") : "Save Dips"}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Per-UPI Account Breakdown (Paytm, PhonePe, GPay, etc.) */}
+            <UpiCollectionBreakdown date={date} />
+          </div>
+
+          {/* Floating Mobile Summary & 1-Tap Close Strip (above floating dock) */}
+          {!isBookFullscreen && (
+            <div className="lg:hidden fixed bottom-[calc(5.15rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
+              <div className="min-w-0 text-[11px] leading-tight">
+                <div className="font-bold text-ink truncate tabular-nums">
+                  {formatCurrency(totalCalculatedFuelSales)}
+                </div>
+                <div
+                  className={`font-mono text-[10px] truncate tabular-nums ${Math.abs(cashVariance) <= 10
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : cashVariance < 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-amber-600 dark:text-amber-400"
+                    }`}
+                >
+                  Var {cashVariance >= 0 ? "+" : ""}
+                  {formatCurrency(cashVariance)}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => setMobileCloseSheetOpen(true)}
+                  className="min-h-[44px] px-3.5 text-xs font-bold bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                >
+                  <Lock className="h-3.5 w-3.5 mr-1" />
+                  {isLocked ? t("Locked") : "8 PM Close"}
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant={isLocked ? "default" : "outline"}
+                  onClick={handleSendWhatsAppSummary}
+                  className={`min-h-[44px] px-3 text-xs font-bold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
+                    }`}
+                >
+                  <MessageCircle className="h-3.5 w-3.5 mr-1" />
+                  WA
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Per-UPI Account Breakdown (Paytm, PhonePe, GPay, etc.) */}
+          <UpiCollectionBreakdown date={date} />
+        </div>
       </div>
 
-      {/* Floating Mobile Summary & 1-Tap Close Strip (above bottom dock) */}
+      {/* Floating Mobile Summary & 1-Tap Close Strip (above floating dock) */}
       {!isBookFullscreen && (
-        <div className="lg:hidden fixed bottom-[calc(4.35rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
+        <div className="lg:hidden fixed bottom-[calc(5.15rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
           <div className="min-w-0 text-[11px] leading-tight">
             <div className="font-bold text-ink truncate tabular-nums">
               {formatCurrency(totalCalculatedFuelSales)}
             </div>
             <div
-              className={`font-mono text-[10px] truncate tabular-nums ${
-                Math.abs(cashVariance) <= 10
-                  ? "text-emerald-500"
-                  : cashVariance < 0
-                    ? "text-rose-500"
-                    : "text-amber-500"
-              }`}
+              className={`font-mono text-[10px] truncate tabular-nums ${Math.abs(cashVariance) <= 10
+                ? "text-emerald-600 dark:text-emerald-400"
+                : cashVariance < 0
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-amber-600 dark:text-amber-400"
+                }`}
             >
               Var {cashVariance >= 0 ? "+" : ""}
               {formatCurrency(cashVariance)}
@@ -3791,7 +4019,7 @@ export default function RegisterPage() {
               size="sm"
               type="button"
               onClick={() => setMobileCloseSheetOpen(true)}
-              className="min-h-[44px] px-3.5 text-xs font-bold bg-fuel-amber hover:bg-fuel-orange text-canvas"
+              className="min-h-[44px] px-3.5 text-xs font-bold bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
             >
               <Lock className="h-3.5 w-3.5 mr-1" />
               {isLocked ? t("Locked") : "8 PM Close"}
@@ -3801,9 +4029,8 @@ export default function RegisterPage() {
               type="button"
               variant={isLocked ? "default" : "outline"}
               onClick={handleSendWhatsAppSummary}
-              className={`min-h-[44px] px-3 text-xs font-bold ${
-                isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
-              }`}
+              className={`min-h-[44px] px-3 text-xs font-bold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
+                }`}
             >
               <MessageCircle className="h-3.5 w-3.5 mr-1" />
               WA
@@ -3816,7 +4043,7 @@ export default function RegisterPage() {
       <ResponsiveSheet
         open={mobileCloseSheetOpen}
         onOpenChange={setMobileCloseSheetOpen}
-        title={isLocked ? "Day Locked — 8 PM Summary" : "8 PM Daily Closing"}
+        title={isLocked ? "Day Locked — 8 PM Summary" : "8 PM Hyper Shift Closing"}
         description="Review today's fuel sales and cash variance before locking the register."
       >
         <div className="space-y-4 py-1">
@@ -3834,13 +4061,12 @@ export default function RegisterPage() {
                 Cash Variance
               </span>
               <p
-                className={`mt-0.5 font-mono text-base font-bold tabular-nums ${
-                  Math.abs(cashVariance) <= 10
-                    ? "text-emerald-500"
-                    : cashVariance < 0
-                      ? "text-rose-500"
-                      : "text-amber-500"
-                }`}
+                className={`mt-0.5 font-mono text-base font-bold tabular-nums ${Math.abs(cashVariance) <= 10
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : cashVariance < 0
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-amber-600 dark:text-amber-400"
+                  }`}
               >
                 {cashVariance >= 0 ? "+" : ""}
                 {formatCurrency(cashVariance)}
@@ -3857,7 +4083,7 @@ export default function RegisterPage() {
                   closeDayMutation.mutate();
                   setMobileCloseSheetOpen(false);
                 }}
-                className="w-full min-h-[44px] bg-fuel-amber hover:bg-fuel-orange text-canvas font-bold text-sm"
+                className="w-full min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm"
               >
                 <Lock className="h-4 w-4 mr-2" />
                 {closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}

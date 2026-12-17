@@ -105,7 +105,7 @@ export default function VoucherToolbar({
       </div>
 
       {canCreate && (
-        <Button onClick={onCreate} className="min-h-[44px] sm:min-h-0 shine bg-gradient-to-r from-fuel-amber to-fuel-orange hover:from-fuel-gold hover:to-fuel-amber hover:text-canvas text-canvas font-bold border-none shadow-md shadow-fuel-amber/20 cursor-pointer">
+        <Button onClick={onCreate} className="min-h-[44px] sm:min-h-[36px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold shadow-xs cursor-pointer">
           + New Voucher
         </Button>
       )}
