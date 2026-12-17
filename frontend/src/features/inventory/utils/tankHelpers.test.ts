@@ -25,16 +25,16 @@ describe("tankHelpers (Phase 4)", () => {
   it("classifies dip variance in plain words with early warning and MDG 4% regulatory limit", () => {
     const ok = classifyDipVariance(-10, 10000, "DIESEL", 0.5);
     expect(ok.severity).toBe("THEEK");
-    expect(ok.title).toContain("Hisaab aur dip mil rahe hain");
+    expect(ok.title).toContain("Books and physical dip match");
 
     const warn = classifyDipVariance(-120, 10000, "DIESEL", 0.5);
     expect(warn.severity).toBe("DHYAAN");
-    expect(warn.title).toContain("120 L kam dikh raha hai");
+    expect(warn.title).toContain("120 L short");
 
     const crit = classifyDipVariance(-450, 10000, "DIESEL", 0.5);
     expect(crit.severity).toBe("TURANT");
-    expect(crit.title).toContain("Malik aur company officer ko batayein");
-    expect(crit.detail).toContain("leak ka saboot nahi hai");
+    expect(crit.title).toContain("Inform owner and oil company officer");
+    expect(crit.detail).toContain("not proof of a leak");
   });
 
   it("evaluates tanker density difference against MDG 2024 ±3.0 kg/m³ limit", () => {

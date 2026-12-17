@@ -149,7 +149,7 @@ export default function DealerDashboardPage() {
         {live.isError && (
           <StatusBanner
             tone="problem"
-            title="Data load nahi hua. Server se connection check karein."
+            title="Unable to load data. Check your server connection."
             action={
               <button
                 type="button"
@@ -243,7 +243,7 @@ export default function DealerDashboardPage() {
         {live.isError && (
           <StatusBanner
             tone="problem"
-            title="Data load nahi hua. Server se connection check karein."
+            title="Unable to load data. Check your server connection."
             action={
               <button
                 type="button"
@@ -435,7 +435,7 @@ export default function DealerDashboardPage() {
           ══════════════════════════════════════════ */}
       <div className="md:hidden space-y-3.5">
         <div className="flex items-center justify-between gap-2 px-0.5">
-          <h1 className="text-[20px] font-bold text-[#111827]">Aaj ka Hisaab</h1>
+          <h1 className="text-[20px] font-bold text-[#111827]">Today&apos;s Summary</h1>
           <button
             type="button"
             onClick={() => setAgsOpen(true)}

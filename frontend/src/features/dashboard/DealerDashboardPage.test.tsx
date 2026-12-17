@@ -148,7 +148,7 @@ describe("DealerDashboardPage", () => {
     });
     renderDashboard();
 
-    expect(screen.getAllByRole("alert")[0]).toHaveTextContent(/Data load nahi hua/i);
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent(/Unable to load data/i);
     const metricsRegion = screen.getByLabelText("Key Performance Metrics");
     expect(within(metricsRegion).getAllByText("—")).toHaveLength(4);
     expect(within(metricsRegion).queryByText("₹0")).not.toBeInTheDocument();

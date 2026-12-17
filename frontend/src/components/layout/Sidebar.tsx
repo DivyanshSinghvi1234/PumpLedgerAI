@@ -27,58 +27,50 @@ interface NavEntry {
 }
 
 const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
-  { title: "होम", subLabel: "Home", path: "/dashboard", icon: Home, end: true },
+  { title: "Home", path: "/dashboard", icon: Home, end: true },
   {
-    title: "आज का हिसाब",
-    subLabel: "Today's closing",
+    title: "Today's Closing",
     path: "/dashboard/day-closing",
     icon: ClipboardCheck,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "पर्ची",
-    subLabel: "Slips & sales",
+    title: "Slips & Sales",
     path: "/dashboard/slips",
     icon: Camera,
   },
   {
-    title: "उधार",
-    subLabel: "Credit",
+    title: "Credit",
     path: "/dashboard/customers",
     icon: Users,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "टैंक",
-    subLabel: "Tank & tanker",
+    title: "Tanks & Tanker",
     path: "/dashboard/inventory",
     icon: Fuel,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "पैसा",
-    subLabel: "Money",
+    title: "Money",
     path: "/dashboard/money",
     icon: Wallet,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "स्टाफ़",
-    subLabel: "Staff",
+    title: "Staff",
     path: "/dashboard/settings?tab=staff",
     icon: UserCheck,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "रिपोर्ट",
-    subLabel: "Reports & CA",
+    title: "Reports & CA",
     path: "/dashboard/money?tab=reports",
     icon: BarChart2,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "सेटिंग",
-    subLabel: "Settings",
+    title: "Settings",
     path: "/dashboard/settings",
     icon: Settings,
     allowedRoles: ["ADMIN", "MANAGER"],
@@ -87,14 +79,12 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
 
 const ATTENDANT_NAV_ITEMS: NavEntry[] = [
   {
-    title: "पर्ची लें",
-    subLabel: "Slip lo / New slip",
+    title: "New Slip",
     path: "/dashboard/slips",
     icon: ReceiptText,
   },
   {
-    title: "मेरी शिफ्ट",
-    subLabel: "Meri shift / My shift",
+    title: "My Shift",
     path: "/dashboard",
     icon: Home,
     end: true,

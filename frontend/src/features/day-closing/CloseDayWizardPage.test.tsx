@@ -144,11 +144,11 @@ describe("CloseDayWizardPage (Phase 3)", () => {
 
     // Enter 18 x ₹500 notes = ₹9,000 and save blind count
     fireEvent.change(screen.getByLabelText("₹500 Note"), { target: { value: "18" } });
-    fireEvent.click(screen.getByRole("button", { name: "Cash ginti save karein" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Cash Count" }));
 
     // Expected ₹9,300 and shortage message now revealed
     expect(await screen.findByText("₹9,300")).toBeInTheDocument();
-    expect(screen.getByText(/₹300 kam hai/i)).toBeInTheDocument();
+    expect(screen.getByText(/₹300 short/i)).toBeInTheDocument();
 
     // Step 5 shows WhatsApp share + backend expected-cash waterfall
     fireEvent.click(screen.getByRole("button", { name: /5\. Check & Band/i }));

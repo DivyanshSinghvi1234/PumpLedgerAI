@@ -53,9 +53,9 @@ export default function CAPackCard() {
       a.download = `PumpLedger_CA_Pack_${month}.zip`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success(`CA Pack (${month}) download ho gaya!`);
+      toast.success(`CA Pack (${month}) downloaded!`);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "CA Pack download fail hua.");
+      toast.error(err?.response?.data?.detail || "CA Pack download failed.");
     } finally {
       setDownloading(false);
     }
@@ -70,7 +70,7 @@ export default function CAPackCard() {
             One-Tap CA Pack (Tally XML + GST / Aging CSV)
           </h2>
           <p className="text-xs text-[#4B5563] mt-0.5">
-            Poore mahine ki Sales, Payments, Expenses, Contra XML, Debtor Aging aur P&amp;L ek ZIP mein download karein.
+            Download a single monthly ZIP with Sales, Payments, Expenses, Contra XML, Debtor Aging, and P&amp;L.
           </p>
         </div>
 
@@ -94,29 +94,29 @@ export default function CAPackCard() {
       </div>
 
       {isLoading ? (
-        <p className="text-xs text-[#4B5563]">Pre-flight checks chal rahe hain...</p>
+        <p className="text-xs text-[#4B5563]">Running pre-flight checks...</p>
       ) : isError || !data ? (
         <div className="space-y-2">
           <StatusBanner
             tone="problem"
-            title="CA Pack pre-flight check load nahi hua"
-            description="Server se monthly readiness check nahi mila."
+            title="Unable to load CA Pack pre-flight check"
+            description="Could not fetch monthly readiness status from server."
           />
           <BigButton variant="secondary" size="md" onClick={() => refetch()}>
-            Dobara check karein
+            Retry Check
           </BigButton>
         </div>
       ) : data.issues.length === 0 ? (
         <StatusBanner
           tone="good"
-          title="Sab theek hai — CA ko bhejne ke liye ready!"
-          description={`Month ${data.month} (${data.from_date} se ${data.to_date}): koi pending slip ya khula hisaab nahi mila.`}
+          title="All clear — ready to send to your CA!"
+          description={`Month ${data.month} (${data.from_date} to ${data.to_date}): no pending slips or unclosed days found.`}
         />
       ) : (
         <div className="space-y-2.5">
           <p className="text-xs font-bold uppercase tracking-wider text-[#92400E] flex items-center gap-1.5">
             <ShieldAlert size={14} />
-            Pehle yeh theek karein ({data.issues.length} items)
+            Fix these items first ({data.issues.length} {data.issues.length === 1 ? "item" : "items"})
           </p>
           <div className="space-y-2">
             {data.issues.map((issue) => (
@@ -141,7 +141,7 @@ export default function CAPackCard() {
                   to={issue.route}
                   className="inline-flex items-center gap-1 rounded-[10px] border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED]"
                 >
-                  Fix karein <ArrowRight size={13} />
+                  Fix <ArrowRight size={13} />
                 </Link>
               </div>
             ))}

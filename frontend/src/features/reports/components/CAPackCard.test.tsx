@@ -39,10 +39,10 @@ describe("CAPackCard", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Pehle yeh theek karein/i)).toBeTruthy();
+      expect(screen.getByText(/Fix these items first/i)).toBeTruthy();
       expect(screen.getByText(/2 din ka hisaab band/i)).toBeTruthy();
     });
-    expect(screen.getByRole("link", { name: /Fix karein/i }).getAttribute("href")).toBe("/dashboard/close-day");
+    expect(screen.getByRole("link", { name: /^Fix$/i }).getAttribute("href")).toBe("/dashboard/close-day");
     expect(screen.getByRole("button", { name: /Download CA Pack/i })).toBeTruthy();
   });
 });

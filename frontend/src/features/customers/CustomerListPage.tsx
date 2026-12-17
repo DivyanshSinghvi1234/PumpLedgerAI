@@ -51,10 +51,10 @@ function buildPoliteReminderMessage(
   }
   const agePart =
     overdueDays > 0
-      ? ` (sabse purana bill ${oldestDateStr} — ${overdueDays} din se baaki)`
+      ? ` (oldest unpaid bill ${oldestDateStr} — ${overdueDays} days overdue)`
       : "";
   const upiPart = upiId.trim() ? `\nUPI ID: ${upiId.trim()}` : "";
-  return `Namaste ${name} ji, aapke petrol pump khata mein ${balText} baaki hai${agePart}. Kripya suvidha anusar bhugtan karein.${upiPart}\nDhanyawad.`;
+  return `Hello ${name}, your petrol pump account has an outstanding balance of ${balText}${agePart}. Kindly settle at your convenience.${upiPart}\nThank you.`;
 }
 
 export default function CustomerListPage() {
@@ -304,22 +304,22 @@ export default function CustomerListPage() {
     const amt = Number(creditAmount || 0);
     const qty = Number(creditLiters || (amt > 0 && activeRateForCreditFuel > 0 ? amt / activeRateForCreditFuel : 0));
     if (amt <= 0 || qty <= 0) {
-      toast.error("Amount aur litres zero se zyada hone chahiye.");
+      toast.error("Amount and litres must be greater than zero.");
       return;
     }
 
     const projected = creditTarget.balance + amt;
     const isOverLimit = creditTarget.creditLimit > 0 && projected > creditTarget.creditLimit;
     if (isOverLimit && !canManage) {
-      toast.error("Manager se poochein — limit paar ho rahi hai.");
+      toast.error("Ask Manager for Approval — credit limit exceeded.");
       return;
     }
     if (isOverLimit && canManage && !creditAllowOverLimit) {
-      toast.error("Limit se zyada udhaar dene ke liye box tick karein aur reason likhein.");
+      toast.error("Tick the override checkbox and enter a reason to allow credit above limit.");
       return;
     }
     if (isOverLimit && canManage && !creditOverrideReason.trim()) {
-      toast.error("Over-limit allow karne ka reason likhein.");
+      toast.error("Please enter a reason for allowing over-limit credit.");
       return;
     }
 
@@ -342,18 +342,18 @@ export default function CustomerListPage() {
           remarks:
             isOverLimit && creditOverrideReason.trim()
               ? `Manager override: ${creditOverrideReason.trim()}`
-              : "Khata party card se udhaar entry",
+              : "Quick credit entry from party card",
         },
         generateIdempotencyKey()
       );
-      toast.success(`${creditTarget.name} ke khate mein ${formatCurrency(amt)} udhaar likha gaya.`);
+      toast.success(`Recorded ${formatCurrency(amt)} credit for ${creditTarget.name}.`);
       setCreditTarget(null);
       queryClient.invalidateQueries({ queryKey: ["customers"] });
       queryClient.invalidateQueries({ queryKey: ["customer-risk-scores"] });
       queryClient.invalidateQueries({ queryKey: ["vouchers"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Udhaar save nahi ho paya.");
+      toast.error(err?.response?.data?.detail || "Could not save credit entry.");
     } finally {
       setCreditSubmitting(false);
     }
@@ -374,11 +374,11 @@ export default function CustomerListPage() {
       <div className="space-y-4">
         <StatusBanner
           tone="problem"
-          title="Udhaar list load nahi ho payi"
-          description="Server se party data nahi mila. ₹0 nahi dikhaya ja raha — Retry dabakar dobara koshish karein."
+          title="Unable to load credit parties"
+          description="Could not load party data from server. Retry to reload."
         />
         <BigButton variant="secondary" size="md" onClick={() => refetch()}>
-          Dobara try karein
+          Retry
         </BigButton>
       </div>
     );
@@ -392,8 +392,8 @@ export default function CustomerListPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Udhaar Parties"
-        description="Sabse purana baaki upar dikhta hai. Name, phone ya gaadi ke aakhri 4 number se khojein."
+        title="Credit Parties"
+        description="Sorted by most overdue first. Search by name, phone, or last 4 digits of vehicle."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <TableExportButton
@@ -424,30 +424,30 @@ export default function CustomerListPage() {
       {canManage && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">Total Baaki</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">Total Due</span>
             <p className="mt-1 text-[28px] font-bold text-[#111827] tabular-nums">
               {formatCurrency(totalReceivable)}
             </p>
             <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {sortedParties.filter((p) => p.balance > 0).length} active udhaar parties
+              {sortedParties.filter((p) => p.balance > 0).length} active credit parties
             </p>
           </div>
           <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">15+ Din Se Baaki</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">15+ Days Overdue</span>
             <p className="mt-1 text-[28px] font-bold text-[#B91C1C] tabular-nums">
               {formatCurrency(overdue15Total)}
             </p>
             <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {overdue15Customers.length} {overdue15Customers.length === 1 ? "party" : "parties"} follow-up chahiye
+              {overdue15Customers.length} {overdue15Customers.length === 1 ? "party" : "parties"} need follow-up
             </p>
           </div>
           <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">Aaj Paisa Mila</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">Collected Today</span>
             <p className="mt-1 text-[28px] font-bold text-[#15803D] tabular-nums">
               {formatCurrency(collectedTodayTotal)}
             </p>
             <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {todayPayments?.items?.length ?? 0} {(todayPayments?.items?.length ?? 0) === 1 ? "entry" : "entries"} aaj
+              {todayPayments?.items?.length ?? 0} {(todayPayments?.items?.length ?? 0) === 1 ? "entry" : "entries"} today
             </p>
           </div>
         </div>
@@ -457,9 +457,9 @@ export default function CustomerListPage() {
       <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
           <input
-            aria-label="Search udhaar parties"
+            aria-label="Search credit parties"
             className="w-full sm:max-w-md min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] px-3.5 py-2 text-base text-[#111827] outline-none placeholder:text-[#4B5563] focus:border-[#C2410C] focus:bg-white"
-            placeholder="Name, phone ya gaadi ke aakhri 4 number..."
+            placeholder="Name, phone, or last 4 digits of vehicle..."
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -492,7 +492,7 @@ export default function CustomerListPage() {
 
             {canManage && (
               <BigButton variant="primary" size="md" onClick={handleCreate}>
-                <Plus size={16} /> + Party jodein
+                <Plus size={16} /> Add Party
               </BigButton>
             )}
           </div>
@@ -502,10 +502,10 @@ export default function CustomerListPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
             {([
-              { id: "ALL", label: "Sabhi" },
-              { id: "OVERDUE", label: "Baaki / Overdue" },
+              { id: "ALL", label: "All" },
+              { id: "OVERDUE", label: "Overdue" },
               { id: "OVER_LIMIT", label: "Over Limit" },
-              { id: "SETTLED", label: "Zero Baaki" },
+              { id: "SETTLED", label: "Settled (₹0)" },
             ] as { id: FilterChip; label: string }[]).map((chip) => (
               <button
                 key={chip.id}
@@ -555,7 +555,7 @@ export default function CustomerListPage() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#D1D5DB] bg-[#F5F6F8] px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
               >
                 <Smartphone size={13} />
-                {upiId ? `UPI ID: ${upiId}` : "+ WhatsApp ke liye UPI ID daalein"}
+                {upiId ? `UPI ID: ${upiId}` : "+ Add UPI ID for WhatsApp"}
               </button>
             )}
           </div>
@@ -566,7 +566,7 @@ export default function CustomerListPage() {
       {canManage && duplicates.length > 0 && (
         <div className="rounded-[14px] border border-[#92400E]/30 bg-[#FEF3C7] p-3.5 text-xs space-y-2">
           <div className="font-bold text-[#92400E] flex items-center gap-1.5">
-            <GitMerge size={14} /> Duplicate parties mili ({duplicates.length})
+            <GitMerge size={14} /> Possible duplicate parties ({duplicates.length})
           </div>
           <div className="space-y-1.5">
             {duplicates.slice(0, 3).map((grp) => {
@@ -601,16 +601,16 @@ export default function CustomerListPage() {
         <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-6 text-center space-y-4">
           <StatusBanner
             tone="info"
-            title="Abhi koi udhaar party nahi."
+            title="No credit parties yet."
             description={
               search
-                ? `"${search}" se koi party ya gaadi nahi mili.`
-                : "Nayi udhaar party jodkar khata aur vehicle billing shuru karein."
+                ? `No party or vehicle matched "${search}".`
+                : "Add a credit party to start tracking balances and vehicles."
             }
           />
           {canManage && !search && (
             <BigButton variant="primary" size="md" onClick={handleCreate}>
-              + Party jodein
+              + Add Party
             </BigButton>
           )}
         </div>
@@ -655,7 +655,7 @@ export default function CustomerListPage() {
                 />
                 {(item.matchedVehicle || item.vehicles.length > 0) && (
                   <div className="px-2 flex flex-wrap items-center gap-1.5 text-xs text-[#4B5563]">
-                    <span>Gaadi:</span>
+                    <span>Vehicle:</span>
                     {(item.matchedVehicle ? [item.matchedVehicle] : item.vehicles.slice(0, 3)).map((vn) => (
                       <span
                         key={vn}
@@ -717,12 +717,12 @@ export default function CustomerListPage() {
         onOpenChange={(open) => {
           if (!open) setCreditTarget(null);
         }}
-        title={creditTarget ? `Udhaar diya — ${creditTarget.name}` : "Udhaar diya"}
+        title={creditTarget ? `Give Credit — ${creditTarget.name}` : "Give Credit"}
       >
         {creditTarget && (
           <form onSubmit={handleSaveQuickCredit} className="space-y-4">
             <div className="rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] p-3 flex items-center justify-between text-sm">
-              <span className="text-[#4B5563]">Abhi Baaki:</span>
+              <span className="text-[#4B5563]">Current Due:</span>
               <span className="font-bold text-[#111827] tabular-nums">
                 {formatCurrency(creditTarget.balance)}
                 {creditTarget.creditLimit > 0 && ` / Limit ${formatCurrency(creditTarget.creditLimit)}`}
@@ -730,7 +730,7 @@ export default function CustomerListPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-[#111827] block">Fuel chunein</label>
+              <label className="text-sm font-semibold text-[#111827] block">Select Fuel</label>
               <div className="grid grid-cols-3 gap-2">
                 {(["DIESEL", "PETROL", "SPEED"] as FuelType[]).map((ft) => (
                   <button
@@ -804,7 +804,7 @@ export default function CustomerListPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-[#111827] block">Gaadi Number (optional)</label>
+              <label className="text-sm font-semibold text-[#111827] block">Vehicle Number (optional)</label>
               <input
                 type="text"
                 value={creditVehicle}
@@ -824,21 +824,21 @@ export default function CustomerListPage() {
                       checked={creditAllowOverLimit}
                       onChange={(e) => setCreditAllowOverLimit(e.target.checked)}
                     />
-                    Manager allow karein (Limit {formatCurrency(creditTarget.creditLimit)} se upar)
+                    Manager Override (Allow above {formatCurrency(creditTarget.creditLimit)} limit)
                   </label>
                   <input
                     type="text"
                     value={creditOverrideReason}
                     onChange={(e) => setCreditOverrideReason(e.target.value)}
-                    placeholder="Reason likhein (jaruri hai)..."
+                    placeholder="Enter approval reason (required)..."
                     className="w-full min-h-[44px] rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm"
                   />
                 </div>
               ) : (
                 <StatusBanner
                   tone="problem"
-                  title="Manager se poochein"
-                  description={`Limit (${formatCurrency(creditTarget.creditLimit)}) poori ho rahi hai. Manager ya Admin ki permission lein.`}
+                  title="Ask Manager for Approval"
+                  description={`Credit limit (${formatCurrency(creditTarget.creditLimit)}) exceeded. Please ask a Manager or Admin to approve.`}
                 />
               )
             )}
@@ -850,7 +850,7 @@ export default function CustomerListPage() {
                 onClick={() => setCreditTarget(null)}
                 className="sm:flex-1"
               >
-                Wapas jayein
+                Cancel
               </BigButton>
               <BigButton
                 type="submit"
@@ -860,7 +860,7 @@ export default function CustomerListPage() {
                 disabled={creditOverLimitProjected && !canManage}
                 className="sm:flex-1"
               >
-                <CheckCircle2 size={16} /> Udhaar save karein
+                <CheckCircle2 size={16} /> Save Credit
               </BigButton>
             </div>
           </form>

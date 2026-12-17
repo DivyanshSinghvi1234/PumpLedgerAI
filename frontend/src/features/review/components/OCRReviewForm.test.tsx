@@ -64,8 +64,8 @@ describe("OCRReviewForm", () => {
 
     expect(screen.getByDisplayValue("HP/2026/0099")).toBeInTheDocument();
     expect(screen.getByText(/Low OCR confidence \(72%\)/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/⚠ Check karein/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole("button", { name: "Slip save karein" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Haath se bharein" })).toBeInTheDocument();
+    expect(screen.getAllByText(/⚠ Please Check/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "Save Slip" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enter Manually" })).toBeInTheDocument();
   });
 });

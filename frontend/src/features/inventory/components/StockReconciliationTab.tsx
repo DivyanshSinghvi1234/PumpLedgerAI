@@ -422,7 +422,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
 
   const handleOpenChartEditor = () => {
     if (!activeDipTank) {
-      toast.error("Pehle tank chunein.");
+      toast.error("Select a tank first.");
       return;
     }
     const existing = dipChartsMap[activeDipTank.uuid];
@@ -470,17 +470,17 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
     const openVal = parseFloat(openingDip);
     const closeVal = parseFloat(closingDip);
     if (Number.isNaN(openVal) || Number.isNaN(closeVal) || openVal < 0 || closeVal < 0) {
-      toast.error("Dip zero se kam nahi ho sakta.");
+      toast.error("Dip cannot be less than zero.");
       return;
     }
     if (activeDipTank && closeVal > Number(activeDipTank.capacity_liters ?? 0)) {
       toast.error(
-        `Dip tank capacity (${Number(activeDipTank.capacity_liters).toLocaleString("en-IN")} L) se zyada nahi ho sakta!`
+        `Dip cannot exceed tank capacity (${Number(activeDipTank.capacity_liters).toLocaleString("en-IN")} L)!`
       );
       return;
     }
     if (Number(waterDipMm || 0) > 0) {
-      toast.warning(`Water dip ${waterDipMm} mm mila — unloading se pehle paani drain karein.`);
+      toast.warning(`Water dip ${waterDipMm} mm detected — drain water before unloading.`);
     }
     postDipReadingMutation.mutate({
       tankUuid: selectedTankUuid,
@@ -674,9 +674,9 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
 
                     {daysLeft !== null && (
                       <div className="text-xs text-[#4B5563] flex justify-between px-1 tabular-nums">
-                        <span>Rozana bikri (7d):</span>
+                        <span>Daily sales (7d avg):</span>
                         <span className="font-semibold text-[#111827]">
-                          {Number(avgSales ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })} L/din
+                          {Number(avgSales ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })} L/day
                         </span>
                       </div>
                     )}
@@ -703,7 +703,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                         className="min-h-[44px] rounded-[12px] border-[#D1D5DB] text-xs font-bold text-[#111827] hover:bg-[#FFF7ED] cursor-pointer"
                       >
                         <Calculator size={14} className="mr-1.5 text-[#C2410C]" />
-                        Dip daalein
+                        Record Dip
                       </Button>
                       <Button
                         type="button"
@@ -712,7 +712,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                         className="min-h-[44px] rounded-[12px] bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-bold cursor-pointer"
                       >
                         <Plus size={14} className="mr-1.5" />
-                        Gaadi aayi
+                        Log Tanker
                       </Button>
                     </div>
                   )}
@@ -749,9 +749,9 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                 <div className="flex items-center gap-2">
                   <Ruler size={16} className="text-[#C2410C]" />
                   <div>
-                    <CardTitle className="text-sm font-bold text-ink">Dip Entry (cm ya Litres)</CardTitle>
+                    <CardTitle className="text-sm font-bold text-ink">Dip Entry (cm or Litres)</CardTitle>
                     <CardDescription className="text-[11px] text-ink-subtle">
-                      Calibration chart se cm → L apne-aap niklega. Water dip bhi note karein.
+                      Automatically converts cm → L from calibration chart. Record water dip too.
                     </CardDescription>
                   </div>
                 </div>
@@ -768,7 +768,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
             </CardHeader>
             <form onSubmit={handlePostDipReading} className="p-4 space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="dipTankSelect" className="text-xs font-bold text-ink-muted">Tank Chunein</Label>
+                <Label htmlFor="dipTankSelect" className="text-xs font-bold text-ink-muted">Select Tank</Label>
                 <select
                   id="dipTankSelect"
                   value={selectedTankUuid}
@@ -871,8 +871,8 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                   {activeDipTank && (
                     <p className="col-span-2 text-[11px] text-[#4B5563]">
                       {dipChartsMap[activeDipTank.uuid]?.points?.length
-                        ? `Calibration chart (${dipChartsMap[activeDipTank.uuid].points.length} points) se Litres nikala ja raha hai.`
-                        : "Chart missing — cylindrical tank diameter estimate use ho raha hai (Chart Edit se apna chart daal sakte hain)."}
+                        ? `Using calibration chart (${dipChartsMap[activeDipTank.uuid].points.length} points) to convert cm to Litres.`
+                        : "Chart missing — using cylindrical tank estimate (use Chart Edit to enter your calibration table)."}
                     </p>
                   )}
                 </div>
@@ -925,16 +925,16 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
               {Number(waterDipMm || 0) > 0 && (
                 <StatusBanner
                   tone="problem"
-                  title={`Paani dikh raha hai (${waterDipMm} mm)!`}
-                  description="Tank se paani nikalwayein aur unloading/sales check karein."
+                  title={`Water detected (${waterDipMm} mm)!`}
+                  description="Drain water from tank and verify deliveries/sales."
                 />
               )}
 
               {activeDipTank && Number(closingDip || 0) > Number(activeDipTank.capacity_liters ?? 0) && (
                 <StatusBanner
                   tone="problem"
-                  title="Dip tank capacity se zyada hai — entry block hai"
-                  description={`Max capacity ${Number(activeDipTank.capacity_liters).toLocaleString("en-IN")} L hai.`}
+                  title="Dip exceeds tank capacity — entry blocked"
+                  description={`Max capacity is ${Number(activeDipTank.capacity_liters).toLocaleString("en-IN")} L.`}
                 />
               )}
 
@@ -943,7 +943,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                 disabled={postDipReadingMutation.isPending}
                 className="w-full min-h-[48px] rounded-[12px] bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-sm cursor-pointer"
               >
-                {postDipReadingMutation.isPending ? "Saving..." : "Dip Reading Save Karein"}
+                {postDipReadingMutation.isPending ? "Saving..." : "Save Dip Reading"}
               </Button>
             </form>
           </Card>
@@ -1547,7 +1547,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
               Calibration Chart {activeDipTank ? `— ${activeDipTank.name}` : ""}
             </DialogTitle>
             <DialogDescription className="text-xs text-[#4B5563]">
-              Har line mein <code>cm:liters</code> likhein (e.g. <code>50:3900</code>). Chart save hone par Dip (cm) se sahi Litres niklega.
+              Enter one <code>cm:liters</code> pair per line (e.g. <code>50:3900</code>). Dip (cm) will convert to Litres automatically.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveCalibrationChart} className="space-y-3">
@@ -1561,7 +1561,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
               />
             </div>
             <div>
-              <Label className="text-xs font-bold text-[#4B5563]">Dip Table (cm:liters har line par)</Label>
+              <Label className="text-xs font-bold text-[#4B5563]">Dip Table (cm:liters per line)</Label>
               <textarea
                 rows={7}
                 value={chartText}
@@ -1578,7 +1578,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
                 disabled={saveChartMutation.isPending}
                 className="bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold"
               >
-                {saveChartMutation.isPending ? "Saving..." : "Chart Save Karein"}
+                {saveChartMutation.isPending ? "Saving..." : "Save Chart"}
               </Button>
             </DialogFooter>
           </form>

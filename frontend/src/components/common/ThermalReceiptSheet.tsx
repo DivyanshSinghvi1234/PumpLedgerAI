@@ -56,9 +56,9 @@ export function ThermalReceiptSheet({ open, onOpenChange, slip }: Props) {
     setBlePrinting(true);
     try {
       await printViaWebBluetooth(slip, paperWidth);
-      toast.success("Thermal slip Bluetooth printer par bheja gaya.");
+      toast.success("Thermal slip sent to Bluetooth printer.");
     } catch (err: any) {
-      toast.error(err?.message || "Bluetooth print fail hua — Share Image ya System Print try karein.");
+      toast.error(err?.message || "Bluetooth print failed — try Share Image or System Print.");
     } finally {
       setBlePrinting(false);
     }
@@ -67,7 +67,7 @@ export function ThermalReceiptSheet({ open, onOpenChange, slip }: Props) {
   const handleShareImage = async () => {
     const blob = await renderReceiptCanvasBlob(slip, paperWidth);
     if (!blob) {
-      toast.error("Slip image nahi ban payi.");
+      toast.error("Could not generate slip image.");
       return;
     }
     const file = new File([blob], `slip-${slip.slipNumber || slip.dateStr}.png`, {
@@ -90,7 +90,7 @@ export function ThermalReceiptSheet({ open, onOpenChange, slip }: Props) {
     a.download = file.name;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Slip image download ho gayi — printer app mein open karke print karein.");
+    toast.success("Slip image downloaded — open in your printer app to print.");
   };
 
   return (
@@ -102,7 +102,7 @@ export function ThermalReceiptSheet({ open, onOpenChange, slip }: Props) {
             Thermal Slip Print
           </DialogTitle>
           <DialogDescription className="text-xs text-[#4B5563]">
-            58mm / 80mm thermal slip preview. Classic Bluetooth ya iPhone par Share Image use karein.
+            58mm / 80mm thermal slip preview. Use Share Slip Image on Classic Bluetooth or iPhone.
           </DialogDescription>
         </DialogHeader>
 
@@ -131,7 +131,7 @@ export function ThermalReceiptSheet({ open, onOpenChange, slip }: Props) {
           <StatusBanner
             tone="info"
             title="Classic Bluetooth / iPhone Tip"
-            description="Direct BLE is browser par band hai. Share Slip Image dabakar RawBT ya Printer app par print karein."
+            description="Direct BLE is not available on this browser. Tap Share Slip Image to print via RawBT or your printer app."
           />
         )}
 

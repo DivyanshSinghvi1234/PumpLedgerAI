@@ -447,7 +447,7 @@ function findVisibleElement(selector: string): HTMLElement | null {
 export function OnboardingTourWizard() {
   const { user } = useCurrentUser();
   const location = useLocation();
-  const { lang, toggleLang } = useLanguage();
+  const { toggleLang } = useLanguage();
   const { focusMode, hasCompletedTour, setHasCompletedTour } = usePreferences();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -464,7 +464,7 @@ export function OnboardingTourWizard() {
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
-  const isHi = lang === "hi";
+  const isHi = false;
   const isOperator = user?.role === "OPERATOR";
   const steps = useMemo(
     () => getStepsForRoute(location.pathname, location.search, isOperator),

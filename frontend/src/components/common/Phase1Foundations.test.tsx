@@ -75,10 +75,10 @@ describe("Phase 1 Foundations", () => {
     expect(screen.getByText(/⚠ Diesel 120 L kam dikh raha hai/)).toBeInTheDocument();
     expect(screen.getByText(/✓ Hisaab aur dip mil rahe hain/)).toBeInTheDocument();
     expect(screen.getByText("Ramesh Transport")).toBeInTheDocument();
-    expect(screen.getByText("18 din se")).toBeInTheDocument();
+    expect(screen.getByText("18d overdue")).toBeInTheDocument();
     expect(screen.getByText("₹34,500")).toBeInTheDocument();
     expect(screen.getByText("HSD Tank 1")).toBeInTheDocument();
-    expect(screen.getByText("lagbhag 2.3 din ka stock")).toBeInTheDocument();
+    expect(screen.getByText("approx. 2.3 days of stock")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "5" }));
     expect(onPadChange).toHaveBeenCalledWith("125");
@@ -95,7 +95,7 @@ describe("Phase 1 Foundations", () => {
         onConfirm={onConfirm}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Pakka karein" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(onConfirm).toHaveBeenCalled();
   });
 
@@ -115,8 +115,8 @@ describe("Phase 1 Foundations", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Slip lo / New slip")).toBeInTheDocument();
-    expect(screen.getByText("Meri shift / My shift")).toBeInTheDocument();
+    expect(screen.getByText("New Slip")).toBeInTheDocument();
+    expect(screen.getByText("My Shift")).toBeInTheDocument();
     expect(screen.queryByText("Credit")).not.toBeInTheDocument();
     expect(screen.queryByText("Money")).not.toBeInTheDocument();
 

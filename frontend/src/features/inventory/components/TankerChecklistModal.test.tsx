@@ -39,10 +39,10 @@ describe("TankerChecklistModal", () => {
       </QueryClientProvider>
     );
 
-    expect((screen.getByRole("button", { name: /Pehle 4 Checks/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Mark All 4 Checks OK/i }) as HTMLButtonElement).disabled).toBe(true);
 
-    // Mark all 4 checks "Theek"
-    for (const btn of screen.getAllByRole("button", { name: /^Theek$/i })) {
+    // Mark all 4 checks "OK"
+    for (const btn of screen.getAllByRole("button", { name: /^OK$/i })) {
       fireEvent.click(btn);
     }
 
@@ -52,15 +52,15 @@ describe("TankerChecklistModal", () => {
     fireEvent.change(invInput, { target: { value: "830.0" } });
     fireEvent.change(obsInput, { target: { value: "834.0" } });
 
-    expect(screen.getByText(/Unloading rokein! Check fail hua hai/i)).toBeTruthy();
-    const blockedBtn = screen.getByRole("button", { name: /Check Fail — Unload Roka Gaya/i }) as HTMLButtonElement;
+    expect(screen.getByText(/Stop unloading! Check failed/i)).toBeTruthy();
+    const blockedBtn = screen.getByRole("button", { name: /Check Failed — Unload Blocked/i }) as HTMLButtonElement;
     expect(blockedBtn.disabled).toBe(true);
 
     // Fix observed density within ±3 kg/m³ and enter delivery quantity
     fireEvent.change(obsInput, { target: { value: "831.0" } });
     fireEvent.change(screen.getByPlaceholderText("e.g. 12000"), { target: { value: "10000" } });
 
-    const submitBtn = screen.getByRole("button", { name: /Unload Confirm & Stock Jodein/i }) as HTMLButtonElement;
+    const submitBtn = screen.getByRole("button", { name: /Confirm Unload & Add Stock/i }) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(false);
     fireEvent.click(submitBtn);
 

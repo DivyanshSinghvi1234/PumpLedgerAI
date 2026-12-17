@@ -39,7 +39,7 @@ import dayClosingService from "./services/dayClosingService";
 
 const STEPS = [
   { id: 1, title: "Meter & Dip", icon: Fuel },
-  { id: 2, title: "Udhaar & Slips", icon: ReceiptText },
+  { id: 2, title: "Credit & Slips", icon: ReceiptText },
   { id: 3, title: "UPI, Card & Bank", icon: Landmark },
   { id: 4, title: "Cash Ginti", icon: Banknote },
   { id: 5, title: "Check & Band", icon: ShieldCheck },
@@ -371,7 +371,7 @@ export default function CloseDayWizardPage() {
         blockingError = "Number daalein";
         gross = 0;
       } else if (closeNum < n.opening_reading && !isRoll) {
-        blockingError = "⛔ Closing < Opening — check karein ya Rollover tick karein";
+        blockingError = "⛔ Closing < Opening — check reading or tick Rollover";
       } else if (isRoll && closeNum < n.opening_reading) {
         gross = 1000000 - n.opening_reading + closeNum;
       }
@@ -398,7 +398,7 @@ export default function CloseDayWizardPage() {
     mutationFn: async () => {
       if (!draft) return;
       if (hasMeterBlockingError) {
-        throw new Error("Galat meter readings theek karein before saving.");
+        throw new Error("Fix invalid meter readings before saving.");
       }
       const toSave = nozzleComputations
         .filter((n) => n.missing_reading && n.enteredClose !== "")
@@ -415,7 +415,7 @@ export default function CloseDayWizardPage() {
           return_testing_to_storage: true,
         }));
       if (toSave.length === 0) {
-        toast.info("Kam se kam ek nozzle ki closing reading daalein.");
+        toast.info("Enter closing reading for at least one nozzle.");
         return;
       }
       await inventoryService.postBulkReadings({
@@ -474,7 +474,7 @@ export default function CloseDayWizardPage() {
       void queryClient.invalidateQueries({ queryKey: ["day-closing-draft", selectedDate] });
       void queryClient.invalidateQueries({ queryKey: ["daily-snapshot", selectedDate] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.detail || "Hisaab lock nahi ho paya"),
+    onError: (err: any) => toast.error(err?.response?.data?.detail || "Could not lock day closing"),
   });
 
   const reopenMutation = useMutation({
@@ -488,7 +488,7 @@ export default function CloseDayWizardPage() {
     onSuccess: () => {
       setConfirmReopenOpen(false);
       setReopenReason("");
-      toast.success("Hisaab dubara khul gaya — ab edit kar sakte hain.");
+      toast.success("Day closing reopened — you can now edit entries.");
       void queryClient.invalidateQueries({ queryKey: ["day-closing-draft", selectedDate] });
       void queryClient.invalidateQueries({ queryKey: ["daily-snapshot", selectedDate] });
     },
@@ -500,7 +500,7 @@ export default function CloseDayWizardPage() {
       <div className="max-w-3xl mx-auto space-y-4">
         <StatusBanner
           tone="problem"
-          title="Closing data load nahi hua. Server connection check karein."
+          title="Unable to load closing data. Check your server connection."
           action={
             <button
               type="button"
@@ -545,14 +545,14 @@ export default function CloseDayWizardPage() {
   // Plain-language WhatsApp Summary share
   const totalLitersToday = snapshot?.meters.total_liters ?? nozzleComputations.reduce((s, n) => s + n.liveLiters, 0);
   const whatsAppSummaryText = [
-    `*${activePump?.name || "PumpLedgerAI"} — Aaj ka Hisaab (${selectedDate})*`,
-    `• Kul Bikri (Meters): ₹${Math.round(draft.gross_meter_sales).toLocaleString("en-IN")} (${Number(totalLitersToday).toFixed(1)} L)`,
-    `• Udhaar diya: ₹${Math.round(draft.credit_sales).toLocaleString("en-IN")} (${draft.credit_count} slips)`,
+    `*${activePump?.name || "PumpLedgerAI"} — Daily Closing (${selectedDate})*`,
+    `• Total Sales (Meters): ₹${Math.round(draft.gross_meter_sales).toLocaleString("en-IN")} (${Number(totalLitersToday).toFixed(1)} L)`,
+    `• Credit Sales: ₹${Math.round(draft.credit_sales).toLocaleString("en-IN")} (${draft.credit_count} slips)`,
     `• UPI + Card + Bank: ₹${Math.round(draft.upi_sales + draft.card_sales + draft.bank_sales).toLocaleString("en-IN")}`,
-    `• Cash Kharcha: ₹${Math.round(draft.cash_expenses).toLocaleString("en-IN")}`,
-    `• Cash Ginti: ₹${Math.round(countedCash).toLocaleString("en-IN")}`,
+    `• Cash Expenses: ₹${Math.round(draft.cash_expenses).toLocaleString("en-IN")}`,
+    `• Cash Counted: ₹${Math.round(countedCash).toLocaleString("en-IN")}`,
     expectedCashFromBackend !== null
-      ? `• Expected Cash: ₹${Math.round(expectedCashFromBackend).toLocaleString("en-IN")} (Farak: ₹${Math.round(countedCash - expectedCashFromBackend).toLocaleString("en-IN")})`
+      ? `• Expected Cash: ₹${Math.round(expectedCashFromBackend).toLocaleString("en-IN")} (Difference: ₹${Math.round(countedCash - expectedCashFromBackend).toLocaleString("en-IN")})`
       : "",
     `Status: ${draft.already_closed ? "CLOSED & LOCKED" : "IN PROGRESS"}`,
   ]
@@ -564,8 +564,8 @@ export default function CloseDayWizardPage() {
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
       <PageHeader
-        title="Aaj ka Hisaab Band Karein (5 Steps)"
-        description="Step by step check karein: Meter -> Slips -> UPI/Card -> Blind Cash Ginti -> Lock & WhatsApp."
+        title="Close the Day (5 Steps)"
+        description="Verify step by step: Meter -> Slips -> UPI/Card -> Blind Cash Count -> Lock & WhatsApp."
         action={
           <div className="flex items-center gap-2">
             <Input
@@ -669,7 +669,7 @@ export default function CloseDayWizardPage() {
                 <p className="text-sm text-[#4B5563]">
                   {missingCount === 0
                     ? "Sabhi nozzles ki reading aaj save ho chuki hai."
-                    : `${missingCount} nozzle(s) ki closing reading daalna baaki hai.`}
+                    : `${missingCount} nozzle(s) still need a closing reading.`}
                 </p>
               </div>
               {missingCount > 0 && (
@@ -696,7 +696,7 @@ export default function CloseDayWizardPage() {
               <StatusBanner
                 tone="problem"
                 title="Closing reading opening se kam nahi ho sakti."
-                description="Reading dubara check karein, ya agar meter ghum gaya ho to Rollover tick karein."
+                description="Recheck reading, or tick Rollover if the meter rolled over."
               />
             )}
 
@@ -856,9 +856,9 @@ export default function CloseDayWizardPage() {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-[20px] font-bold text-[#111827]">2. Udhaar aur Slips Check</h2>
+                <h2 className="text-[20px] font-bold text-[#111827]">2. Credit &amp; Slips Check</h2>
                 <p className="text-sm text-[#4B5563]">
-                  Unchecked slips sabse upar hain. Sabhi slips check karein ya &quot;Baad mein&quot; reason likhein.
+                  Unchecked slips appear first. Verify all slips or enter a &quot;Review Later&quot; reason.
                 </p>
               </div>
               <Link to="/dashboard/slips?tab=list">
@@ -874,7 +874,7 @@ export default function CloseDayWizardPage() {
                 <MoneyText value={draft.gross_meter_sales} size="kpi" />
               </div>
               <div className="rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] p-3">
-                <p className="text-xs text-[#4B5563]">Udhaar Diya</p>
+                <p className="text-xs text-[#4B5563]">Credit Sales</p>
                 <MoneyText value={draft.credit_sales} size="kpi" />
                 <p className="text-xs text-[#4B5563]">{draft.credit_count} slips</p>
               </div>
@@ -901,7 +901,7 @@ export default function CloseDayWizardPage() {
                   ⚠ {pendingSlipsCount} slip(s) abhi check nahi hui hain
                 </p>
                 <p className="text-xs text-[#92400E]">
-                  Aage badhne ke liye ya to inhe Slips mein check karein, ya &quot;Baad mein&quot; reason likhein:
+                  To proceed, verify these in Slips or enter a &quot;Review Later&quot; reason:
                 </p>
                 <Input
                   value={skippedSlipsReason}
@@ -941,7 +941,7 @@ export default function CloseDayWizardPage() {
                               : "bg-[#DCFCE7] text-[#15803D]"
                           }`}
                         >
-                          {isPending ? "⚠ Check karein" : "✓ Checked"}
+                          {isPending ? "⚠ Please Check" : "✓ Checked"}
                         </span>
                         <MoneyText value={v.total_amount} size="md" />
                       </div>
@@ -959,7 +959,7 @@ export default function CloseDayWizardPage() {
             <div>
               <h2 className="text-[20px] font-bold text-[#111827]">3. UPI, Card, Kharcha aur Bank</h2>
               <p className="text-sm text-[#4B5563]">
-                Machine settlement total daalein aur farak check karein.
+                Enter machine settlement totals and check any difference.
               </p>
             </div>
 
@@ -1041,7 +1041,7 @@ export default function CloseDayWizardPage() {
               <div>
                 <h2 className="text-[20px] font-bold text-[#111827]">4. Cash Ginti (Blind Count)</h2>
                 <p className="text-sm text-[#4B5563]">
-                  Pehle note aur sikke ginein. Expected cash ginti save karne ke baad dikhega.
+                  Count notes and coins first. Expected cash is revealed only after saving the count.
                 </p>
               </div>
               <div className="text-right">
@@ -1123,7 +1123,7 @@ export default function CloseDayWizardPage() {
                     fullWidth
                     onClick={() => setCashCountSaved(true)}
                   >
-                    Cash ginti save karein
+                    Save Cash Count
                   </BigButton>
                 ) : (
                   <BigButton
@@ -1131,7 +1131,7 @@ export default function CloseDayWizardPage() {
                     fullWidth
                     onClick={() => setCashCountSaved(false)}
                   >
-                    Dobara ginein
+                    Recount Cash
                   </BigButton>
                 )}
               </div>
@@ -1146,31 +1146,31 @@ export default function CloseDayWizardPage() {
                     <MoneyText value={expectedCashFromBackend} size="kpi" />
                   </div>
                   <div>
-                    <p className="text-xs text-[#4B5563]">Ginti (Counted)</p>
+                    <p className="text-xs text-[#4B5563]">Counted</p>
                     <MoneyText value={countedCash} size="kpi" />
                   </div>
                   <div>
-                    <p className="text-xs text-[#4B5563]">Farak</p>
+                    <p className="text-xs text-[#4B5563]">Difference</p>
                     <MoneyText value={drawerVariance} size="kpi" colorBySign />
                   </div>
                 </div>
 
                 {drawerVariance !== null && Math.abs(drawerVariance) <= 50 ? (
-                  <StatusBanner tone="good" title="Cash hisaab bilkul mil raha hai." />
+                  <StatusBanner tone="good" title="Cash count matches expected cash." />
                 ) : (
                   <div className="space-y-2">
                     <StatusBanner
                       tone={drawerVariance !== null && drawerVariance < 0 ? "problem" : "warning"}
                       title={
                         drawerVariance !== null && drawerVariance < 0
-                          ? `${formatWholeCurrency(Math.abs(drawerVariance))} kam hai. Dobara ginein / Reason likhein.`
-                          : `${formatWholeCurrency(Math.abs(drawerVariance ?? 0))} zyada hai. Dobara ginein / Reason likhein.`
+                          ? `${formatWholeCurrency(Math.abs(drawerVariance))} short. Recount or enter a reason.`
+                          : `${formatWholeCurrency(Math.abs(drawerVariance ?? 0))} excess. Recount or enter a reason.`
                       }
                     />
                     <Input
                       value={closingNotes}
                       onChange={(e) => setClosingNotes(e.target.value)}
-                      placeholder="Reason / Staff ke naam likhein (kisi par apne-aap nahi chadhaya jayega)..."
+                      placeholder="Enter reason / staff note (never auto-assigned to staff)..."
                       className="h-11 bg-white"
                     />
                   </div>
@@ -1184,9 +1184,9 @@ export default function CloseDayWizardPage() {
         {step === 5 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-[20px] font-bold text-[#111827]">5. Final Check &amp; Hisaab Band</h2>
+              <h2 className="text-[20px] font-bold text-[#111827]">5. Final Check &amp; Close Day</h2>
               <p className="text-sm text-[#4B5563]">
-                Server calculation ke saath poora hisaab verify karein aur lock karein.
+                Verify the server calculation and lock the day.
               </p>
             </div>
 
@@ -1195,13 +1195,13 @@ export default function CloseDayWizardPage() {
               <div className="rounded-[14px] border border-[#D1D5DB] bg-[#F9FAFB] p-4 space-y-2 text-sm">
                 <h3 className="font-bold text-[#111827] mb-2">Expected Cash Equation (Backend)</h3>
                 {[
-                  { label: "+ Subah Opening Float", val: snapshot.cash_proof.opening_float },
-                  { label: "+ Aaj Cash Fuel + Unbilled Meter Sales", val: snapshot.cash_proof.cash_fuel_sales },
-                  { label: "+ Any Cash Income", val: snapshot.cash_proof.cash_other_income },
-                  { label: "+ Udhaar Vasooli (Cash only)", val: snapshot.cash_proof.cash_payments_received },
-                  { label: "− Cash Kharcha", val: -snapshot.cash_proof.cash_expenses },
-                  { label: "− Bank mein Jama Cash", val: -snapshot.cash_proof.cash_bank_deposits },
-                  { label: "− Kal ke liye Float", val: -(Number(cashToNextDay) || 0) },
+                  { label: "+ Opening Float", val: snapshot.cash_proof.opening_float },
+                  { label: "+ Cash Fuel + Unbilled Meter Sales", val: snapshot.cash_proof.cash_fuel_sales },
+                  { label: "+ Other Cash Income", val: snapshot.cash_proof.cash_other_income },
+                  { label: "+ Credit Collections (Cash only)", val: snapshot.cash_proof.cash_payments_received },
+                  { label: "− Cash Expenses", val: -snapshot.cash_proof.cash_expenses },
+                  { label: "− Cash Deposited to Bank", val: -snapshot.cash_proof.cash_bank_deposits },
+                  { label: "− Float for Tomorrow", val: -(Number(cashToNextDay) || 0) },
                 ].map((row) => (
                   <div key={row.label} className="flex items-center justify-between">
                     <span className="text-[#4B5563]">{row.label}</span>
@@ -1215,7 +1215,7 @@ export default function CloseDayWizardPage() {
                   <MoneyText value={expectedCashFromBackend} size="kpi" />
                 </div>
                 <p className="text-xs text-[#4B5563] pt-1">
-                  Note: UPI + Card dues recovery ({formatWholeCurrency(snapshot.digital_collections.credit_payments_digital)}) bank mein alag dikhti hai — dobara minus nahi hoti.
+                  Note: UPI + Card dues recovery ({formatWholeCurrency(snapshot.digital_collections.credit_payments_digital)}) goes directly to bank and is not subtracted twice.
                 </p>
               </div>
             )}
@@ -1240,7 +1240,7 @@ export default function CloseDayWizardPage() {
                 onClick={() => setConfirmLockOpen(true)}
                 icon={<Lock size={20} />}
               >
-                {draft.already_closed ? "Hisaab Locked Hai" : "Hisaab Band Karein (Lock)"}
+                {draft.already_closed ? "Day Locked" : "Close & Lock Day"}
               </BigButton>
 
               <a
@@ -1292,7 +1292,7 @@ export default function CloseDayWizardPage() {
       <ConfirmSheet
         open={confirmLockOpen}
         onOpenChange={setConfirmLockOpen}
-        title="Hisaab band aur lock karein?"
+        title="Close and lock the day?"
         description={`Tarikh ${selectedDate}: Ginti ${formatWholeCurrency(countedCash)}${
           expectedCashFromBackend !== null
             ? ` · Expected ${formatWholeCurrency(expectedCashFromBackend)}`
@@ -1300,7 +1300,7 @@ export default function CloseDayWizardPage() {
         }`}
         consequenceNote="Lock karne ke baad is tarikh ki nayi entry band ho jayegi. Dubara kholna sirf Admin reason dekar kar sakta hai."
         tone={drawerVariance !== null && Math.abs(drawerVariance) > 50 ? "warning" : "good"}
-        confirmLabel="Hisaab Band Karein"
+        confirmLabel="Close & Lock Day"
         loading={lockDayMutation.isPending}
         onConfirm={() => lockDayMutation.mutate()}
       />
@@ -1310,8 +1310,8 @@ export default function CloseDayWizardPage() {
         open={confirmReopenOpen}
         onOpenChange={setConfirmReopenOpen}
         title="Band hisaab dubara kholein (Admin)?"
-        description="Bank sync aur auto-cash entry reverse ho jayegi taaki aap sudhaar kar sakein."
-        consequenceNote="Agle din ke opening float aur meter readings zaroor check karein."
+        description="Bank sync and auto-cash entries will be reversed so you can make corrections."
+        consequenceNote="Be sure to verify next day's opening float and meter readings."
         tone="warning"
         confirmLabel="Reopen Karein"
         loading={reopenMutation.isPending}

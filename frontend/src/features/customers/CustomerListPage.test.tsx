@@ -167,7 +167,7 @@ describe("CustomerListPage (Phase 4 Udhaar Cards)", () => {
     expect(buttons[0].textContent).toContain("Sharma Logistics");
 
     // Search by last 4 digits of Sharma Logistics' truck "8910"
-    const searchInput = screen.getByLabelText("Search udhaar parties");
+    const searchInput = screen.getByLabelText("Search credit parties");
     fireEvent.change(searchInput, { target: { value: "8910" } });
 
     await waitFor(() => {
@@ -184,26 +184,26 @@ describe("CustomerListPage (Phase 4 Udhaar Cards)", () => {
     expect(decodeURIComponent(sharmaHref)).toContain("sharmafuel@okaxis");
     expect(decodeURIComponent(sharmaHref)).toContain("34,500");
 
-    const payButtons = screen.getAllByRole("button", { name: /^Paisa mila$/i });
+    const payButtons = screen.getAllByRole("button", { name: /^Receive Payment$/i });
     fireEvent.click(payButtons[0]);
 
     await waitFor(() => {
-      expect(screen.getByText(/Paisa mila — Sharma Logistics/i)).toBeTruthy();
+      expect(screen.getByText(/Receive Payment — Sharma Logistics/i)).toBeTruthy();
     });
   });
 
-  it("shows 'Manager se poochein' and blocks over-limit credit for OPERATOR", async () => {
+  it("shows 'Ask Manager for Approval' and blocks over-limit credit for OPERATOR", async () => {
     mockRole = "OPERATOR";
     renderPage();
 
-    const creditBtns = await screen.findAllByRole("button", { name: /^Udhaar diya$/i });
+    const creditBtns = await screen.findAllByRole("button", { name: /^Give Credit$/i });
     fireEvent.click(creditBtns[0]);
 
     const amtInput = await screen.findByPlaceholderText("e.g. 2000");
     fireEvent.change(amtInput, { target: { value: "1000" } });
 
-    expect(screen.getByText(/Manager se poochein/i)).toBeTruthy();
-    const saveBtn = screen.getByRole("button", { name: /Udhaar save karein/i }) as HTMLButtonElement;
+    expect(screen.getByText(/Ask Manager for Approval/i)).toBeTruthy();
+    const saveBtn = screen.getByRole("button", { name: /Save Credit/i }) as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(true);
   });
 });

@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useLanguage } from "@/i18n/LanguageContext";
 import { findGuideForPath, PAGE_GUIDES } from "./guideData";
 
 interface Props {
@@ -19,7 +18,6 @@ interface Props {
 export function InstructorDrawer({ open, onClose }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { lang } = useLanguage();
 
   const currentGuide = findGuideForPath(location.pathname);
   const [selectedGuidePath, setSelectedGuidePath] = useState(currentGuide.path);
@@ -35,7 +33,7 @@ export function InstructorDrawer({ open, onClose }: Props) {
 
   const activeGuide =
     PAGE_GUIDES.find((g) => g.path === selectedGuidePath) || currentGuide;
-  const isHi = lang === "hi";
+  const isHi = false;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>

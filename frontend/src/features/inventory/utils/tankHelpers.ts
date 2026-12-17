@@ -89,15 +89,15 @@ export function classifyDipVariance(
   const absPct = (absL / denom) * 100;
   const signedPct = (safeVar / denom) * 100;
   const litersRounded = Math.round(absL);
-  const dirWord = safeVar < 0 ? "kam" : "zyada";
+  const dirWord = safeVar < 0 ? "short" : "excess";
 
   if (absPct >= 4.0) {
     return {
       severity: "TURANT",
       bannerTone: "problem",
-      badgeText: "⛔ Turant dekhein",
-      title: "Farak limit se zyada. Malik aur company officer ko batayein.",
-      detail: `${fuelLabel} mein ${litersRounded.toLocaleString("en-IN")} L (${absPct.toFixed(1)}%) ${dirWord} dikh raha hai — MDG 4% line paar hai. Variance alert leak ka saboot nahi hai; pehle dip, meter aur delivery dobara check karein.`,
+      badgeText: "⛔ Urgent Check",
+      title: "Variance exceeds limit. Inform owner and oil company officer.",
+      detail: `${fuelLabel} is ${litersRounded.toLocaleString("en-IN")} L (${absPct.toFixed(1)}%) ${dirWord} — above the MDG 4% line. A variance alert is not proof of a leak; recheck dip, meter readings, and deliveries first.`,
       varianceLiters: safeVar,
       variancePercent: Number(signedPct.toFixed(2)),
     };
@@ -107,9 +107,9 @@ export function classifyDipVariance(
     return {
       severity: "DHYAAN",
       bannerTone: "warning",
-      badgeText: "⚠ Dhyaan dein",
-      title: `${fuelLabel} ${litersRounded.toLocaleString("en-IN")} L ${dirWord} dikh raha hai. Dip dobara lein.`,
-      detail: `Book stock se ${absPct.toFixed(2)}% farak hai (warning threshold ${earlyThresholdPercent}%). Dubara dip lekar check karein.`,
+      badgeText: "⚠ Check Dip",
+      title: `${fuelLabel} shows ${litersRounded.toLocaleString("en-IN")} L ${dirWord}. Please retake dip.`,
+      detail: `Book stock differs by ${absPct.toFixed(2)}% (early warning threshold ${earlyThresholdPercent}%). Retake physical dip to confirm.`,
       varianceLiters: safeVar,
       variancePercent: Number(signedPct.toFixed(2)),
     };
@@ -118,9 +118,9 @@ export function classifyDipVariance(
   return {
     severity: "THEEK",
     bannerTone: "good",
-    badgeText: "✅ Theek",
-    title: "Hisaab aur dip mil rahe hain.",
-    detail: `Farak sirf ${absL.toFixed(1)} L (${absPct.toFixed(2)}%) hai — normal range ke andar.`,
+    badgeText: "✅ OK",
+    title: "Books and physical dip match.",
+    detail: `Difference is ${absL.toFixed(1)} L (${absPct.toFixed(2)}%), within normal range.`,
     varianceLiters: safeVar,
     variancePercent: Number(signedPct.toFixed(2)),
   };

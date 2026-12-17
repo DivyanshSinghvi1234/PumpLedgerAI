@@ -85,12 +85,12 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
     onSuccess: (_, vars) => {
       toast.success(
         vars.water_dip_mm > 0
-          ? "Saved — ⚠ Water dip 0 se zyada hai, tank drain check karein!"
-          : "Subah density & dip save ho gaya."
+          ? "Saved — ⚠ Water dip is above 0 mm, inspect and drain tank!"
+          : "Morning density & dip saved."
       );
       queryClient.invalidateQueries({ queryKey: ["morning-check", checkDate] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.detail || "Save nahi ho paya."),
+    onError: (err: any) => toast.error(err?.response?.data?.detail || "Could not save density check."),
   });
 
   const saveNozzleMutation = useMutation({
@@ -105,15 +105,15 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
     },
     onSuccess: (row: NozzleMorningRow) => {
       if (row.action_required === "STOP_NOZZLE") {
-        toast.error("⛔ Nozzle band karein! 5L test fail ya W&M seal problem hai.");
+        toast.error("⛔ Stop Nozzle! 5L test failed or W&M seal problem detected.");
       } else if (row.action_required === "RECALIBRATE_15D") {
-        toast.warning("⚠ 10–25 ml farak: 15 din mein recalibration zaroori hai.");
+        toast.warning("⚠ 10–25 ml variance: recalibration required within 15 days.");
       } else {
-        toast.success("5L test aur W&M seal check save ho gaya.");
+        toast.success("5L test and W&M seal check saved.");
       }
       queryClient.invalidateQueries({ queryKey: ["morning-check", checkDate] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.detail || "Save nahi ho paya."),
+    onError: (err: any) => toast.error(err?.response?.data?.detail || "Could not save nozzle test."),
   });
 
   const handleDownloadCsv = async () => {
@@ -129,7 +129,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
       a.click();
       URL.revokeObjectURL(url);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Register export fail hua.");
+      toast.error(err?.response?.data?.detail || "Register export failed.");
     }
   };
 
@@ -139,11 +139,11 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
       <div className="space-y-3">
         <StatusBanner
           tone="problem"
-          title="Subah check load nahi ho paya"
-          description="Server se density data nahi mila — dobara try karein."
+          title="Unable to load Morning Check"
+          description="Could not fetch density data from server — please retry."
         />
         <BigButton variant="secondary" size="md" onClick={() => refetch()}>
-          Dobara try karein
+          Retry
         </BigButton>
       </div>
     );
@@ -156,10 +156,10 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
         <div>
           <h2 className="text-lg font-bold text-[#111827] flex items-center gap-2">
             <ShieldCheck size={20} className="text-[#C2410C]" />
-            Subah Check &amp; Density Register (MDG 2024)
+            Morning Check &amp; Density Register (MDG 2024)
           </h2>
           <p className="text-xs text-[#4B5563] mt-0.5">
-            Har subah 10:00 AM se pehle reference density, product/water dip, 5L nozzle measure aur W&amp;M seal check zaroori hai.
+            Record reference density, product/water dip, 5L nozzle measure, and W&amp;M seal check every morning before 10:00 AM.
           </p>
         </div>
 
@@ -183,26 +183,26 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
           tone={data.is_past_10am_ist ? "problem" : "warning"}
           title={
             data.is_past_10am_ist
-              ? `10:00 AM beet chuka — ${data.tanks_total - data.tanks_logged} tank ki Subah Density baaki hai!`
-              : `Subah Check Reminder: ${data.tanks_total - data.tanks_logged} tank ki density 10:00 AM se pehle bharein`
+              ? `Past 10:00 AM — Morning Density pending for ${data.tanks_total - data.tanks_logged} tank(s)!`
+              : `Morning Check Reminder: record density for ${data.tanks_total - data.tanks_logged} tank(s) before 10:00 AM`
           }
-          description="MDG 2024 ke mutabik reference density na record karna major irregularity maana jata hai."
+          description="Under MDG 2024, missing morning reference density is classified as a major irregularity."
         />
       )}
 
       {data.any_stop_nozzle && (
         <StatusBanner
           tone="problem"
-          title="Nozzle Band Karein!"
-          description="Ek ya zyada nozzle 5 L measure mein ±25 ml se bahar hai ya W&M seal mein problem hai. Delivery rok kar report karein."
+          title="Stop Nozzle Immediately!"
+          description="One or more nozzles exceeded ±25 ml on the 5L measure or have a broken W&M seal. Halt sales and report."
         />
       )}
 
       {data.any_water_detected && (
         <StatusBanner
           tone="problem"
-          title="Tank mein paani (Water Dip > 0 mm) mila!"
-          description="Turant water drain check karein."
+          title="Water detected in tank (Water Dip > 0 mm)!"
+          description="Inspect and drain water before dispensing."
         />
       )}
 
@@ -210,7 +210,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
       <div className="space-y-3">
         <h3 className="text-base font-bold text-[#111827] flex items-center gap-2">
           <Droplets size={18} className="text-[#C2410C]" />
-          1. Tank Morning Density @ 15°C &amp; Dip ({data.tanks_logged}/{data.tanks_total} poore)
+          1. Tank Morning Density @ 15°C &amp; Dip ({data.tanks_logged}/{data.tanks_total} completed)
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -245,7 +245,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
                           : "bg-[#FEF3C7] text-[#92400E]"
                       }`}
                     >
-                      {t.is_before_10am ? "✓ 10 AM se pehle" : "⚠ Late entry"}
+                      {t.is_before_10am ? "✓ Before 10 AM" : "⚠ Late entry"}
                     </span>
                   ) : (
                     <span className="rounded-full bg-[#FEF3C7] px-2.5 py-1 text-xs font-bold text-[#92400E]">
@@ -326,7 +326,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
                       onClick={() => {
                         const d15 = Number(draft.density15);
                         if (!Number.isFinite(d15) || d15 <= 500) {
-                          toast.error("Sahi Density @ 15°C (e.g. 745 ya 830) daalein.");
+                          toast.error("Enter a valid Density @ 15°C (e.g. 745 or 830).");
                           return;
                         }
                         saveDensityMutation.mutate({
@@ -355,7 +355,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
       <div className="space-y-3">
         <h3 className="text-base font-bold text-[#111827] flex items-center gap-2">
           <Gauge size={18} className="text-[#C2410C]" />
-          2. 5-Litre Nozzle Test &amp; W&amp;M Seal ({data.nozzles_logged}/{data.nozzles_total} poore)
+          2. 5-Litre Nozzle Test &amp; W&amp;M Seal ({data.nozzles_logged}/{data.nozzles_total} completed)
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -388,10 +388,10 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
                       }`}
                     >
                       {n.action_required === "STOP_NOZZLE"
-                        ? "⛔ Band karein"
+                        ? "⛔ Stop Nozzle"
                         : n.action_required === "RECALIBRATE_15D"
                           ? "⚠ 15d Recalibrate"
-                          : "✓ Theek"}
+                          : "✓ OK"}
                     </span>
                   ) : (
                     <span className="rounded-full bg-[#F5F6F8] px-2.5 py-0.5 text-xs font-semibold text-[#4B5563]">
@@ -403,7 +403,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-xs font-semibold text-[#4B5563] block mb-1">
-                      5L Farak (ml)
+                      5L Variance (ml)
                     </label>
                     <input
                       type="number"
@@ -422,7 +422,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
                       onChange={(e) => updateDraft({ seal: e.target.value as "INTACT" | "PROBLEM" })}
                       className="w-full min-h-[44px] rounded-[10px] border border-[#D1D5DB] px-2 text-xs font-bold"
                     >
-                      <option value="INTACT">✓ Intact (Theek)</option>
+                      <option value="INTACT">✓ Intact (OK)</option>
                       <option value="PROBLEM">⛔ Problem / Broken</option>
                     </select>
                   </div>
@@ -442,7 +442,7 @@ export default function MorningCheckTab({ isAdminOrManager }: { isAdminOrManager
                   }
                   className="w-full"
                 >
-                  <CheckCircle2 size={15} /> Test Save Karein
+                  <CheckCircle2 size={15} /> Save Test
                 </BigButton>
               </div>
             );

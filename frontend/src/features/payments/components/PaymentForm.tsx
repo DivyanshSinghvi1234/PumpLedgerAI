@@ -198,14 +198,14 @@ export default function PaymentForm({
           : mode;
     const paidFmt = formatCurrency(amt);
     if (balance === null) {
-      return `${custName || "Party"} se ${paidFmt} ${modeLabel} mila.`;
+      return `Received ${paidFmt} (${modeLabel}) from ${custName || "Party"}.`;
     }
     const remaining = balance - amt;
     if (remaining < -0.01) {
       const adv = formatCurrency(Math.abs(remaining));
-      return `${custName || "Party"} se ${paidFmt} ${modeLabel} mila. ${adv} advance rahega. Theek?`;
+      return `Received ${paidFmt} (${modeLabel}) from ${custName || "Party"}. ${adv} will stay as advance. Confirm?`;
     }
-    return `${custName || "Party"} se ${paidFmt} ${modeLabel} mila. Baaki ${formatCurrency(Math.max(0, remaining))} rahega.`;
+    return `Received ${paidFmt} (${modeLabel}) from ${custName || "Party"}. Remaining due: ${formatCurrency(Math.max(0, remaining))}.`;
   }
 
   function submitForm(
@@ -305,8 +305,8 @@ export default function PaymentForm({
           <div className="col-span-1 sm:col-span-2">
             <StatusBanner
               tone="warning"
-              title={`${formatCurrency(totalAmt - customerBalance)} advance rahega. Theek?`}
-              description={`Customer baaki ${formatCurrency(customerBalance)} hai — extra paisa unallocated advance mein jayega.`}
+              title={`${formatCurrency(totalAmt - customerBalance)} will stay as advance credit. Confirm?`}
+              description={`Customer due is ${formatCurrency(customerBalance)} — extra amount will be recorded as unallocated advance.`}
             />
           </div>
         )}
@@ -316,7 +316,7 @@ export default function PaymentForm({
             <StatusBanner
               tone={customerBalance !== null && totalAmt > customerBalance ? "warning" : "good"}
               title={buildPaymentConfirmSummary(customerName, totalAmt, paymentMode, customerBalance)}
-              description="Purane bills FIFO order mein apne-aap settle honge."
+              description="Older unpaid bills will be settled automatically in FIFO order."
             />
           </div>
         )}
@@ -430,7 +430,7 @@ export default function PaymentForm({
         onOpenChange={(isOpen) => {
           if (!isOpen) setPendingSubmit(null);
         }}
-        title="Paisa mila — pakka karein"
+        title="Confirm Payment"
         description={
           pendingSubmit
             ? buildPaymentConfirmSummary(
@@ -441,14 +441,14 @@ export default function PaymentForm({
               )
             : ""
         }
-        consequenceNote="Purane credit bills FIFO se settle honge. Galat entry hone par Payments list se reverse kar sakte hain."
+        consequenceNote="Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
         tone={
           pendingSubmit && customerBalance !== null && pendingSubmit.amount > customerBalance
             ? "warning"
             : "good"
         }
-        confirmLabel="Haan, save karein"
-        cancelLabel="Wapas jayein"
+        confirmLabel="Confirm & Save"
+        cancelLabel="Go back"
         loading={loading}
         onConfirm={confirmPostPayment}
       />

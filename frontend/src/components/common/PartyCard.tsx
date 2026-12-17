@@ -73,14 +73,14 @@ export function PartyCard({
                     : "bg-[#FEF3C7] text-[#92400E]"
                 )}
               >
-                {overdueDays} din se
+                {overdueDays}d overdue
               </span>
             )}
           </div>
         </div>
 
         <div className="text-right shrink-0">
-          <p className="text-xs font-medium text-[#4B5563]">Baaki</p>
+          <p className="text-xs font-medium text-[#4B5563]">Due</p>
           <MoneyText
             value={balance}
             size="kpi"
@@ -117,7 +117,7 @@ export function PartyCard({
               onClick={onGiveCredit}
               className="flex-1 min-h-[48px] rounded-[12px] bg-[#FEE2E2] text-[#B91C1C] border border-[#B91C1C]/25 px-3 text-sm font-bold hover:bg-[#FECACA] transition cursor-pointer"
             >
-              Udhaar diya
+              Give Credit
             </button>
           )}
           {onReceivePayment && (
@@ -126,7 +126,7 @@ export function PartyCard({
               onClick={onReceivePayment}
               className="flex-1 min-h-[48px] rounded-[12px] bg-[#15803D] text-white px-3 text-sm font-bold hover:bg-[#166534] transition cursor-pointer"
             >
-              Paisa mila
+              Receive Payment
             </button>
           )}
           {whatsappHref && (

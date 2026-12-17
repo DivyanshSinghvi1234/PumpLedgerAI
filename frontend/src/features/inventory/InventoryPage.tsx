@@ -36,7 +36,7 @@ export default function InventoryPage() {
         dataTour="inventory-tabs"
         tabs={[
           { key: "tanks", label: "Tanks & Stock", icon: <Fuel className="h-4 w-4" /> },
-          { key: "morning", label: "Subah Check & Density", icon: <ShieldCheck className="h-4 w-4" /> },
+          { key: "morning", label: "Morning Check & Density", icon: <ShieldCheck className="h-4 w-4" /> },
           { key: "deliveries", label: "Tanker Deliveries", icon: <Truck className="h-4 w-4" /> },
           { key: "setup", label: "Prices & Nozzles", icon: <Tag className="h-4 w-4" /> },
         ]}

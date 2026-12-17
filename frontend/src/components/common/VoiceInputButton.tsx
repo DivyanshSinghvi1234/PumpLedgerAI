@@ -15,7 +15,7 @@ interface Props {
  * NEVER auto-submits — callers only pre-fill fields and ask user to confirm visually.
  */
 export function VoiceInputButton({ onParsed, className = "" }: Props) {
-  const { lang } = useLanguage();
+  const { } = useLanguage();
   const [listening, setListening] = useState(false);
   const [fallbackOpen, setFallbackOpen] = useState(false);
   const [draftSpeech, setDraftSpeech] = useState("");
@@ -34,7 +34,7 @@ export function VoiceInputButton({ onParsed, className = "" }: Props) {
 
     try {
       const recognition = new SpeechRecognitionCtor();
-      recognition.lang = lang === "en" ? "en-IN" : "hi-IN";
+      recognition.lang = "en-IN";
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
 
@@ -45,7 +45,7 @@ export function VoiceInputButton({ onParsed, className = "" }: Props) {
         const text = event?.results?.[0]?.[0]?.transcript ?? "";
         if (text) {
           const parsed = parseVoiceSlipTranscript(text);
-          setStatusNote(`Suna: "${text}"`);
+          setStatusNote(`Heard: "${text}"`);
           onParsed(parsed);
         }
         setListening(false);
@@ -80,12 +80,12 @@ export function VoiceInputButton({ onParsed, className = "" }: Props) {
           }`}
         >
           {listening ? <MicOff size={15} /> : <Mic size={15} />}
-          {listening ? "Sun rahe hain..." : "Bolkar Bharein (Mic)"}
+          {listening ? "Listening..." : "Voice Fill (Mic)"}
         </button>
 
         {!SpeechRecognitionCtor && (
           <span className="text-[11px] text-[#4B5563]">
-            Phone keyboard ka mic bhi use kar sakte hain
+            You can also use your phone keyboard mic
           </span>
         )}
       </div>
@@ -93,15 +93,15 @@ export function VoiceInputButton({ onParsed, className = "" }: Props) {
       {statusNote && (
         <StatusBanner
           tone="warning"
-          title="Check karein — Voice se fields bhare gaye hain"
-          description={`${statusNote}. Save dabane se pehle sab milayein.`}
+          title="Please check — fields pre-filled from voice"
+          description={`${statusNote}. Review all fields before saving.`}
         />
       )}
 
       {fallbackOpen && (
         <div className="rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] p-3 space-y-2">
           <p className="text-xs font-semibold text-[#111827]">
-            Bolein ya type karein (keyboard mic dabayein):
+            Speak or type (or use keyboard mic):
           </p>
           <div className="flex gap-2">
             <input
@@ -116,7 +116,7 @@ export function VoiceInputButton({ onParsed, className = "" }: Props) {
               onClick={() => {
                 if (!draftSpeech.trim()) return;
                 const parsed = parseVoiceSlipTranscript(draftSpeech);
-                setStatusNote(`Bhara: "${draftSpeech.trim()}"`);
+                setStatusNote(`Filled: "${draftSpeech.trim()}"`);
                 onParsed(parsed);
                 setDraftSpeech("");
                 setFallbackOpen(false);

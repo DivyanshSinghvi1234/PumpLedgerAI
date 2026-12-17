@@ -53,7 +53,7 @@ export default function ReceivePaymentDialog({
     <ResponsiveSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={defaultValues?.customer_name ? `Paisa mila — ${defaultValues.customer_name}` : "Receive Payment"}
+      title={defaultValues?.customer_name ? `Receive Payment — ${defaultValues.customer_name}` : "Receive Payment"}
       dialogClassName="max-w-3xl bg-card p-6 shadow-xl"
     >
       <PaymentForm

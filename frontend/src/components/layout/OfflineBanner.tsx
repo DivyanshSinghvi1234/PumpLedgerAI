@@ -44,7 +44,7 @@ export default function OfflineBanner() {
         className="px-4 py-2 text-xs font-semibold flex items-center gap-2 bg-[#DCFCE7] text-[#15803D] border-b border-[#15803D]/25"
       >
         <CheckCircle2 size={16} />
-        <span>✓ Server par gaya ({justSyncedCount} entry synced)</span>
+        <span>✓ Synced to server ({justSyncedCount} {justSyncedCount === 1 ? "entry" : "entries"})</span>
       </div>
     );
   }
@@ -66,14 +66,14 @@ export default function OfflineBanner() {
           <>
             <WifiOff size={16} className="shrink-0" />
             <span>
-              <strong>Phone mein saved</strong> — Net nahi hai. {pendingCount} slip/entry server par bhejna baaki hai.
+              <strong>Saved on device</strong> — Offline. {pendingCount} pending {pendingCount === 1 ? "entry" : "entries"} waiting to sync.
             </span>
           </>
         ) : pausedAuthCount > 0 ? (
           <>
             <AlertTriangle size={16} className="shrink-0" />
             <span>
-              ⚠ Phone mein saved ({pendingCount}). Sync ke liye dobara login karein.
+              ⚠ Saved on device ({pendingCount}). Please log in again to sync.
             </span>
             <Link to="/login" className="underline font-bold">
               Login
@@ -83,14 +83,14 @@ export default function OfflineBanner() {
           <>
             <AlertTriangle size={16} className="shrink-0" />
             <span>
-              ⚠ Phone mein saved: {pendingCount} entry ({pausedPumpCount} pump switch / {failedCount} check karein).
+              ⚠ Saved on device: {pendingCount} entries ({pausedPumpCount} pump switched / {failedCount} failed).
             </span>
           </>
         ) : (
           <>
             <CheckCircle2 size={16} className="shrink-0" />
             <span>
-              ✓ Net chalu hai. {pendingCount} Phone mein saved entry bhejne ke liye taiyar.
+              ✓ Back online. {pendingCount} saved {pendingCount === 1 ? "entry" : "entries"} ready to sync.
             </span>
           </>
         )}
@@ -105,7 +105,7 @@ export default function OfflineBanner() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C2410C] text-white hover:bg-[#9A3412] transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw size={12} className={isSyncing ? "animate-spin" : ""} />
-            {isSyncing ? "Bhej rahe hain..." : "Server par bhejein"}
+            {isSyncing ? "Syncing..." : "Sync to Server"}
           </button>
           {failedCount > 0 && (
             <button

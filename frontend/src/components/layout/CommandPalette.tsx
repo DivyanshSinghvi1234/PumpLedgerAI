@@ -15,7 +15,7 @@ const QUICK_NAV = [
   { label: "Slips & Camera Scan", path: "/dashboard/slips" },
   { label: "Quick Manual Slip", path: "/dashboard/slips?tab=quick" },
   { label: "Stored Slips & Invoices", path: "/dashboard/slips?tab=list" },
-  { label: "Credit Customers (Udhaar)", path: "/dashboard/customers" },
+  { label: "Credit Customers", path: "/dashboard/customers" },
   { label: "Vehicles", path: "/dashboard/customers?tab=vehicles" },
   { label: "Payments Received (Paisa Mila)", path: "/dashboard/customers?tab=payments" },
   { label: "Tank & Tanker (Inventory)", path: "/dashboard/inventory" },
@@ -128,7 +128,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                 className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-left cursor-pointer"
               >
                 <Sun size={14} className="text-amber-500" />
-                {sunlightMode ? "Disable Dhoop Mode" : "Enable Dhoop Mode"}
+                {sunlightMode ? "Disable Sunlight Mode" : "Enable Sunlight Mode"}
               </button>
               <button
                 type="button"

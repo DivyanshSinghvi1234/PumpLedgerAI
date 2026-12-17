@@ -311,11 +311,11 @@ export default function VoucherForm({
   ) {
 
     if (data.override_credit_limit && !canOverrideLimit) {
-      toast.error("Manager se poochein — limit exceed override keval Manager/Admin kar sakte hain.");
+      toast.error("Ask Manager for Approval — only Manager/Admin can override credit limits.");
       return;
     }
     if (data.override_credit_limit && !overrideReason.trim()) {
-      toast.error("Over-limit credit dene ka reason likhein.");
+      toast.error("Please enter a reason for overriding the credit limit.");
       return;
     }
 
@@ -388,21 +388,21 @@ export default function VoucherForm({
           <div className="rounded-xl border border-[#B91C1C]/35 bg-[#FEE2E2]/50 p-3 space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold text-[#B91C1C] cursor-pointer">
               <input type="checkbox" {...register("override_credit_limit")} />
-              Manager allow karein (Over limit udhaar)
+              Manager Override (Allow credit above limit)
             </label>
             <input
               type="text"
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
-              placeholder="Reason likhein (e.g. Owner se phone par baat hui)"
+              placeholder="Enter reason (e.g. Approved by owner over call)"
               className="w-full min-h-[40px] rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm text-[#111827]"
             />
           </div>
         ) : (
           <StatusBanner
             tone="problem"
-            title="Manager se poochein"
-            description="Party ki credit limit poori ho chuki hai. Manager ya Admin se approval lein."
+            title="Ask Manager for Approval"
+            description="Party credit limit has been reached. Please ask a Manager or Admin to approve."
           />
         )
       )}

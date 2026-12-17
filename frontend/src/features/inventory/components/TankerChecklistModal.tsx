@@ -78,7 +78,7 @@ function CheckRow({
                 : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#DCFCE7]"
             }`}
           >
-            <CheckCircle2 size={14} /> Theek
+            <CheckCircle2 size={14} /> OK
           </button>
           <button
             type="button"
@@ -94,7 +94,7 @@ function CheckRow({
           {onPhotoPick && (
             <label
               className="min-h-[42px] px-2.5 rounded-[10px] border border-[#D1D5DB] bg-white text-xs font-semibold text-[#4B5563] hover:bg-[#FFF7ED] flex items-center gap-1 cursor-pointer"
-              title="Photo lagayein"
+              title="Attach photo"
             >
               <Camera size={14} />
               <span className="hidden sm:inline">{photoName ? "✓" : "Photo"}</span>
@@ -263,10 +263,10 @@ export default function TankerChecklistModal({
         <DialogHeader>
           <DialogTitle className="text-[20px] font-bold text-[#111827] flex items-center gap-2">
             <Truck size={20} className="text-[#C2410C]" />
-            Gaadi Aayi — Tanker Unload Checklist
+            Tanker Unload Checklist
           </DialogTitle>
           <DialogDescription className="text-sm text-[#4B5563]">
-            MDG 2024 steps poore karke hi tank mein tel utarein. Koi step fail ho toh unloading rok kar call karein.
+            Complete all MDG 2024 checks before unloading. If any check fails, stop unloading and escalate.
           </DialogDescription>
         </DialogHeader>
 
@@ -275,16 +275,16 @@ export default function TankerChecklistModal({
             <div className="space-y-2">
               <StatusBanner
                 tone="problem"
-                title="Unloading rokein! Check fail hua hai."
+                title="Stop unloading! Check failed."
                 description={
                   !densityStatus.withinLimit
-                    ? `Density farak (${densityStatus.diff} kg/m³) ±3 kg/m³ limit se zyada hai. Unload mat karein — Malik aur OMC Sales Officer ko call karein.`
-                    : "Safety ya quality check fail mark hai. Samasya theek hone ya Sales Officer ki approval ke bina unload mat karein."
+                    ? `Density variance (${densityStatus.diff} kg/m³) exceeds the ±3 kg/m³ limit. Do not unload — call the Owner and OMC Sales Officer.`
+                    : "A safety or quality check failed. Do not unload until resolved or approved by the Sales Officer."
                 }
               />
               <div className="rounded-[12px] border border-[#B91C1C]/35 bg-[#FEE2E2]/50 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-[#B91C1C]">
                 <PhoneCall size={15} />
-                Call Escalation: Pump Malik (Owner) aur OMC Sales Officer se turant sampark karein.
+                Call Escalation: Contact Pump Owner and OMC Sales Officer immediately.
               </div>
             </div>
           )}
@@ -293,12 +293,12 @@ export default function TankerChecklistModal({
           <div className="space-y-2.5">
             <h3 className="text-sm font-bold text-[#111827] flex items-center gap-1.5">
               <ShieldCheck size={16} className="text-[#C2410C]" />
-              1. Tanker & Safety Checks (Sabhi 4 "Theek" zaroori hain)
+              1. Tanker & Safety Checks (All 4 must be marked "OK")
             </h3>
 
             <CheckRow
               label="1. Tanker number, seals, compartments & invoice quantity match"
-              hint="Gaadi number, lock seal aur bill ki quantity milayein"
+              hint="Verify truck number, lock seals, and invoice volume"
               value={sealMatch}
               onChange={setSealMatch}
               photoName={sealPhotoName}
@@ -306,19 +306,19 @@ export default function TankerChecklistModal({
             />
             <CheckRow
               label="2. Level ground, 10 min settling, earthing & fire extinguisher"
-              hint="Gaadi seedhi khadi ho, 10 minute settle hone dein, earthing wire lagayein"
+              hint="Park level, wait 10 minutes to settle, and connect earthing cable"
               value={safetyReady}
               onChange={setSafetyReady}
             />
             <CheckRow
-              label="3. Us tank ke sabhi nozzles par sales band ki"
-              hint="Unloading ke waqt iss tank se bikri band rakhein"
+              label="3. Sales stopped on all nozzles connected to this tank"
+              hint="Halt dispensing from the receiving tank during unloading"
               value={salesStopped}
               onChange={setSalesStopped}
             />
             <CheckRow
               label="4. Compartment dips & water-paste check clear"
-              hint="Paani aur kam tel check karein (water paste pink nahi hona chahiye)"
+              hint="Verify compartment dips and ensure water paste shows no water"
               value={waterClear}
               onChange={setWaterClear}
               photoName={waterPhotoName}
@@ -379,8 +379,8 @@ export default function TankerChecklistModal({
                 tone={densityStatus.withinLimit ? "good" : "problem"}
                 title={
                   densityStatus.withinLimit
-                    ? `Density farak ${densityStatus.diff >= 0 ? "+" : ""}${densityStatus.diff} kg/m³ — ±3 limit ke andar hai.`
-                    : `Density farak ${densityStatus.diff >= 0 ? "+" : ""}${densityStatus.diff} kg/m³ — ±3 kg/m³ se zyada!`
+                    ? `Density variance ${densityStatus.diff >= 0 ? "+" : ""}${densityStatus.diff} kg/m³ — within ±3 limit.`
+                    : `Density variance ${densityStatus.diff >= 0 ? "+" : ""}${densityStatus.diff} kg/m³ — exceeds ±3 kg/m³!`
                 }
               />
             )}
@@ -392,7 +392,7 @@ export default function TankerChecklistModal({
                   checked={driverDealerSigned}
                   onChange={(e) => setDriverDealerSigned(e.target.checked)}
                 />
-                Shortage par Driver & Dealer sign
+                Driver & Dealer signed for shortage
               </label>
               <label className="flex items-center gap-2 cursor-pointer font-semibold">
                 <input
@@ -400,7 +400,7 @@ export default function TankerChecklistModal({
                   checked={retentionSamples}
                   onChange={(e) => setRetentionSamples(e.target.checked)}
                 />
-                Retention sample (last 2 loads) rakha
+                Retention samples kept (last 2 loads)
               </label>
               <label className="flex items-center gap-2 cursor-pointer font-semibold">
                 <input
@@ -408,7 +408,7 @@ export default function TankerChecklistModal({
                   checked={post50LReminder}
                   onChange={(e) => setPost50LReminder(e.target.checked)}
                 />
-                50 L bikri ke baad nayi density leni hai
+                Record new tank density after 50 L dispensed
               </label>
             </div>
           </div>
@@ -421,7 +421,7 @@ export default function TankerChecklistModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-[#4B5563] block mb-1">Tank chunein</label>
+                <label className="text-xs font-semibold text-[#4B5563] block mb-1">Select Tank</label>
                 <select
                   value={tankUuid}
                   onChange={(e) => setTankUuid(e.target.value)}
@@ -589,7 +589,7 @@ export default function TankerChecklistModal({
                 type="text"
                 value={customRemarks}
                 onChange={(e) => setCustomRemarks(e.target.value)}
-                placeholder="Koi aur baat ho toh likhein..."
+                placeholder="Any additional notes..."
                 className="w-full min-h-[44px] rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm"
               />
             </div>
@@ -602,7 +602,7 @@ export default function TankerChecklistModal({
               onClick={() => onOpenChange(false)}
               className="sm:flex-1"
             >
-              Wapas jayein
+              Cancel
             </BigButton>
             <BigButton
               type="submit"
@@ -613,10 +613,10 @@ export default function TankerChecklistModal({
               className="sm:flex-1"
             >
               {anyFailedCheck
-                ? "Check Fail — Unload Roka Gaya"
+                ? "Check Failed — Unload Blocked"
                 : mandatoryPending
-                  ? "Pehle 4 Checks 'Theek' Karein"
-                  : "Unload Confirm & Stock Jodein"}
+                  ? "Mark All 4 Checks OK First"
+                  : "Confirm Unload & Add Stock"}
             </BigButton>
           </div>
         </form>

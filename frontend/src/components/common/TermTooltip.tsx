@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
-import { useLanguage } from "@/i18n/LanguageContext";
 
 const TERM_DEFINITIONS: Record<string, { en: string; hi: string }> = {
   "Opening Float": {
@@ -27,7 +26,6 @@ const TERM_DEFINITIONS: Record<string, { en: string; hi: string }> = {
 
 export function TermTooltip({ term }: { term: keyof typeof TERM_DEFINITIONS | string }) {
   const [open, setOpen] = useState(false);
-  const { lang } = useLanguage();
   const def = TERM_DEFINITIONS[term];
   if (!def) return null;
 
@@ -49,7 +47,7 @@ export function TermTooltip({ term }: { term: keyof typeof TERM_DEFINITIONS | st
       {open && (
         <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-56 rounded-lg border border-hairline bg-surface-1 p-2 text-[11px] font-normal text-ink shadow-xl z-50 leading-snug">
           <strong className="block text-fuel-amber mb-0.5">{term}</strong>
-          {lang === "hi" ? def.hi : def.en}
+          {def.en}
         </span>
       )}
     </span>

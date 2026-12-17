@@ -15,7 +15,6 @@ import {
   Truck,
   Users,
   Wallet,
-  X,
 } from "lucide-react";
 
 import Sidebar from "../components/layout/Sidebar";
@@ -31,7 +30,7 @@ import { usePreferences } from "@/lib/preferences";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function AppLayout() {
-  const { lang, setLang, t, needsLanguagePrompt, dismissLanguagePrompt } = useLanguage();
+  const { t } = useLanguage();
   const { role } = useCurrentUser();
   const isOperator = role === "OPERATOR";
   const isOwner = role === "ADMIN";
@@ -171,47 +170,6 @@ export default function AppLayout() {
           )}
 
           <main className="relative flex-1 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#F5F6F8] p-3.5 sm:p-5 lg:p-6">
-            {/* First-Launch Per-User Language Picker */}
-            {needsLanguagePrompt && (
-              <div
-                data-no-translate="true"
-                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#F97316]/40 bg-[#FFF7ED] px-4 py-3 text-sm text-[#111827] no-print"
-              >
-                <span className="font-semibold">
-                  अपनी भाषा चुनें / Bhasha chunein / Choose language:
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(
-                    [
-                      { code: "hi", label: "हिंदी" },
-                      { code: "hinglish", label: "Hinglish" },
-                      { code: "en", label: "English" },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      onClick={() => setLang(opt.code)}
-                      className={`min-h-[40px] rounded-xl px-4 text-sm font-bold border transition cursor-pointer ${
-                        lang === opt.code
-                          ? "bg-[#C2410C] text-white border-[#C2410C]"
-                          : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#FFEDD5]"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={dismissLanguagePrompt}
-                    aria-label="Dismiss language prompt"
-                    className="p-2 text-[#4B5563] hover:text-[#111827] cursor-pointer"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              </div>
-            )}
 
             {focusMode && (
               <button
@@ -278,7 +236,7 @@ export default function AppLayout() {
                 }
               >
                 <ReceiptText size={20} />
-                <span>Slip lo · पर्ची</span>
+                <span>New Slip</span>
               </NavLink>
 
               <NavLink
@@ -291,7 +249,7 @@ export default function AppLayout() {
                 }
               >
                 <Home size={20} />
-                <span>Meri shift · मेरी शिफ्ट</span>
+                <span>My Shift</span>
               </NavLink>
             </>
           ) : isOwner ? (
@@ -317,7 +275,7 @@ export default function AppLayout() {
                 }
               >
                 <Wallet size={19} />
-                <span>Paisa</span>
+                <span>Money</span>
               </NavLink>
               <NavLink
                 to="/dashboard/customers"
@@ -328,7 +286,7 @@ export default function AppLayout() {
                 }
               >
                 <Users size={19} />
-                <span>Udhaar</span>
+                <span>Credit</span>
               </NavLink>
               <NavLink
                 to="/dashboard/inventory"
@@ -339,7 +297,7 @@ export default function AppLayout() {
                 }
               >
                 <Fuel size={19} />
-                <span>Tank</span>
+                <span>Tanks</span>
               </NavLink>
               <button
                 type="button"
@@ -347,7 +305,7 @@ export default function AppLayout() {
                 className="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
               >
                 <Menu size={19} />
-                <span>Aur</span>
+                <span>More</span>
               </button>
             </>
           ) : (
@@ -362,7 +320,7 @@ export default function AppLayout() {
                 }
               >
                 <Home size={19} />
-                <span>Aaj</span>
+                <span>Today</span>
               </NavLink>
               <NavLink
                 to="/dashboard/customers"
@@ -373,7 +331,7 @@ export default function AppLayout() {
                 }
               >
                 <Users size={19} />
-                <span>Udhaar</span>
+                <span>Credit</span>
               </NavLink>
               <button
                 type="button"
@@ -392,7 +350,7 @@ export default function AppLayout() {
                 }
               >
                 <Fuel size={19} />
-                <span>Tank</span>
+                <span>Tanks</span>
               </NavLink>
               <button
                 type="button"
@@ -400,7 +358,7 @@ export default function AppLayout() {
                 className="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
               >
                 <Menu size={19} />
-                <span>Aur</span>
+                <span>More</span>
               </button>
             </>
           )}
@@ -415,11 +373,11 @@ export default function AppLayout() {
           </DialogHeader>
           <div className="grid grid-cols-1 gap-2.5 pt-2">
             {[
-              { label: "Slip photo", sub: "Camera / Upload slip", to: "/dashboard/slips", icon: Camera },
-              { label: "Udhaar diya", sub: "Credit sale entry", to: "/dashboard/slips?tab=quick", icon: ReceiptText },
-              { label: "Paisa mila", sub: "Record payment received", to: "/dashboard/customers?tab=payments", icon: Wallet },
-              { label: "Kharcha", sub: "Daily register expense", to: "/dashboard/register", icon: Plus },
-              { label: "Tanker aaya", sub: "Tanker delivery entry", to: "/dashboard/inventory?tab=deliveries", icon: Truck },
+              { label: "Slip Photo", sub: "Camera / Upload slip", to: "/dashboard/slips", icon: Camera },
+              { label: "Give Credit", sub: "Credit sale entry", to: "/dashboard/slips?tab=quick", icon: ReceiptText },
+              { label: "Receive Payment", sub: "Record payment received", to: "/dashboard/customers?tab=payments", icon: Wallet },
+              { label: "Expense", sub: "Daily register expense", to: "/dashboard/register", icon: Plus },
+              { label: "Tanker Delivery", sub: "Tanker delivery entry", to: "/dashboard/inventory?tab=deliveries", icon: Truck },
             ].map((item) => {
               const Icon = item.icon;
               return (

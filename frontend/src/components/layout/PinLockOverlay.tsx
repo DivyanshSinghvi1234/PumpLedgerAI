@@ -73,7 +73,7 @@ export function PinLockOverlay({ locked, onUnlock }: Props) {
           </p>
           {error && (
             <p className="text-xs font-bold text-[#B91C1C]">
-              Galat PIN — dobara daalein
+              Incorrect PIN — try again
             </p>
           )}
         </div>

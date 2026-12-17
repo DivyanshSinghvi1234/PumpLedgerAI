@@ -70,7 +70,7 @@ export default function Navbar({
   const navigate = useNavigate();
   const { user, activePump, hasRole } = useCurrentUser();
   const isAdminOrManager = hasRole("ADMIN", "MANAGER");
-  const { lang, setLang, t } = useLanguage();
+  const { t } = useLanguage();
   const { sunlightMode, setSunlightMode } = usePreferences();
 
   const todayIso = getTodayDateString();
@@ -143,7 +143,7 @@ export default function Navbar({
             type="button"
             onClick={() => setSunlightMode(!sunlightMode)}
             aria-pressed={sunlightMode}
-            title={t("Dhoop Mode")}
+            title="High-contrast Sunlight Mode"
             className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold border transition cursor-pointer ${
               sunlightMode
                 ? "bg-[#111827] text-white border-white"
@@ -151,7 +151,7 @@ export default function Navbar({
             }`}
           >
             <Sun size={15} />
-            <span>Dhoop</span>
+            <span>Sunlight</span>
           </button>
 
           <button
@@ -232,12 +232,12 @@ export default function Navbar({
             )}
           </div>
 
-          {/* Dhoop Mode Toggle */}
+          {/* Sunlight High-Contrast Mode Toggle */}
           <button
             type="button"
             onClick={() => setSunlightMode(!sunlightMode)}
             aria-pressed={sunlightMode}
-            title="High-contrast outdoor Dhoop mode"
+            title="High-contrast Sunlight Mode"
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 h-10 text-[13px] font-semibold transition cursor-pointer ${
               sunlightMode
                 ? "border-[#111827] bg-[#111827] text-white"
@@ -245,7 +245,7 @@ export default function Navbar({
             }`}
           >
             <Sun size={16} />
-            <span>Dhoop</span>
+            <span>Sunlight</span>
           </button>
 
           {/* Search Icon */}
@@ -364,33 +364,6 @@ export default function Navbar({
             )}
           </div>
 
-          {/* 3-Language Switcher (Saved per user) */}
-          <div className="border-t border-[#F3F4F6] pt-2 space-y-1.5" data-no-translate="true">
-            <p className="text-[11px] font-semibold text-[#4B5563]">Language / भाषा</p>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { code: "hi", label: "हिंदी" },
-                  { code: "hinglish", label: "Hinglish" },
-                  { code: "en", label: "English" },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => setLang(item.code)}
-                  className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold border cursor-pointer transition ${
-                    lang === item.code
-                      ? "bg-[#C2410C] text-white border-[#C2410C]"
-                      : "bg-[#F9FAFB] text-[#111827] border-[#D1D5DB] hover:bg-[#FFF7ED]"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="border-t border-[#F3F4F6] pt-2 flex items-center justify-between gap-2">
             <button
               type="button"
@@ -401,7 +374,7 @@ export default function Navbar({
                   : "border-[#D1D5DB] bg-[#F9FAFB] text-[#111827]"
               }`}
             >
-              <Sun size={12} /> {t("Dhoop Mode")}
+              <Sun size={12} /> Sunlight Mode
             </button>
             <button
               type="button"

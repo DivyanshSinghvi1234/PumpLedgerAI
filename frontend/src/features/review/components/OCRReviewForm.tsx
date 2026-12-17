@@ -346,7 +346,7 @@ export default function OCRReviewForm({
         <label className="text-sm font-semibold text-[#111827]">{label}</label>
         {doubtful && (
           <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-xs font-bold text-[#92400E]">
-            ⚠ Check karein
+            ⚠ Please Check
           </span>
         )}
       </div>
@@ -698,7 +698,7 @@ export default function OCRReviewForm({
               <div className="mt-1.5 space-y-1">
                 {isMismatch && (
                   <p className="text-xs font-bold text-[#92400E] flex items-center gap-1">
-                    ⚠ Check karein: Slip ₹{totalAmount.toLocaleString("en-IN")} vs Litres × Rate ₹{grandTotal.toLocaleString("en-IN")}
+                    ⚠ Please Check: Slip ₹{totalAmount.toLocaleString("en-IN")} vs Litres × Rate ₹{grandTotal.toLocaleString("en-IN")}
                   </p>
                 )}
               </div>
@@ -729,12 +729,12 @@ export default function OCRReviewForm({
             loading={createMutation.isPending}
             className="sm:flex-1"
           >
-            Slip save karein
+            Save Slip
           </BigButton>
 
           <Link to="/dashboard/slips?tab=quick" className="sm:w-56">
             <BigButton variant="secondary" fullWidth>
-              Haath se bharein
+              Enter Manually
             </BigButton>
           </Link>
         </div>
@@ -756,7 +756,7 @@ export default function OCRReviewForm({
       <ConfirmSheet
         open={showConfirmSave}
         onOpenChange={setShowConfirmSave}
-        title="Slip save karein?"
+        title="Save slip?"
         description={`${formData.customer_name || "Customer"} · ${formData.payment_mode} · ₹${Number(
           formData.total_amount
         ).toLocaleString("en-IN")}`}
@@ -766,7 +766,7 @@ export default function OCRReviewForm({
             : "Save karne ke baad galat hone par Slip list se delete ya reverse kar sakte hain."
         }
         tone={isMismatch ? "warning" : "good"}
-        confirmLabel="Slip save karein"
+        confirmLabel="Save Slip"
         loading={createMutation.isPending}
         onConfirm={handleConfirmSave}
       />

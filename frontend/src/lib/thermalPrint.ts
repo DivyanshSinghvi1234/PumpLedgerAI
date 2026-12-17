@@ -54,7 +54,7 @@ export function buildSlipPlainLines(data: ThermalSlipData, width: PaperWidth = "
   lines.push(sep);
   lines.push(padLine("TOTAL:", `Rs ${Number(data.totalAmount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, cols));
   if (data.customerBalance !== null && data.customerBalance !== undefined) {
-    lines.push(padLine("Baaki:", `Rs ${Number(data.customerBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, cols));
+    lines.push(padLine("Due:", `Rs ${Number(data.customerBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, cols));
   }
   lines.push(sep);
   lines.push("Thank you! Drive safe.");
@@ -91,7 +91,7 @@ export async function printViaWebBluetooth(
   width: PaperWidth = "58mm"
 ): Promise<void> {
   if (!isWebBluetoothSupported()) {
-    throw new Error("Web Bluetooth is browser/phone par available nahi hai. Share Slip Image ya System Print use karein.");
+    throw new Error("Web Bluetooth is not available on this browser/phone. Use Share Slip Image or System Print.");
   }
   const navBt = (navigator as any).bluetooth;
   const device = await navBt.requestDevice({
@@ -109,7 +109,7 @@ export async function printViaWebBluetooth(
     if (writableChar) break;
   }
   if (!writableChar) {
-    throw new Error("BLE printer mein writable print characteristic nahi mila. Classic BT ke liye Share Image / RawBT use karein.");
+    throw new Error("No writable print characteristic found on BLE printer. For Classic Bluetooth, use Share Image / RawBT.");
   }
 
   const bytes = buildEscPosSlipBytes(data, width);

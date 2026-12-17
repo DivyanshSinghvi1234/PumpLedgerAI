@@ -80,7 +80,7 @@ export function TankGauge({
           <div className="mt-1 text-sm text-[#4B5563] space-y-0.5">
             {daysRemaining !== null && daysRemaining !== undefined && (
               <p className={isLow ? "font-semibold text-[#B91C1C]" : ""}>
-                lagbhag {Number(daysRemaining).toFixed(1)} din ka stock
+                approx. {Number(daysRemaining).toFixed(1)} days of stock
               </p>
             )}
             {lastDipTime && (
@@ -95,7 +95,7 @@ export function TankGauge({
             onClick={onOrder}
             className="min-h-[48px] w-full rounded-[12px] border border-[#C2410C] bg-[#FFF7ED] px-3 text-sm font-bold text-[#C2410C] hover:bg-[#FFEDD5] transition cursor-pointer"
           >
-            Order karein
+            Order Fuel
           </button>
         )}
       </div>

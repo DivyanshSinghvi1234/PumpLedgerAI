@@ -218,7 +218,7 @@ export default function UploadPage() {
     <div className="space-y-5 max-w-3xl">
       <PageHeader
         title="Scan Slip / Camera"
-        description="Seedha photo lein, blur/roshni check karein, aur verify karke save karein."
+        description="Take a clear photo, check blur and lighting, then verify before saving."
       />
 
       {/* Primary Camera Shutter + Always-visible Manual Fallback */}
@@ -235,7 +235,7 @@ export default function UploadPage() {
 
         <Link to="/dashboard/slips?tab=quick">
           <BigButton variant="secondary" fullWidth icon={<Keyboard size={20} />}>
-            Haath se bharein
+            Enter Manually
           </BigButton>
         </Link>
       </div>
@@ -260,7 +260,7 @@ export default function UploadPage() {
         </div>
 
         <p className="mt-3 text-base font-semibold text-[#111827]">
-          Gallery se chunein ya yahan drop karein (max {MAX_BATCH_SIZE})
+          Choose from gallery or drop here (max {MAX_BATCH_SIZE})
         </p>
 
         <p className="mt-1 text-xs text-[#4B5563]">
@@ -348,7 +348,7 @@ export default function UploadPage() {
       {qualityIssues.length > 0 && (
         <StatusBanner
           tone="warning"
-          title="Dobara photo lein — kuch photos saaf nahi hain"
+          title="Retake photo — some photos are unclear"
           description={qualityIssues[0]?.quality?.message || undefined}
           action={
             <button
@@ -377,7 +377,7 @@ export default function UploadPage() {
                   {images.length} photo taiyar
                 </p>
                 <p className="text-xs text-[#4B5563]">
-                  Scan karke 4 main fields verify karein.
+                  Scan and verify the 4 key fields.
                 </p>
               </div>
             </div>
@@ -402,7 +402,7 @@ export default function UploadPage() {
                     <p className="truncate text-xs font-semibold text-[#111827]">{file.name}</p>
                     {bad ? (
                       <p className="text-[11px] font-bold text-[#92400E]">
-                        ⚠ Dobara photo lein
+                        ⚠ Retake Photo
                       </p>
                     ) : (
                       <p className="text-[11px] text-[#15803D] font-semibold">✓ Saaf hai</p>
@@ -434,7 +434,7 @@ export default function UploadPage() {
               >
                 {loading
                   ? `Scan ho raha hai (${images.length})...`
-                  : `Slip scan karein (${images.length})`}
+                  : `Scan Slips (${images.length})`}
               </BigButton>
             </div>
           </div>
