@@ -33,7 +33,7 @@ export function parseVoiceSlipTranscript(transcript: string): ParsedVoiceSlip {
   const res: ParsedVoiceSlip = { rawTranscript: raw };
   if (!raw) return res;
 
-  let working = raw;
+  let working = raw.replace(/(\d),(?=\d{2,3}\b)/g, "$1");
 
   for (const [pattern, ft] of FUEL_KEYWORDS) {
     if (pattern.test(working)) {

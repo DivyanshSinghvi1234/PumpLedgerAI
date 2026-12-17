@@ -26,4 +26,11 @@ describe("parseVoiceSlipTranscript", () => {
   it("handles empty speech cleanly", () => {
     expect(parseVoiceSlipTranscript("   ")).toEqual({ rawTranscript: "" });
   });
+
+  it("parses comma-formatted speech numbers like 2,000", () => {
+    const out = parseVoiceSlipTranscript("Sharma Transport 2,000 ka diesel");
+    expect(out.amount).toBe(2000);
+    expect(out.fuelType).toBe("DIESEL");
+    expect(out.customerHint).toBe("Sharma Transport");
+  });
 });
