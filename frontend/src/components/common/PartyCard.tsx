@@ -31,10 +31,13 @@ export function PartyCard({
   className,
 }: PartyCardProps) {
   const safeBalance = Number(balance ?? 0);
+  const isAdvance = safeBalance < 0;
+  const displayAmount = Math.abs(safeBalance);
   const safeLimit = Number(creditLimit ?? 0);
   const limitPct =
-    safeLimit > 0 ? Math.min(100, Math.max(0, Math.round((safeBalance / safeLimit) * 100))) : 0;
+    safeLimit > 0 ? Math.min(100, Math.max(0, Math.round((Math.max(0, safeBalance) / safeLimit) * 100))) : 0;
   const overLimit = safeLimit > 0 && safeBalance > safeLimit;
+  const isOverdue = overdueDays !== null && overdueDays !== undefined && overdueDays > 0;
 
   return (
     <div
@@ -80,11 +83,13 @@ export function PartyCard({
         </div>
 
         <div className="text-right shrink-0">
-          <p className="text-xs font-medium text-[#4B5563]">Due</p>
+          <p className="text-xs font-medium text-[#4B5563]">
+            {isAdvance ? "Advance" : "Due"}
+          </p>
           <MoneyText
-            value={balance}
+            value={displayAmount}
             size="kpi"
-            className={safeBalance > 0 ? "text-[#B91C1C]" : "text-[#15803D]"}
+            className={!isAdvance && (isOverdue || overLimit) ? "text-[#B91C1C]" : "text-[#111827]"}
           />
         </div>
       </div>
@@ -135,7 +140,7 @@ export function PartyCard({
               target="_blank"
               rel="noreferrer"
               aria-label={`WhatsApp reminder for ${name}`}
-              className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border border-[#15803D]/35 bg-[#DCFCE7] text-[#15803D] px-3 text-sm font-bold hover:bg-[#BBF7D0] transition"
+              className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border border-[#D1D5DB] bg-white text-[#111827] px-3 text-sm font-bold hover:bg-[#F9FAFB] transition"
             >
               <MessageCircle size={18} aria-hidden="true" />
             </a>

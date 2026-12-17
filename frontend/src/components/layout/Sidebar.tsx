@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { useLanguage } from "@/i18n/LanguageContext";
 import type { UserRole } from "@/features/auth/services/authService";
 import PumpSwitcher from "./PumpSwitcher";
 
@@ -99,6 +100,7 @@ interface SidebarProps {
 
 export default function Sidebar({ isOpen, isMini = false, onClose }: SidebarProps) {
   const { hasRole } = useCurrentUser();
+  const { t } = useLanguage();
   const isAdminOrManager = hasRole("ADMIN", "MANAGER");
   const location = useLocation();
 
@@ -197,7 +199,7 @@ export default function Sidebar({ isOpen, isMini = false, onClose }: SidebarProp
                 />
                 {!isMini && (
                   <span className="min-w-0 flex-1 leading-tight">
-                    <span className="block text-[14px] truncate">{item.title}</span>
+                    <span className="block text-[14px] truncate">{t(item.title)}</span>
                     {item.subLabel && (
                       <span className="block text-[11px] font-normal text-[#4B5563] truncate">
                         {item.subLabel}

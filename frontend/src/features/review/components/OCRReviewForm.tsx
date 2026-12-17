@@ -74,17 +74,17 @@ export default function OCRReviewForm({
   // Fallback to construct items list from legacy fields if ocr.items is empty
   const initialItems = ocr.items && ocr.items.length > 0
     ? ocr.items.map((it: any) => ({
-        fuel_type: it.fuel_type || "DIESEL",
-        quantity_liters: it.quantity_liters ?? 0,
-        rate_per_liter: it.rate_per_liter ?? 0,
-        total_amount: it.total_amount ?? 0,
-      }))
+      fuel_type: it.fuel_type || "DIESEL",
+      quantity_liters: it.quantity_liters ?? 0,
+      rate_per_liter: it.rate_per_liter ?? 0,
+      total_amount: it.total_amount ?? 0,
+    }))
     : [{
-        fuel_type: ocr.fuel_type || "DIESEL",
-        quantity_liters: ocr.quantity_liters ?? 0,
-        rate_per_liter: ocr.rate_per_liter ?? 0,
-        total_amount: ocr.total_amount ?? 0,
-      }];
+      fuel_type: ocr.fuel_type || "DIESEL",
+      quantity_liters: ocr.quantity_liters ?? 0,
+      rate_per_liter: ocr.rate_per_liter ?? 0,
+      total_amount: ocr.total_amount ?? 0,
+    }];
 
   const [formData, setFormData] = useState({
     invoice_number: ocr.invoice_number ?? "",
@@ -331,13 +331,12 @@ export default function OCRReviewForm({
 
   // Shared input classes; red ring + border when the field has an error.
   function inputClass(field: string, doubtful = false) {
-    return `w-full rounded-[12px] border bg-white px-4 py-3 text-base text-[#111827] ${
-      fieldErrors[field]
-        ? "border-[#B91C1C] ring-2 ring-[#FEE2E2]"
-        : doubtful
-          ? "border-[#92400E] bg-[#FEF3C7]/45 ring-1 ring-[#92400E]/30"
-          : "border-[#D1D5DB]"
-    }`;
+    return `w-full rounded-[12px] border bg-white px-4 py-3 text-base text-[#111827] ${fieldErrors[field]
+      ? "border-[#B91C1C] ring-2 ring-[#FEE2E2]"
+      : doubtful
+        ? "border-[#92400E] bg-[#FEF3C7]/45 ring-1 ring-[#92400E]/30"
+        : "border-[#D1D5DB]"
+      }`;
   }
 
   function CheckLabel({ doubtful, label }: { doubtful: boolean; label: string }) {
@@ -374,7 +373,7 @@ export default function OCRReviewForm({
               onClick={() => setShowImage(true)}
               className="text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
             >
-              Bada photo dekhein
+              View Full Photo
             </button>
           </div>
           <img
@@ -388,20 +387,20 @@ export default function OCRReviewForm({
 
       {(validation.errors?.length > 0 ||
         validation.warnings?.length > 0) && (
-        <div className="space-y-2">
-          {validation.errors?.map(
-            (msg: string, i: number) => (
-              <StatusBanner key={`e-${i}`} tone="problem" title={msg} />
-            )
-          )}
+          <div className="space-y-2">
+            {validation.errors?.map(
+              (msg: string, i: number) => (
+                <StatusBanner key={`e-${i}`} tone="problem" title={msg} />
+              )
+            )}
 
-          {validation.warnings?.map(
-            (msg: string, i: number) => (
-              <StatusBanner key={`w-${i}`} tone="warning" title={msg} />
-            )
-          )}
-        </div>
-      )}
+            {validation.warnings?.map(
+              (msg: string, i: number) => (
+                <StatusBanner key={`w-${i}`} tone="warning" title={msg} />
+              )
+            )}
+          </div>
+        )}
 
       <VoucherSuggestionBanner
         suggestion={suggestion}
@@ -457,10 +456,10 @@ export default function OCRReviewForm({
                 vehicle_number: number,
                 ...(vehicle
                   ? {
-                      customer_name: vehicle.customer_name,
-                      customer_uuid: vehicle.customer_uuid,
-                      payment_mode: "CREDIT",
-                    }
+                    customer_name: vehicle.customer_name,
+                    customer_uuid: vehicle.customer_uuid,
+                    payment_mode: "CREDIT",
+                  }
                   : {}),
               }));
             }}
@@ -621,31 +620,30 @@ export default function OCRReviewForm({
           formData.payment_mode === "BANK" ||
           formData.payment_mode === "CARD" ||
           formData.payment_mode === "SPLIT") && (
-          <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-hairline bg-surface-2/60 p-3">
-            {formData.payment_mode === "UPI" && (
-              <UpiAccountSelect
-                value={ocrUpiUuid}
-                onChange={(u, linkedBank) => {
-                  setOcrUpiUuid(u);
-                  if (linkedBank) setOcrBankUuid(linkedBank);
-                }}
+            <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-hairline bg-surface-2/60 p-3">
+              {formData.payment_mode === "UPI" && (
+                <UpiAccountSelect
+                  value={ocrUpiUuid}
+                  onChange={(u, linkedBank) => {
+                    setOcrUpiUuid(u);
+                    if (linkedBank) setOcrBankUuid(linkedBank);
+                  }}
+                />
+              )}
+              <BankAccountSelect
+                value={ocrBankUuid}
+                onChange={setOcrBankUuid}
+                autoSelectDefault
+                label="Linked Bank Account (HDFC / SBI)"
               />
-            )}
-            <BankAccountSelect
-              value={ocrBankUuid}
-              onChange={setOcrBankUuid}
-              autoSelectDefault
-              label="Linked Bank Account (HDFC / SBI)"
-            />
-          </div>
-        )}
+            </div>
+          )}
 
         <div
-          className={`sm:col-span-2 rounded-[14px] border p-4 space-y-3 ${
-            !amountConfirmed
-              ? "border-[#92400E] bg-[#FEF3C7]/45"
-              : "border-[#15803D]/35 bg-[#DCFCE7]/25"
-          }`}
+          className={`sm:col-span-2 rounded-[14px] border p-4 space-y-3 ${!amountConfirmed
+            ? "border-[#92400E] bg-[#FEF3C7]/45"
+            : "border-[#15803D]/35 bg-[#DCFCE7]/25"
+            }`}
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {/* LEFT: Scanned/Handwritten Total — editable, always confirmed by human */}

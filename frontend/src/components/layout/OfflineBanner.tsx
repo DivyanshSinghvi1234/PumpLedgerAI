@@ -53,13 +53,12 @@ export default function OfflineBanner() {
 
   return (
     <div
-      className={`px-3 sm:px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 transition-all duration-300 ${
-        hasIssues
+      className={`px-3 sm:px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 transition-all duration-300 ${hasIssues
+        ? "bg-[#FEF3C7] text-[#92400E] border-b border-[#92400E]/30"
+        : !isOnline
           ? "bg-[#FEF3C7] text-[#92400E] border-b border-[#92400E]/30"
-          : !isOnline
-            ? "bg-[#FEF3C7] text-[#92400E] border-b border-[#92400E]/30"
-            : "bg-[#DCFCE7] text-[#15803D] border-b border-[#15803D]/25"
-      }`}
+          : "bg-[#DCFCE7] text-[#15803D] border-b border-[#15803D]/25"
+        }`}
     >
       <div className="flex items-center gap-2 flex-wrap">
         {!isOnline ? (

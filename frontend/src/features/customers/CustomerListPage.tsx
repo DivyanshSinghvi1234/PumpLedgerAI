@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,7 +12,6 @@ import inventoryService from "@/features/inventory/services/inventoryService";
 import { generateIdempotencyKey } from "@/lib/offlineQueue";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
 import TableExportButton from "@/components/common/TableExportButton";
 import { PartyCard } from "@/components/common/PartyCard";
@@ -57,7 +56,15 @@ function buildPoliteReminderMessage(
   return `Hello ${name}, your petrol pump account has an outstanding balance of ${balText}${agePart}. Kindly settle at your convenience.${upiPart}\nThank you.`;
 }
 
-export default function CustomerListPage() {
+interface CustomerListPageProps {
+  openAddTrigger?: number;
+  hideInlineAddButton?: boolean;
+}
+
+export default function CustomerListPage({
+  openAddTrigger = 0,
+  hideInlineAddButton = false,
+}: CustomerListPageProps = {}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { hasRole } = useCurrentUser();
@@ -101,6 +108,13 @@ export default function CustomerListPage() {
   const [creditAllowOverLimit, setCreditAllowOverLimit] = useState(false);
   const [creditOverrideReason, setCreditOverrideReason] = useState("");
   const [creditSubmitting, setCreditSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (openAddTrigger > 0) {
+      setSelectedCustomer(undefined);
+      setDialogOpen(true);
+    }
+  }, [openAddTrigger]);
 
   const deleteMutation = useDeleteCustomer();
   const todayStr = getTodayDateString();
@@ -390,11 +404,54 @@ export default function CustomerListPage() {
   }));
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Credit Parties"
-        description="Sorted by most overdue first. Search by name, phone, or last 4 digits of vehicle."
-        action={
+    <div className="space-y-4">
+      {/* Top 3-Card KPI Strip (Manager / Admin shows full receivables; distinct from loading/error) */}
+      {canManage && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
+            <span className="text-xs font-medium text-[#4B5563] block">Total Due</span>
+            <p className="mt-1 text-[28px] font-bold text-[#111827] tabular-nums">
+              {formatCurrency(totalReceivable)}
+            </p>
+            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+              {sortedParties.filter((p) => p.balance > 0).length} active credit parties
+            </p>
+          </div>
+          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
+            <span className="text-xs font-medium text-[#4B5563] block">15+ Days Overdue</span>
+            <p className="mt-1 text-[28px] font-bold text-[#B91C1C] tabular-nums">
+              {formatCurrency(overdue15Total)}
+            </p>
+            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+              {overdue15Customers.length} {overdue15Customers.length === 1 ? "party" : "parties"} need follow-up
+            </p>
+          </div>
+          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
+            <span className="text-xs font-medium text-[#4B5563] block">Collected Today</span>
+            <p className="mt-1 text-[28px] font-bold text-[#111827] tabular-nums">
+              {formatCurrency(collectedTodayTotal)}
+            </p>
+            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
+              {todayPayments?.items?.length ?? 0} {(todayPayments?.items?.length ?? 0) === 1 ? "entry" : "entries"} today
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Search + Station UPI ID + Toolbar + View Switch */}
+      <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3.5 space-y-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+          <input
+            aria-label="Search credit parties"
+            className="w-full sm:max-w-md min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 py-2 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
+            placeholder="Name, phone, or last 4 digits of vehicle..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+
           <div className="flex flex-wrap items-center gap-2">
             <TableExportButton
               filename="customers"
@@ -409,72 +466,24 @@ export default function CustomerListPage() {
             />
             {canManage && (
               <button
+                type="button"
                 onClick={() => setDigestOpen(true)}
-                className="min-h-[40px] rounded-[12px] border border-[#15803D]/35 bg-[#DCFCE7] text-[#15803D] hover:bg-[#BBF7D0] px-3.5 py-2 cursor-pointer transition-colors flex items-center gap-2 text-xs font-bold"
+                className="min-h-[40px] rounded-[12px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F9FAFB] px-3.5 py-2 cursor-pointer transition-colors flex items-center gap-2 text-xs font-bold whitespace-nowrap"
               >
-                <MessageCircle size={16} />
+                <MessageCircle size={15} />
                 Monthly WhatsApp Digest
               </button>
             )}
-          </div>
-        }
-      />
 
-      {/* Top 3-Card KPI Strip (Manager / Admin shows full receivables; distinct from loading/error) */}
-      {canManage && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">Total Due</span>
-            <p className="mt-1 text-[28px] font-bold text-[#111827] tabular-nums">
-              {formatCurrency(totalReceivable)}
-            </p>
-            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {sortedParties.filter((p) => p.balance > 0).length} active credit parties
-            </p>
-          </div>
-          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">15+ Days Overdue</span>
-            <p className="mt-1 text-[28px] font-bold text-[#B91C1C] tabular-nums">
-              {formatCurrency(overdue15Total)}
-            </p>
-            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {overdue15Customers.length} {overdue15Customers.length === 1 ? "party" : "parties"} need follow-up
-            </p>
-          </div>
-          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#4B5563] block">Collected Today</span>
-            <p className="mt-1 text-[28px] font-bold text-[#15803D] tabular-nums">
-              {formatCurrency(collectedTodayTotal)}
-            </p>
-            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {todayPayments?.items?.length ?? 0} {(todayPayments?.items?.length ?? 0) === 1 ? "entry" : "entries"} today
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Search + Station UPI ID + Add Party + View Switch */}
-      <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3.5 space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-          <input
-            aria-label="Search credit parties"
-            className="w-full sm:max-w-md min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] px-3.5 py-2 text-base text-[#111827] outline-none placeholder:text-[#4B5563] focus:border-[#C2410C] focus:bg-white"
-            placeholder="Name, phone, or last 4 digits of vehicle..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
             {/* Cards / Table toggle */}
-            <div className="inline-flex rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] p-1">
+            <div className="inline-flex rounded-[12px] border border-[#D1D5DB] bg-[#F3F4F6] p-1">
               <button
                 type="button"
                 onClick={() => setViewMode("cards")}
                 className={`min-h-[38px] px-3 rounded-[8px] text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === "cards" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
+                  viewMode === "cards"
+                    ? "bg-white text-[#111827] border border-[#D1D5DB] shadow-xs"
+                    : "text-[#4B5563] border border-transparent"
                 }`}
               >
                 <LayoutGrid size={14} /> Cards
@@ -483,14 +492,16 @@ export default function CustomerListPage() {
                 type="button"
                 onClick={() => setViewMode("table")}
                 className={`min-h-[38px] px-3 rounded-[8px] text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === "table" ? "bg-[#C2410C] text-white" : "text-[#4B5563]"
+                  viewMode === "table"
+                    ? "bg-white text-[#111827] border border-[#D1D5DB] shadow-xs"
+                    : "text-[#4B5563] border border-transparent"
                 }`}
               >
                 <TableIcon size={14} /> Table
               </button>
             </div>
 
-            {canManage && (
+            {canManage && !hideInlineAddButton && (
               <BigButton variant="primary" size="md" onClick={handleCreate}>
                 <Plus size={16} /> Add Party
               </BigButton>
@@ -513,8 +524,8 @@ export default function CustomerListPage() {
                 onClick={() => setFilterChip(chip.id)}
                 className={`min-h-[38px] rounded-full px-3.5 text-xs font-bold border transition cursor-pointer ${
                   filterChip === chip.id
-                    ? "bg-[#C2410C] text-white border-[#C2410C]"
-                    : "bg-white text-[#4B5563] border-[#D1D5DB] hover:bg-[#FFF7ED]"
+                    ? "bg-[#FFF7ED] text-[#C2410C] border-[#C2410C]"
+                    : "bg-white text-[#4B5563] border-[#D1D5DB] hover:bg-[#F9FAFB]"
                 }`}
               >
                 {chip.label}
@@ -530,7 +541,7 @@ export default function CustomerListPage() {
                   value={upiDraft}
                   onChange={(e) => setUpiDraft(e.target.value)}
                   placeholder="pump@upi"
-                  className="min-h-[36px] rounded-[8px] border border-[#D1D5DB] px-2.5 text-xs text-[#111827] w-40"
+                  className="min-h-[36px] rounded-[8px] border border-[#D1D5DB] bg-white px-2.5 text-xs text-[#111827] w-40"
                 />
                 <button
                   type="button"
@@ -540,7 +551,7 @@ export default function CustomerListPage() {
                     setEditingUpi(false);
                     toast.success("WhatsApp reminder UPI ID saved.");
                   }}
-                  className="min-h-[36px] rounded-[8px] bg-[#15803D] text-white px-2.5 font-bold cursor-pointer"
+                  className="min-h-[36px] rounded-[8px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F9FAFB] px-2.5 font-bold cursor-pointer"
                 >
                   Save
                 </button>
@@ -552,10 +563,10 @@ export default function CustomerListPage() {
                   setUpiDraft(upiId);
                   setEditingUpi(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#D1D5DB] bg-[#F5F6F8] px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
               >
                 <Smartphone size={13} />
-                {upiId ? `UPI ID: ${upiId}` : "+ Add UPI ID for WhatsApp"}
+                {upiId ? `UPI ID: ${upiId}` : "Add UPI ID for WhatsApp"}
               </button>
             )}
           </div>
@@ -598,20 +609,26 @@ export default function CustomerListPage() {
 
       {/* Main Content: Empty / Khata PartyCards / Table */}
       {sortedParties.length === 0 ? (
-        <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-6 text-center space-y-4">
-          <StatusBanner
-            tone="info"
-            title="No credit parties yet."
-            description={
-              search
-                ? `No party or vehicle matched "${search}".`
-                : "Add a credit party to start tracking balances and vehicles."
-            }
-          />
-          {canManage && !search && (
-            <BigButton variant="primary" size="md" onClick={handleCreate}>
-              + Add Party
+        <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-8 text-center space-y-4">
+          <p className="text-sm font-medium text-[#4B5563]">
+            {search
+              ? `No party or vehicle matched "${search}".`
+              : "No credit parties yet."}
+          </p>
+          {search ? (
+            <BigButton
+              variant="secondary"
+              size="md"
+              onClick={() => setSearch("")}
+            >
+              Clear Search
             </BigButton>
+          ) : (
+            canManage && (
+              <BigButton variant="secondary" size="md" onClick={handleCreate}>
+                <Plus size={16} /> Add Party
+              </BigButton>
+            )
           )}
         </div>
       ) : viewMode === "cards" ? (
@@ -642,13 +659,13 @@ export default function CustomerListPage() {
                   onReceivePayment={
                     canManage
                       ? () => {
-                          setPayDefaults({
-                            customer_uuid: c.uuid,
-                            customer_name: c.name,
-                            amount: item.balance > 0 ? item.balance : undefined,
-                          });
-                          setPaySheetOpen(true);
-                        }
+                        setPayDefaults({
+                          customer_uuid: c.uuid,
+                          customer_name: c.name,
+                          amount: item.balance > 0 ? item.balance : undefined,
+                        });
+                        setPaySheetOpen(true);
+                      }
                       : undefined
                   }
                   whatsappHref={waHref}
@@ -745,11 +762,10 @@ export default function CustomerListPage() {
                         setCreditLiters((Number(creditAmount) / Number(nextRate)).toFixed(2));
                       }
                     }}
-                    className={`min-h-[48px] rounded-[12px] border font-bold text-sm cursor-pointer ${
-                      creditFuel === ft
-                        ? "bg-[#C2410C] text-white border-[#C2410C]"
-                        : "bg-white text-[#111827] border-[#D1D5DB]"
-                    }`}
+                    className={`min-h-[48px] rounded-[12px] border font-bold text-sm cursor-pointer ${creditFuel === ft
+                      ? "bg-[#C2410C] text-white border-[#C2410C]"
+                      : "bg-white text-[#111827] border-[#D1D5DB]"
+                      }`}
                   >
                     {ft === "DIESEL" ? "Diesel" : ft === "PETROL" ? "Petrol" : "Speed"}
                   </button>

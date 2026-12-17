@@ -368,7 +368,7 @@ export default function CloseDayWizardPage() {
       let blockingError: string | null = null;
       let gross = closeNum - n.opening_reading;
       if (Number.isNaN(closeNum)) {
-        blockingError = "Number daalein";
+        blockingError = "Enter a number";
         gross = 0;
       } else if (closeNum < n.opening_reading && !isRoll) {
         blockingError = "⛔ Closing < Opening — check reading or tick Rollover";
@@ -688,7 +688,7 @@ export default function CloseDayWizardPage() {
               <StatusBanner
                 tone="info"
                 title="Aaj subah 6 baje rate badla tha"
-                description="Har nozzle ki 6 AM reading daalein taaki purane aur naye rate ka sahi hisaab nikle."
+                description="Enter the 6 AM reading for each nozzle so both old and new rate sales are calculated accurately."
               />
             )}
 
@@ -739,7 +739,7 @@ export default function CloseDayWizardPage() {
                         <Input
                           type="number"
                           step="0.01"
-                          placeholder="Closing daalein"
+                          placeholder="Enter closing reading"
                           value={n.enteredClose}
                           onChange={(e) =>
                             setNozzleInputs((prev) => ({
@@ -863,7 +863,7 @@ export default function CloseDayWizardPage() {
               </div>
               <Link to="/dashboard/slips?tab=list">
                 <BigButton variant="secondary" size="md">
-                  Slips kholein
+                  Open Slips
                 </BigButton>
               </Link>
             </div>
@@ -965,46 +965,83 @@ export default function CloseDayWizardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-[14px] border border-[#D1D5DB] bg-[#F9FAFB] p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#111827]">UPI Entries</span>
-                  <MoneyText value={draft.upi_sales} size="md" />
-                </div>
-                <Label className="text-xs text-[#4B5563]">Machine / QR Settlement Total (₹)</Label>
-                <Input
-                  type="number"
-                  placeholder={String(Math.round(draft.upi_sales))}
-                  value={upiMachineTotal}
-                  onChange={(e) => setUpiMachineTotal(e.target.value)}
-                  className="bg-white h-11 tabular-nums font-bold"
-                />
-                {upiMachineTotal !== "" && (
-                  <p className="text-xs font-semibold text-[#92400E] tabular-nums">
-                    Machine Farak: {formatWholeCurrency(Number(upiMachineTotal) - draft.upi_sales)}
-                  </p>
-                )}
+                {(() => {
+                  const hasUpi =
+                    draft.upi_sales !== null &&
+                    draft.upi_sales !== undefined &&
+                    Number.isFinite(Number(draft.upi_sales));
+                  const upiVal = hasUpi ? Number(draft.upi_sales) : null;
+                  return (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-bold text-[#111827]">UPI Entries</span>
+                        <MoneyText value={upiVal} size="md" />
+                      </div>
+                      {!hasUpi && (
+                        <p className="text-xs text-[#4B5563]">
+                          UPI entries total not available yet.
+                        </p>
+                      )}
+                      <Label className="text-xs text-[#4B5563]">Machine / QR Settlement Total (₹)</Label>
+                      <Input
+                        type="number"
+                        placeholder={upiVal !== null ? String(Math.round(upiVal)) : "Enter UPI settlement total"}
+                        value={upiMachineTotal}
+                        onChange={(e) => setUpiMachineTotal(e.target.value)}
+                        className="bg-white h-11 tabular-nums font-bold"
+                      />
+                      {upiVal !== null && upiMachineTotal !== "" && (
+                        <p className="text-xs font-semibold text-[#92400E] tabular-nums">
+                          Machine Difference: {formatWholeCurrency(Number(upiMachineTotal) - upiVal)}
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="rounded-[14px] border border-[#D1D5DB] bg-[#F9FAFB] p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#111827]">Card / Bank Entries</span>
-                  <MoneyText value={draft.card_sales + draft.bank_sales} size="md" />
-                </div>
-                <Label className="text-xs text-[#4B5563]">EDC Swipe Batch Total (₹)</Label>
-                <Input
-                  type="number"
-                  placeholder={String(Math.round(draft.card_sales + draft.bank_sales))}
-                  value={cardMachineTotal}
-                  onChange={(e) => setCardMachineTotal(e.target.value)}
-                  className="bg-white h-11 tabular-nums font-bold"
-                />
-                {cardMachineTotal !== "" && (
-                  <p className="text-xs font-semibold text-[#92400E] tabular-nums">
-                    Machine Farak:{" "}
-                    {formatWholeCurrency(
-                      Number(cardMachineTotal) - (draft.card_sales + draft.bank_sales)
-                    )}
-                  </p>
-                )}
+                {(() => {
+                  const hasCard =
+                    draft.card_sales !== null &&
+                    draft.card_sales !== undefined &&
+                    Number.isFinite(Number(draft.card_sales));
+                  const hasBank =
+                    draft.bank_sales !== null &&
+                    draft.bank_sales !== undefined &&
+                    Number.isFinite(Number(draft.bank_sales));
+                  const hasCardOrBank = hasCard || hasBank;
+                  const cardBankVal = hasCardOrBank
+                    ? (hasCard ? Number(draft.card_sales) : 0) + (hasBank ? Number(draft.bank_sales) : 0)
+                    : null;
+                  return (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-bold text-[#111827]">Card / Bank Entries</span>
+                        <MoneyText value={cardBankVal} size="md" />
+                      </div>
+                      {!hasCardOrBank && (
+                        <p className="text-xs text-[#4B5563]">
+                          Card / bank entries total not available yet.
+                        </p>
+                      )}
+                      <Label className="text-xs text-[#4B5563]">EDC Swipe Batch Total (₹)</Label>
+                      <Input
+                        type="number"
+                        placeholder={cardBankVal !== null ? String(Math.round(cardBankVal)) : "Enter EDC swipe total"}
+                        value={cardMachineTotal}
+                        onChange={(e) => setCardMachineTotal(e.target.value)}
+                        className="bg-white h-11 tabular-nums font-bold"
+                      />
+                      {cardBankVal !== null && cardMachineTotal !== "" && (
+                        <p className="text-xs font-semibold text-[#92400E] tabular-nums">
+                          Machine Difference:{" "}
+                          {formatWholeCurrency(Number(cardMachineTotal) - cardBankVal)}
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1265,10 +1302,11 @@ export default function CloseDayWizardPage() {
             disabled={step === 1}
             onClick={() => setStep((s) => Math.max(1, s - 1))}
             icon={<ArrowLeft size={16} />}
+            className="whitespace-nowrap shrink-0"
           >
-            Pichhla
+            Previous
           </BigButton>
-          <span className="text-sm font-semibold text-[#4B5563]">
+          <span className="text-sm font-semibold text-[#4B5563] whitespace-nowrap">
             Step {step} / {STEPS.length}
           </span>
           <BigButton
@@ -1281,9 +1319,12 @@ export default function CloseDayWizardPage() {
               (step === 4 && !cashCountSaved)
             }
             onClick={() => setStep((s) => Math.min(STEPS.length, s + 1))}
+            className="whitespace-nowrap shrink-0"
           >
-            <span>Agla</span>
-            <ArrowRight size={16} />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span>Next</span>
+              <ArrowRight size={16} />
+            </span>
           </BigButton>
         </div>
       </div>
@@ -1309,7 +1350,7 @@ export default function CloseDayWizardPage() {
       <ConfirmSheet
         open={confirmReopenOpen}
         onOpenChange={setConfirmReopenOpen}
-        title="Band hisaab dubara kholein (Admin)?"
+        title="Reopen closed day (Admin)?"
         description="Bank sync and auto-cash entries will be reversed so you can make corrections."
         consequenceNote="Be sure to verify next day's opening float and meter readings."
         tone="warning"

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   Camera,
-  ChevronRight,
   Download,
   FlaskConical,
   Fuel,
@@ -25,12 +24,10 @@ import { PinLockOverlay } from "../components/layout/PinLockOverlay";
 import { OnboardingTourWizard } from "../features/guide/OnboardingTourWizard";
 import { isAuthenticated } from "../features/auth/services/authService";
 import { useCurrentUser } from "../features/auth/hooks/useCurrentUser";
-import { useLanguage } from "@/i18n/LanguageContext";
 import { usePreferences } from "@/lib/preferences";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function AppLayout() {
-  const { t } = useLanguage();
   const { role } = useCurrentUser();
   const isOperator = role === "OPERATOR";
   const isOwner = role === "ADMIN";
@@ -91,8 +88,6 @@ export default function AppLayout() {
   if (!isAuthenticated()) {
     return <Navigate to="/login" replace />;
   }
-
-  const segments = location.pathname.split("/").filter(Boolean);
 
   return (
     <div className="flex flex-col h-[100dvh] w-full max-w-full bg-[#F5F6F8] dark:bg-canvas overflow-hidden">
@@ -181,32 +176,6 @@ export default function AppLayout() {
               </button>
             )}
 
-            {/* Quick-Jump Breadcrumbs on secondary ERP pages */}
-            {segments.length > 1 && !focusMode && (
-              <div className="relative z-10 mb-3 flex flex-wrap items-center gap-1.5 text-[11px] text-[#6B7280] no-print">
-                <Link to="/dashboard" className="hover:text-[#F97316] font-medium">
-                  {t("Dashboard")}
-                </Link>
-                {segments.slice(1).map((seg, i) => {
-                  const to = "/" + segments.slice(0, i + 2).join("/");
-                  const label = seg.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-                  const isLast = i === segments.length - 2;
-                  return (
-                    <span key={to} className="flex items-center gap-1.5">
-                      <ChevronRight size={11} />
-                      {isLast ? (
-                        <span className="font-semibold text-[#111827] dark:text-ink">{label}</span>
-                      ) : (
-                        <Link to={to} className="hover:text-[#F97316]">
-                          {label}
-                        </Link>
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-
             <div
               key={location.pathname}
               className="relative page-enter min-w-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0"
@@ -230,8 +199,7 @@ export default function AppLayout() {
                 to="/dashboard/slips"
                 data-tour="nav-slips"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -243,8 +211,7 @@ export default function AppLayout() {
                 to="/dashboard"
                 end
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -258,8 +225,7 @@ export default function AppLayout() {
                 to="/dashboard"
                 end
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -269,8 +235,7 @@ export default function AppLayout() {
               <NavLink
                 to="/dashboard/money"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -280,8 +245,7 @@ export default function AppLayout() {
               <NavLink
                 to="/dashboard/customers"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -291,8 +255,7 @@ export default function AppLayout() {
               <NavLink
                 to="/dashboard/inventory"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -314,8 +277,7 @@ export default function AppLayout() {
                 to="/dashboard"
                 end
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -325,8 +287,7 @@ export default function AppLayout() {
               <NavLink
                 to="/dashboard/customers"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -344,8 +305,7 @@ export default function AppLayout() {
               <NavLink
                 to="/dashboard/inventory"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${
-                    isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >

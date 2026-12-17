@@ -1,9 +1,11 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Truck, Users, Wallet } from "lucide-react";
+import { Plus, Truck, Users, Wallet } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
 import { HubHeader } from "@/components/common/HubHeader";
+import { BigButton } from "@/components/common/BigButton";
+import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 const CustomerListPage = lazy(() => import("@/features/customers/CustomerListPage"));
 const VehicleListPage = lazy(() => import("@/features/vehicles/VehicleListPage"));
@@ -19,6 +21,10 @@ const TABS: { key: CustomersTab; label: string; icon: React.ComponentType<{ clas
 
 export default function CustomersHubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { hasRole } = useCurrentUser();
+  const canManage = hasRole("ADMIN", "MANAGER");
+  const [addPartyTrigger, setAddPartyTrigger] = useState(0);
+
   const rawTab = searchParams.get("tab");
   const activeTab: CustomersTab =
     rawTab === "vehicles" || rawTab === "payments" ? rawTab : "customers";
@@ -28,12 +34,22 @@ export default function CustomersHubPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <HubHeader
-        eyebrow="RECEIVABLES · CREDIT LEDGERS"
         title="Customers & Fleet"
-        description="Track credit balances, vehicle-wise fuel slips, and record payments (auto-updates Cash & Bank balances)."
         dataTour="customers-tabs"
+        action={
+          activeTab === "customers" && canManage ? (
+            <BigButton
+              variant="primary"
+              size="md"
+              onClick={() => setAddPartyTrigger((n) => n + 1)}
+              className="whitespace-nowrap"
+            >
+              <Plus size={16} /> Add Party
+            </BigButton>
+          ) : undefined
+        }
         tabs={TABS.map((t) => {
           const Icon = t.icon;
           return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
@@ -44,7 +60,12 @@ export default function CustomersHubPage() {
 
       <div data-tour="customers-content">
         <Suspense fallback={<LoadingState />}>
-          {activeTab === "customers" && <CustomerListPage />}
+          {activeTab === "customers" && (
+            <CustomerListPage
+              openAddTrigger={addPartyTrigger}
+              hideInlineAddButton
+            />
+          )}
           {activeTab === "vehicles" && <VehicleListPage />}
           {activeTab === "payments" && <PaymentListPage />}
         </Suspense>

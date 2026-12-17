@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Sparkles, X, CheckCircle2 } from "lucide-react";
 
-import { useLanguage } from "@/i18n/LanguageContext";
 import { usePreferences } from "@/lib/preferences";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
@@ -117,30 +116,30 @@ function getStepsForRoute(pathname: string, search: string, isOperator: boolean)
     const activeLabel =
       tab === "quick"
         ? {
-            en: "Quick Manual Slip Tab",
-            hi: "फटाफट मैनुअल स्लिप टैब",
-            descEn:
-              "Enter customer name, fuel, payment mode (Credit, Cash, UPI handle, Card) and exact ₹ or Liters in 5 seconds without taking a photo.",
-            descHi:
-              "बिना फोटो लिए 5 सेकंड में ग्राहक का नाम, ईंधन, पेमेंट मोड (Credit, Cash, UPI, Card) और राशि या लीटर भरकर स्लिप सेव करें।",
-          }
+          en: "Quick Manual Slip Tab",
+          hi: "फटाफट मैनुअल स्लिप टैब",
+          descEn:
+            "Enter customer name, fuel, payment mode (Credit, Cash, UPI handle, Card) and exact ₹ or Liters in 5 seconds without taking a photo.",
+          descHi:
+            "बिना फोटो लिए 5 सेकंड में ग्राहक का नाम, ईंधन, पेमेंट मोड (Credit, Cash, UPI, Card) और राशि या लीटर भरकर स्लिप सेव करें।",
+        }
         : tab === "list"
           ? {
-              en: "Stored Slips & Invoices Tab",
-              hi: "पुरानी पर्चियाँ व बिल टैब",
-              descEn:
-                "Search or filter every slip by date, customer, vehicle, or payment mode, and inspect original Backblaze slip photos anytime.",
-              descHi:
-                "तारीख, ग्राहक, गाड़ी या पेमेंट मोड से किसी भी पुरानी पर्ची को खोजें और अपलोड की गई असली फोटो देखें।",
-            }
+            en: "Stored Slips & Invoices Tab",
+            hi: "पुरानी पर्चियाँ व बिल टैब",
+            descEn:
+              "Search or filter every slip by date, customer, vehicle, or payment mode, and inspect original Backblaze slip photos anytime.",
+            descHi:
+              "तारीख, ग्राहक, गाड़ी या पेमेंट मोड से किसी भी पुरानी पर्ची को खोजें और अपलोड की गई असली फोटो देखें।",
+          }
           : {
-              en: "Scan Invoice (AI OCR) Tab",
-              hi: "बिल स्कैन (AI OCR) टैब",
-              descEn:
-                "Upload or snap up to 30 handwritten credit slip photos. AI extracts Customer, Vehicle, Qty, and Amount for quick review before posting to Register & Ledger.",
-              descHi:
-                "एक साथ 30 तक हाथ की पर्चियों की फोटो अपलोड करें। AI ग्राहक, गाड़ी, लीटर और राशि पढ़कर सीधे खाते व रजिस्टर में जोड़ देगा।",
-            };
+            en: "Scan Invoice (AI OCR) Tab",
+            hi: "बिल स्कैन (AI OCR) टैब",
+            descEn:
+              "Upload or snap up to 30 handwritten credit slip photos. AI extracts Customer, Vehicle, Qty, and Amount for quick review before posting to Register & Ledger.",
+            descHi:
+              "एक साथ 30 तक हाथ की पर्चियों की फोटो अपलोड करें। AI ग्राहक, गाड़ी, लीटर और राशि पढ़कर सीधे खाते व रजिस्टर में जोड़ देगा।",
+          };
 
     return [
       {
@@ -178,30 +177,30 @@ function getStepsForRoute(pathname: string, search: string, isOperator: boolean)
     const tabInfo =
       tab === "vehicles"
         ? {
-            en: "Vehicles Lifting History",
-            hi: "गाड़ियों का ईंधन रिकॉर्ड",
-            descEn:
-              "Track fuel lifted, slips, and billing totals for every truck, tractor, or fleet vehicle individually.",
-            descHi:
-              "हर ट्रक, ट्रैक्टर या फ्लीट गाड़ी के हिसाब से डीजल/पेट्रोल की पूरी हिस्ट्री और कुल बिल देखें।",
-          }
+          en: "Vehicles Lifting History",
+          hi: "गाड़ियों का ईंधन रिकॉर्ड",
+          descEn:
+            "Track fuel lifted, slips, and billing totals for every truck, tractor, or fleet vehicle individually.",
+          descHi:
+            "हर ट्रक, ट्रैक्टर या फ्लीट गाड़ी के हिसाब से डीजल/पेट्रोल की पूरी हिस्ट्री और कुल बिल देखें।",
+        }
         : tab === "payments"
           ? {
-              en: "Payments Received (Jama)",
-              hi: "मिली पेमेंट (जमा वसूली)",
-              descEn:
-                "Record Cash or Bank/UPI recoveries from customers. Oldest unpaid slips settle automatically (FIFO) and update Cash/Bank balances + Daily Register.",
-              descHi:
-                "ग्राहकों से कैश या बैंक/UPI में आया पैसा दर्ज करें। पुराने बिल अपने-आप चुकता होंगे और कैश/बैंक व रजिस्टर अपडेट होगा।",
-            }
+            en: "Payments Received (Jama)",
+            hi: "मिली पेमेंट (जमा वसूली)",
+            descEn:
+              "Record Cash or Bank/UPI recoveries from customers. Oldest unpaid slips settle automatically (FIFO) and update Cash/Bank balances + Daily Register.",
+            descHi:
+              "ग्राहकों से कैश या बैंक/UPI में आया पैसा दर्ज करें। पुराने बिल अपने-आप चुकता होंगे और कैश/बैंक व रजिस्टर अपडेट होगा।",
+          }
           : {
-              en: "Customers & Pending Dues",
-              hi: "ग्राहक और बकाया हिसाब",
-              descEn:
-                "See every credit party's live balance, open their full Statement Print, send a WhatsApp payment reminder, or record a payment.",
-              descHi:
-                "हर उधार पार्टी का बकाया बैलेंस देखें, पूरा स्टेटमेंट प्रिंट करें या एक क्लिक में WhatsApp रिमाइंडर भेजें।",
-            };
+            en: "Customers & Pending Dues",
+            hi: "ग्राहक और बकाया हिसाब",
+            descEn:
+              "See every credit party's live balance, open their full Statement Print, send a WhatsApp payment reminder, or record a payment.",
+            descHi:
+              "हर उधार पार्टी का बकाया बैलेंस देखें, पूरा स्टेटमेंट प्रिंट करें या एक क्लिक में WhatsApp रिमाइंडर भेजें।",
+          };
 
     return [
       {
@@ -229,30 +228,30 @@ function getStepsForRoute(pathname: string, search: string, isOperator: boolean)
     const tabInfo =
       tab === "deliveries"
         ? {
-            en: "Tanker Deliveries (OMC Indents)",
-            hi: "टैंकर डिलीवरी",
-            descEn:
-              "Log IOCL/BPCL/HPCL tanker unloading. Recording a delivery automatically adds liters to your underground tank and deducts bank payment if paid.",
-            descHi:
-              "टैंकर खाली होने की एंट्री डालें — टैंक स्टॉक अपने-आप बढ़ जाएगा और बैंक पेमेंट अपडेट हो जाएगा।",
-          }
+          en: "Tanker Deliveries (OMC Indents)",
+          hi: "टैंकर डिलीवरी",
+          descEn:
+            "Log IOCL/BPCL/HPCL tanker unloading. Recording a delivery automatically adds liters to your underground tank and deducts bank payment if paid.",
+          descHi:
+            "टैंकर खाली होने की एंट्री डालें — टैंक स्टॉक अपने-आप बढ़ जाएगा और बैंक पेमेंट अपडेट हो जाएगा।",
+        }
         : tab === "setup"
           ? {
-              en: "Prices & Nozzle Setup",
-              hi: "रेट और नोज़ल सेटअप",
-              descEn:
-                "Update Petrol/Diesel/Speed daily rates (including 6 AM rate changes) and add or link dispensers & nozzles to underground tanks.",
-              descHi:
-                "पेट्रोल/डीज़ल/स्पीड के रोज़ाना के रेट बदलें और अपनी मशीन व नोज़ल को टैंक से जोड़ें।",
-            }
+            en: "Prices & Nozzle Setup",
+            hi: "रेट और नोज़ल सेटअप",
+            descEn:
+              "Update Petrol/Diesel/Speed daily rates (including 6 AM rate changes) and add or link dispensers & nozzles to underground tanks.",
+            descHi:
+              "पेट्रोल/डीज़ल/स्पीड के रोज़ाना के रेट बदलें और अपनी मशीन व नोज़ल को टैंक से जोड़ें।",
+          }
           : {
-              en: "Underground Tanks & Live Stock",
-              hi: "टैंक और बचा हुआ स्टॉक",
-              descEn:
-                "Monitor remaining liters per tank, compare Book Stock vs Physical Dip variance, track tank margins, and toggle Packaged Lube/DEF stock.",
-              descHi:
-                "हर टैंक में बचा ईंधन देखें, किताब के स्टॉक बनाम डिप अंतर जांचें और ऑयल/DEF स्टॉक देखें।",
-            };
+            en: "Underground Tanks & Live Stock",
+            hi: "टैंक और बचा हुआ स्टॉक",
+            descEn:
+              "Monitor remaining liters per tank, compare Book Stock vs Physical Dip variance, track tank margins, and toggle Packaged Lube/DEF stock.",
+            descHi:
+              "हर टैंक में बचा ईंधन देखें, किताब के स्टॉक बनाम डिप अंतर जांचें और ऑयल/DEF स्टॉक देखें।",
+          };
 
     return [
       {
@@ -280,30 +279,30 @@ function getStepsForRoute(pathname: string, search: string, isOperator: boolean)
     const tabInfo =
       tab === "profit"
         ? {
-            en: "Commission & Net Profit",
-            hi: "कमीशन और शुद्ध मुनाफा",
-            descEn:
-              "Set your dealer ₹/L margin for Petrol, Diesel & Speed to see exact daily & monthly profit automatically calculated minus expenses.",
-            descHi:
-              "पेट्रोल/डीज़ल का प्रति लीटर डीलर कमीशन (₹/L) सेट करें ताकि रोज़ाना का सही मुनाफा खर्च घटाकर दिख सके।",
-          }
+          en: "Commission & Net Profit",
+          hi: "कमीशन और शुद्ध मुनाफा",
+          descEn:
+            "Set your dealer ₹/L margin for Petrol, Diesel & Speed to see exact daily & monthly profit automatically calculated minus expenses.",
+          descHi:
+            "पेट्रोल/डीज़ल का प्रति लीटर डीलर कमीशन (₹/L) सेट करें ताकि रोज़ाना का सही मुनाफा खर्च घटाकर दिख सके।",
+        }
         : tab === "reports"
           ? {
-              en: "All Accounting Reports",
-              hi: "सभी अकाउंटिंग रिपोर्ट्स",
-              descEn:
-                "View and export Daily Sales, Debtor Aging, Cash Flow, Profit & Loss, and GST reports anytime.",
-              descHi:
-                "दैनिक बिक्री, उधार उम्र, कैश फ्लो, मुनाफा और GST रिपोर्ट्स देखें और डाउनलोड करें।",
-            }
+            en: "All Accounting Reports",
+            hi: "सभी अकाउंटिंग रिपोर्ट्स",
+            descEn:
+              "View and export Daily Sales, Debtor Aging, Cash Flow, Profit & Loss, and GST reports anytime.",
+            descHi:
+              "दैनिक बिक्री, उधार उम्र, कैश फ्लो, मुनाफा और GST रिपोर्ट्स देखें और डाउनलोड करें।",
+          }
           : {
-              en: "Cash in Hand & Bank Balances",
-              hi: "हाथ में कैश और बैंक बैलेंस",
-              descEn:
-                "Track drawer cash, HDFC/SBI bank balances, UPI handles (Paytm/PhonePe/GPay), and cash deposits between drawer and bank.",
-              descHi:
-                "ड्रॉअर में कैश, हर बैंक खाते का बैलेंस, UPI खाते और बैंक में कैश जमा का पूरा हिसाब रखें।",
-            };
+            en: "Cash in Hand & Bank Balances",
+            hi: "हाथ में कैश और बैंक बैलेंस",
+            descEn:
+              "Track drawer cash, HDFC/SBI bank balances, UPI handles (Paytm/PhonePe/GPay), and cash deposits between drawer and bank.",
+            descHi:
+              "ड्रॉअर में कैश, हर बैंक खाते का बैलेंस, UPI खाते और बैंक में कैश जमा का पूरा हिसाब रखें।",
+          };
 
     return [
       {
@@ -331,39 +330,39 @@ function getStepsForRoute(pathname: string, search: string, isOperator: boolean)
     const tabInfo =
       tab === "tally"
         ? {
-            en: "Tally ERP XML Export",
-            hi: "Tally XML एक्सपोर्ट",
-            descEn:
-              "Generate Sales, Receipt, Payment & Contra XML files ready to import directly into TallyPrime / Tally ERP 9.",
-            descHi:
-              "सीधे TallyPrime या Tally ERP 9 में इम्पोर्ट करने के लिए Sales, Receipt और Payment XML बनाएं।",
-          }
+          en: "Tally ERP XML Export",
+          hi: "Tally XML एक्सपोर्ट",
+          descEn:
+            "Generate Sales, Receipt, Payment & Contra XML files ready to import directly into TallyPrime / Tally ERP 9.",
+          descHi:
+            "सीधे TallyPrime या Tally ERP 9 में इम्पोर्ट करने के लिए Sales, Receipt और Payment XML बनाएं।",
+        }
         : tab === "audit"
           ? {
-              en: "Activity & Audit Log",
-              hi: "गतिविधि व ऑडिट लॉग",
-              descEn:
-                "Inspect a complete tamper-evident timeline of edited readings, reopened days, deleted slips, and logins.",
-              descHi:
-                "बदली गई रीडिंग, रीओपन दिन और डिलीट की गई एंट्री का पूरा इतिहास यहाँ देखें।",
-            }
+            en: "Activity & Audit Log",
+            hi: "गतिविधि व ऑडिट लॉग",
+            descEn:
+              "Inspect a complete tamper-evident timeline of edited readings, reopened days, deleted slips, and logins.",
+            descHi:
+              "बदली गई रीडिंग, रीओपन दिन और डिलीट की गई एंट्री का पूरा इतिहास यहाँ देखें।",
+          }
           : tab === "users"
             ? {
-                en: "Users & Database Backup",
-                hi: "यूज़र और डेटाबेस बैकअप",
-                descEn:
-                  "Create Manager or Operator accounts with role permissions and download a full database backup.",
-                descHi:
-                  "मैनेजर व स्टाफ अकाउंट बनाएं और अपने पंप के डेटा का पूरा बैकअप लें।",
-              }
+              en: "Users & Database Backup",
+              hi: "यूज़र और डेटाबेस बैकअप",
+              descEn:
+                "Create Manager or Operator accounts with role permissions and download a full database backup.",
+              descHi:
+                "मैनेजर व स्टाफ अकाउंट बनाएं और अपने पंप के डेटा का पूरा बैकअप लें।",
+            }
             : {
-                en: "Staff & Monthly Payroll",
-                hi: "स्टाफ और सैलरी हिसाब",
-                descEn:
-                  "Track daily staff attendance, cash advances, deductions, and monthly salary payments in Cash or Bank.",
-                descHi:
-                  "कर्मचारियों की रोज़ की हाज़िरी, एडवांस और महीने की सैलरी पेमेंट यहाँ दर्ज करें।",
-              };
+              en: "Staff & Monthly Payroll",
+              hi: "स्टाफ और सैलरी हिसाब",
+              descEn:
+                "Track daily staff attendance, cash advances, deductions, and monthly salary payments in Cash or Bank.",
+              descHi:
+                "कर्मचारियों की रोज़ की हाज़िरी, एडवांस और महीने की सैलरी पेमेंट यहाँ दर्ज करें।",
+            };
 
     return [
       {
@@ -447,7 +446,6 @@ function findVisibleElement(selector: string): HTMLElement | null {
 export function OnboardingTourWizard() {
   const { user } = useCurrentUser();
   const location = useLocation();
-  const { toggleLang } = useLanguage();
   const { focusMode, hasCompletedTour, setHasCompletedTour } = usePreferences();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -696,9 +694,8 @@ export function OnboardingTourWizard() {
             </marker>
           </defs>
           <path
-            d={`M ${arrowCoords.x1} ${arrowCoords.y1} Q ${
-              (arrowCoords.x1 + arrowCoords.x2) / 2
-            } ${(arrowCoords.y1 + arrowCoords.y2) / 2} ${arrowCoords.x2} ${arrowCoords.y2}`}
+            d={`M ${arrowCoords.x1} ${arrowCoords.y1} Q ${(arrowCoords.x1 + arrowCoords.x2) / 2
+              } ${(arrowCoords.y1 + arrowCoords.y2) / 2} ${arrowCoords.x2} ${arrowCoords.y2}`}
             stroke="#f59e0b"
             strokeWidth="3"
             strokeLinecap="round"
@@ -726,13 +723,6 @@ export function OnboardingTourWizard() {
           </span>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-ink-muted hover:text-ink cursor-pointer"
-            >
-              {isHi ? "English" : "हिंदी"}
-            </button>
             <button
               type="button"
               onClick={finishTour}
@@ -771,9 +761,8 @@ export function OnboardingTourWizard() {
             {steps.map((s, idx) => (
               <span
                 key={s.id}
-                className={`h-1.5 rounded-full transition-all ${
-                  idx === stepIndex ? "w-4 bg-fuel-amber" : "w-1.5 bg-hairline-strong"
-                }`}
+                className={`h-1.5 rounded-full transition-all ${idx === stepIndex ? "w-4 bg-fuel-amber" : "w-1.5 bg-hairline-strong"
+                  }`}
               />
             ))}
           </div>

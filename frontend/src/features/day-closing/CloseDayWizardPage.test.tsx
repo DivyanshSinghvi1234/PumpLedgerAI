@@ -129,7 +129,7 @@ describe("CloseDayWizardPage (Phase 3)", () => {
   it("blocks closing < opening unless Rollover is checked, and keeps expected cash blind until saved", async () => {
     renderWizard();
 
-    const closeInput = await screen.findByPlaceholderText("Closing daalein");
+    const closeInput = await screen.findByPlaceholderText("Enter closing reading");
     fireEvent.change(closeInput, { target: { value: "900" } });
     expect(await screen.findByText(/Closing < Opening/i)).toBeInTheDocument();
 

@@ -8,6 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 const currencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
 
@@ -17,9 +18,14 @@ const wholeCurrencyFormatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 })
 
-/** Format a number as Indian Rupees, e.g. 1234.5 -> "₹1,234.50". */
-export function formatCurrency(value: number): string {
-  return currencyFormatter.format(Number(value ?? 0))
+/** Format a number as Indian Rupees in en-IN, omitting ".00" on whole amounts. */
+export function formatCurrency(value: number | null | undefined): string {
+  const num = Number(value ?? 0)
+  if (!Number.isFinite(num)) return "—"
+  if (Math.abs(num - Math.round(num)) < 0.005) {
+    return wholeCurrencyFormatter.format(Math.round(num))
+  }
+  return currencyFormatter.format(num)
 }
 
 /** Format a number as rounded Indian Rupees in en-IN, e.g. 128750 -> "₹1,28,750". */

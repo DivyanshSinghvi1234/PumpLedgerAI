@@ -68,12 +68,12 @@ export async function checkSlipImageQuality(file: File): Promise<SlipQualityResu
             const avgEdge = count > 0 ? edgeSum / count : 20;
 
             if (avgLuma < 42) {
-              reasons.push("Bahut andhera hai — roshni mein photo lein");
+              reasons.push("Too dark — take photo in better light");
             } else if (avgLuma > 246) {
-              reasons.push("Zyada chamak hai — angle badlein");
+              reasons.push("Too much glare — adjust angle");
             }
             if (avgEdge < 6.5) {
-              reasons.push("Dhundhli photo lag rahi hai");
+              reasons.push("Photo looks blurry");
             }
           }
         } catch {
@@ -84,7 +84,7 @@ export async function checkSlipImageQuality(file: File): Promise<SlipQualityResu
           resolve({
             ok: false,
             reasons,
-            message: `Dobara photo lein: ${reasons.join(" · ")}`,
+            message: `Retake photo: ${reasons.join(" · ")}`,
           });
           return;
         }

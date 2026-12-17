@@ -230,7 +230,7 @@ export default function UploadPage() {
           onClick={openCamera}
           icon={<Camera size={22} />}
         >
-          {cameraLoading ? "Camera khul raha hai..." : "Camera se photo lein"}
+          {cameraLoading ? "Opening camera..." : "Take Photo with Camera"}
         </BigButton>
 
         <Link to="/dashboard/slips?tab=quick">
@@ -242,11 +242,10 @@ export default function UploadPage() {
 
       {/* Drop / Gallery Zone */}
       <div
-        className={`rounded-[14px] relative flex min-h-[148px] cursor-pointer flex-col items-center justify-center border-2 border-dashed bg-white p-5 text-center transition-all ${
-          dragActive
-            ? "border-[#C2410C] bg-[#FFF7ED]"
-            : "border-[#D1D5DB] hover:border-[#9CA3AF]"
-        }`}
+        className={`rounded-[14px] relative flex min-h-[148px] cursor-pointer flex-col items-center justify-center border-2 border-dashed bg-white p-5 text-center transition-all ${dragActive
+          ? "border-[#C2410C] bg-[#FFF7ED]"
+          : "border-[#D1D5DB] hover:border-[#9CA3AF]"
+          }`}
         onClick={() => fileInputRef.current?.click()}
         onDrop={handleDrop}
         onDragOver={(e) => {
@@ -272,17 +271,16 @@ export default function UploadPage() {
       {cameraStream && (
         <div className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between">
           <div className="flex items-center justify-between px-4 py-3 bg-black/70">
-            <span className="text-base font-bold">Slip ko orange frame mein rakhein</span>
+            <span className="text-base font-bold">Keep slip inside the orange frame</span>
             <div className="flex items-center gap-2">
               {torchSupported && (
                 <button
                   type="button"
                   onClick={toggleTorch}
-                  className={`min-h-[44px] min-w-[44px] rounded-xl px-3 flex items-center gap-1.5 text-sm font-semibold border cursor-pointer ${
-                    torchOn
-                      ? "bg-[#F97316] text-white border-[#F97316]"
-                      : "bg-white/10 text-white border-white/30"
-                  }`}
+                  className={`min-h-[44px] min-w-[44px] rounded-xl px-3 flex items-center gap-1.5 text-sm font-semibold border cursor-pointer ${torchOn
+                    ? "bg-[#F97316] text-white border-[#F97316]"
+                    : "bg-white/10 text-white border-white/30"
+                    }`}
                 >
                   <Flashlight size={18} />
                   <span>Torch</span>
@@ -320,7 +318,7 @@ export default function UploadPage() {
               icon={<Camera size={22} />}
               className="w-full max-w-sm"
             >
-              Photo lein (Capture)
+              Capture Photo
             </BigButton>
           </div>
         </div>
@@ -358,7 +356,7 @@ export default function UploadPage() {
               }}
               className="rounded-xl border border-[#92400E]/35 bg-white px-3 py-1.5 text-xs font-bold text-[#92400E] cursor-pointer"
             >
-              Kharaab photos hatayein
+              Remove unclear photos
             </button>
           }
         />
@@ -374,7 +372,7 @@ export default function UploadPage() {
               </div>
               <div>
                 <p className="text-base font-bold text-[#111827]">
-                  {images.length} photo taiyar
+                  {images.length} {images.length === 1 ? "photo" : "photos"} ready
                 </p>
                 <p className="text-xs text-[#4B5563]">
                   Scan and verify the 4 key fields.
@@ -389,9 +387,8 @@ export default function UploadPage() {
               return (
                 <div
                   key={preview}
-                  className={`relative overflow-hidden rounded-[12px] border bg-[#F9FAFB] ${
-                    bad ? "border-[#92400E] ring-2 ring-[#FEF3C7]" : "border-[#D1D5DB]"
-                  }`}
+                  className={`relative overflow-hidden rounded-[12px] border bg-[#F9FAFB] ${bad ? "border-[#92400E] ring-2 ring-[#FEF3C7]" : "border-[#D1D5DB]"
+                    }`}
                 >
                   <img
                     src={preview}
@@ -405,7 +402,7 @@ export default function UploadPage() {
                         ⚠ Retake Photo
                       </p>
                     ) : (
-                      <p className="text-[11px] text-[#15803D] font-semibold">✓ Saaf hai</p>
+                      <p className="text-[11px] text-[#15803D] font-semibold">✓ Clear</p>
                     )}
                   </div>
                   <button
@@ -433,7 +430,7 @@ export default function UploadPage() {
                 className="sm:min-w-[240px]"
               >
                 {loading
-                  ? `Scan ho raha hai (${images.length})...`
+                  ? `Scanning (${images.length})...`
                   : `Scan Slips (${images.length})`}
               </BigButton>
             </div>

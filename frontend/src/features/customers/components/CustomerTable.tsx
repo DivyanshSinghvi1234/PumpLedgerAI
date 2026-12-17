@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, MessageCircle, Wallet } from "lucide-react";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
 import CustomerActions from "./CustomerActions";
 
@@ -56,19 +57,15 @@ export default function CustomerTable({
 
               <div className="flex items-center gap-2 shrink-0">
                 <div className="text-right">
-                  <span className="block text-[10px] uppercase tracking-wider text-ink-muted">
-                    {balance > 0 ? "Due" : "Balance"}
+                  <span className="block text-[10px] text-[#4B5563]">
+                    {balance < 0 ? "Advance" : balance > 0 ? "Due" : "Balance"}
                   </span>
                   <span
-                    className={`font-mono text-sm font-bold tabular-nums ${
-                      isOverLimit
-                        ? "text-rose-500"
-                        : balance > 0
-                          ? "text-amber-600 dark:text-amber-400"
-                          : "text-ink"
+                    className={`text-sm font-bold tabular-nums ${
+                      isOverLimit ? "text-[#B91C1C]" : "text-[#111827]"
                     }`}
                   >
-                    ₹{balance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {formatCurrency(Math.abs(balance))}
                   </span>
                 </div>
                 {isExpanded ? (
@@ -200,11 +197,12 @@ export default function CustomerTable({
                 {customer.gst_number}
               </td>
 
-              <td className="px-4 py-3 text-right font-mono tabular-nums">
-                ₹
-                {Number(
-                  customer.outstanding_balance ?? 0
-                ).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <td className="px-4 py-3 text-right tabular-nums text-[#111827]">
+                {Number(customer.outstanding_balance ?? 0) < 0 ? (
+                  <span>Advance {formatCurrency(Math.abs(Number(customer.outstanding_balance ?? 0)))}</span>
+                ) : (
+                  formatCurrency(Number(customer.outstanding_balance ?? 0))
+                )}
               </td>
 
               <td className="px-4 py-3 text-center">

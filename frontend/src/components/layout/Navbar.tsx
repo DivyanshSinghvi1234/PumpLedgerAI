@@ -144,11 +144,10 @@ export default function Navbar({
             onClick={() => setSunlightMode(!sunlightMode)}
             aria-pressed={sunlightMode}
             title="High-contrast Sunlight Mode"
-            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold border transition cursor-pointer ${
-              sunlightMode
-                ? "bg-[#111827] text-white border-white"
-                : "bg-white/20 text-white border-white/40 hover:bg-white/30"
-            }`}
+            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold border transition cursor-pointer ${sunlightMode
+              ? "bg-[#111827] text-white border-white"
+              : "bg-white/20 text-white border-white/40 hover:bg-white/30"
+              }`}
           >
             <Sun size={15} />
             <span>Sunlight</span>
@@ -168,9 +167,8 @@ export default function Navbar({
 
       {/* ─── DESKTOP HEADER (>= 768px) ─── */}
       <div
-        className={`hidden md:flex h-16 items-center justify-between border-b border-[#D1D5DB] px-6 transition-colors ${
-          isNotToday ? "bg-[#FEF3C7]/45" : "bg-white"
-        }`}
+        className={`hidden md:flex h-16 items-center justify-between border-b border-[#D1D5DB] px-6 transition-colors ${isNotToday ? "bg-[#FEF3C7]/45" : "bg-white"
+          }`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0">
@@ -192,11 +190,10 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => toggleMenu("date")}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3 h-10 text-[13px] font-medium shadow-2xs transition cursor-pointer ${
-                isNotToday
-                  ? "border-[#92400E]/40 bg-[#FEF3C7] text-[#92400E]"
-                  : "border-[#D1D5DB] bg-white hover:bg-[#F5F6F8] text-[#111827]"
-              }`}
+              className={`inline-flex items-center gap-2 rounded-xl border px-3 h-10 text-[13px] font-medium shadow-2xs transition cursor-pointer ${isNotToday
+                ? "border-[#92400E]/40 bg-[#FEF3C7] text-[#92400E]"
+                : "border-[#D1D5DB] bg-white hover:bg-[#F5F6F8] text-[#111827]"
+                }`}
             >
               <Calendar size={15} />
               <span className="tabular-nums">{selectedDisplayDate}</span>
@@ -238,11 +235,10 @@ export default function Navbar({
             onClick={() => setSunlightMode(!sunlightMode)}
             aria-pressed={sunlightMode}
             title="High-contrast Sunlight Mode"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 h-10 text-[13px] font-semibold transition cursor-pointer ${
-              sunlightMode
-                ? "border-[#111827] bg-[#111827] text-white"
-                : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 h-10 text-[13px] font-semibold transition cursor-pointer ${sunlightMode
+              ? "border-[#111827] bg-[#111827] text-white"
+              : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
+              }`}
           >
             <Sun size={16} />
             <span>Sunlight</span>
@@ -368,11 +364,10 @@ export default function Navbar({
             <button
               type="button"
               onClick={() => setSunlightMode(!sunlightMode)}
-              className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                sunlightMode
-                  ? "bg-[#111827] text-white border-[#111827]"
-                  : "border-[#D1D5DB] bg-[#F9FAFB] text-[#111827]"
-              }`}
+              className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${sunlightMode
+                ? "bg-[#111827] text-white border-[#111827]"
+                : "border-[#D1D5DB] bg-[#F9FAFB] text-[#111827]"
+                }`}
             >
               <Sun size={12} /> Sunlight Mode
             </button>
