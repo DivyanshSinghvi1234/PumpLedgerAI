@@ -18,13 +18,14 @@ export default function MoreToolsPage() {
   const isAdmin = hasRole("ADMIN");
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
+  const defaultTab: ToolsTab = isAdmin ? "users" : "tally";
   const activeTab: ToolsTab =
-    rawTab === "tally" || rawTab === "audit" || (rawTab === "users" && isAdmin)
+    rawTab === "staff" || rawTab === "tally" || rawTab === "audit" || (rawTab === "users" && isAdmin)
       ? rawTab
-      : "staff";
+      : defaultTab;
 
   const setTab = (tab: ToolsTab) => {
-    setSearchParams(tab === "staff" ? {} : { tab }, { replace: true });
+    setSearchParams(tab === defaultTab ? {} : { tab }, { replace: true });
   };
 
   const tabs: { key: ToolsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [

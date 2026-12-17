@@ -144,7 +144,7 @@ export const DEALER_QUICK_ACTIONS: DealerNavAction[] = [
   { id: "qa-slips", label: "Slips & OCR", to: "/dashboard/slips", iconKey: "purchase" },
   { id: "qa-inventory", label: "Tank & Tanker", to: "/dashboard/inventory", iconKey: "inventory" },
   { id: "qa-customers", label: "Credit", to: "/dashboard/customers", iconKey: "customers" },
-  { id: "qa-reports", label: "Reports & CA", to: "/dashboard/money?tab=reports", iconKey: "reports" },
+  { id: "qa-reports", label: "Reports & CA", to: "/dashboard/reports", iconKey: "reports" },
 ];
 
 export const MOBILE_BAR_TICKS = [240000, 260000, 280000, 300000, 320000, 340000] as const;
@@ -173,12 +173,12 @@ export function getMobileMonthlyBars(
 
 export const DEALER_MOBILE_TILES: DealerNavAction[] = [
   { id: "mob-day-business", label: "Day Business", to: "/dashboard/register", iconKey: "day_business" },
-  { id: "mob-shortage", label: "Employee Shortage", to: "/dashboard/hyper-shift", iconKey: "shortage" },
+  { id: "mob-shortage", label: "Employee Shortage", to: "/dashboard/shift-settlement", iconKey: "shortage" },
   { id: "mob-bank", label: "Bank Deposits", to: "/dashboard/money", iconKey: "bank" },
   { id: "mob-customers", label: "Credit Customers", to: "/dashboard/customers", iconKey: "customers" },
   { id: "mob-stock", label: "Stock", to: "/dashboard/inventory", iconKey: "inventory" },
   { id: "mob-attendance", label: "Attendance", to: "/dashboard/settings?tab=staff", iconKey: "attendance" },
-  { id: "mob-emp-biz", label: "Employee Wise Business", to: "/dashboard/hyper-shift", iconKey: "employee_business" },
-  { id: "mob-reports", label: "Reports", to: "/dashboard/money?tab=reports", iconKey: "reports" },
-  { id: "mob-day-close", label: "Day Business", to: "/dashboard/day-closing", iconKey: "day_closing" },
+  { id: "mob-emp-biz", label: "Shift Settlement", to: "/dashboard/shift-settlement", iconKey: "employee_business" },
+  { id: "mob-reports", label: "Reports", to: "/dashboard/reports", iconKey: "reports" },
+  { id: "mob-day-close", label: "Close Day", to: "/dashboard/day-closing", iconKey: "day_closing" },
 ];

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import PageHeader from "@/components/common/PageHeader";
 import { PageTabs } from "@/components/common/PageTabs";
@@ -26,7 +26,14 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 export default function ReportsPage() {
-  const [tab, setTab] = useState<Tab>("vouchers");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab") as Tab | null;
+  const validTabs: Tab[] = ["vouchers", "customers", "ledger", "daily", "aging", "pnl", "cashflow", "capack"];
+  const tab: Tab = rawTab && validTabs.includes(rawTab) ? rawTab : "vouchers";
+
+  const setTab = (next: Tab) => {
+    setSearchParams(next === "vouchers" ? {} : { tab: next }, { replace: true });
+  };
 
   return (
     <div className="space-y-6">

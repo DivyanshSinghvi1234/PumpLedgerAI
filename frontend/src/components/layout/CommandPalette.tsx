@@ -17,11 +17,11 @@ const QUICK_NAV = [
   { label: "Stored Slips & Invoices", path: "/dashboard/slips?tab=list" },
   { label: "Credit Customers", path: "/dashboard/customers" },
   { label: "Vehicles", path: "/dashboard/customers?tab=vehicles" },
-  { label: "Payments Received (Paisa Mila)", path: "/dashboard/customers?tab=payments" },
+  { label: "Payments Received", path: "/dashboard/customers?tab=payments" },
   { label: "Tank & Tanker (Inventory)", path: "/dashboard/inventory" },
   { label: "Money: Cash & Bank Balances", path: "/dashboard/money" },
   { label: "Money: Commission & Profit", path: "/dashboard/money?tab=profit" },
-  { label: "Reports & CA", path: "/dashboard/money?tab=reports" },
+  { label: "Reports & CA", path: "/dashboard/reports" },
   { label: "Settings & Staff", path: "/dashboard/settings" },
 ];
 

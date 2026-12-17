@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BarChart3, Landmark, Save, TrendingUp } from "lucide-react";
+import { Landmark, Save, TrendingUp } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
 import { HubHeader } from "@/components/common/HubHeader";
@@ -13,24 +13,26 @@ import settingService from "@/features/settings/services/settingService";
 
 const BankAccountsPage = lazy(() => import("@/features/admin/BankAccountsPage"));
 const ProfitLossSection = lazy(() => import("@/features/reports/components/ProfitLossSection"));
-const ReportsPage = lazy(() => import("@/features/reports/ReportsPage"));
 
-type MoneyTab = "bank" | "profit" | "reports";
+type MoneyTab = "bank" | "profit";
 
 const FUEL_TYPES = ["PETROL", "DIESEL", "SPEED", "CNG", "EV"] as const;
 
 const TABS: { key: MoneyTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "bank", label: "Cash & Bank Balances", icon: Landmark },
   { key: "profit", label: "Commission & Profit", icon: TrendingUp },
-  { key: "reports", label: "All Reports", icon: BarChart3 },
 ];
 
 export default function MoneyProfitHubPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
-  const activeTab: MoneyTab =
-    rawTab === "profit" || rawTab === "reports" ? rawTab : "bank";
+
+  if (rawTab === "reports") {
+    return <Navigate to="/dashboard/reports" replace />;
+  }
+
+  const activeTab: MoneyTab = rawTab === "profit" ? "profit" : "bank";
 
   const setTab = (tab: MoneyTab) => {
     setSearchParams(tab === "bank" ? {} : { tab }, { replace: true });
@@ -148,8 +150,6 @@ export default function MoneyProfitHubPage() {
             <ProfitLossSection />
           </div>
         )}
-
-        {activeTab === "reports" && <ReportsPage />}
         </Suspense>
       </div>
     </div>

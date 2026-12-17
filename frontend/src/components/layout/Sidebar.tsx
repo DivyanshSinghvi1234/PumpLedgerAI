@@ -65,7 +65,7 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
   },
   {
     title: "Reports & CA",
-    path: "/dashboard/money?tab=reports",
+    path: "/dashboard/reports",
     icon: BarChart2,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
@@ -132,18 +132,15 @@ export default function Sidebar({ isOpen, isMini = false, onClose }: SidebarProp
     <>
       {/* Mobile overlay backdrop */}
       <div
-        className={`fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] md:hidden transition-opacity duration-200 ${
-          isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-        }`}
+        className={`fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] md:hidden transition-opacity duration-200 ${isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          }`}
         onClick={onClose}
       />
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#D1D5DB] bg-white text-[#111827] font-sans transition-all duration-200 ${
-          isMini ? "md:w-[68px]" : "w-[240px] md:w-[224px]"
-        } ${
-          isOpen ? "translate-x-0 md:ml-0" : "-translate-x-full md:-ml-[224px]"
-        } md:static md:z-30`}
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#D1D5DB] bg-white text-[#111827] font-sans transition-all duration-200 ${isMini ? "md:w-[68px]" : "w-[240px] md:w-[224px]"
+          } ${isOpen ? "translate-x-0 md:ml-0" : "-translate-x-full md:-ml-[224px]"
+          } md:static md:z-30`}
       >
         {/* Mobile Drawer Header */}
         <div className="flex md:hidden h-14 items-center justify-between bg-[#F97316] px-4 text-white">
@@ -178,13 +175,11 @@ export default function Sidebar({ isOpen, isMini = false, onClose }: SidebarProp
                 onClick={handleNavClick}
                 title={isMini ? item.subLabel || item.title : undefined}
                 data-tour={item.path === "/dashboard/slips" ? "nav-slips" : undefined}
-                className={`relative group flex items-center ${
-                  isMini ? "justify-center px-2" : "gap-3 px-3.5"
-                } min-h-[48px] rounded-[12px] transition-colors ${
-                  active
+                className={`relative group flex items-center ${isMini ? "justify-center px-2" : "gap-3 px-3.5"
+                  } min-h-[48px] rounded-[12px] transition-colors ${active
                     ? "bg-[#FFF7ED] text-[#C2410C] font-semibold"
                     : "text-[#111827] hover:bg-[#F5F6F8] font-medium"
-                }`}
+                  }`}
               >
                 {active && !isMini && (
                   <span

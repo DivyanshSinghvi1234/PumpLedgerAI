@@ -33,9 +33,6 @@ const RegisterPage = lazyWithRetry(
 const SlipsHubPage = lazyWithRetry(
   () => import("../features/slips/SlipsHubPage")
 );
-const QuickEntryPage = lazyWithRetry(
-  () => import("../features/vouchers/QuickEntryPage")
-);
 const PetroDashboardHubPage = lazyWithRetry(
   () => import("../features/dashboard/PetroDashboardHubPage")
 );
@@ -60,6 +57,7 @@ const MoneyProfitHubPage = lazyWithRetry(
   () => import("../features/money/MoneyProfitHubPage")
 );
 const MoreToolsPage = lazyWithRetry(() => import("../features/settings/MoreToolsPage"));
+const ReportsPage = lazyWithRetry(() => import("../features/reports/ReportsPage"));
 
 // Detail & print views linked from within the 5 core pages
 const CustomerLedgerPage = lazyWithRetry(
@@ -123,7 +121,7 @@ const router = createBrowserRouter([
       { path: "dealer/inventory", element: <Navigate to="/dashboard/inventory" replace /> },
       { path: "dealer/customers", element: <Navigate to="/dashboard/customers" replace /> },
       { path: "dealer/expenses", element: <Navigate to="/dashboard/money" replace /> },
-      { path: "dealer/reports", element: <Navigate to="/dashboard/money?tab=reports" replace /> },
+      { path: "dealer/reports", element: <Navigate to="/dashboard/reports" replace /> },
       { path: "dealer/request", element: <Navigate to="/dashboard/slips" replace /> },
       { path: "dealer/settings", element: <Navigate to="/dashboard/settings" replace /> },
       {
@@ -142,14 +140,7 @@ const router = createBrowserRouter([
           </SuspenseWrapper>
         ),
       },
-      {
-        path: "quick-slip",
-        element: (
-          <SuspenseWrapper>
-            <QuickEntryPage />
-          </SuspenseWrapper>
-        ),
-      },
+      { path: "quick-slip", element: <Navigate to="/dashboard/slips?tab=quick" replace /> },
       {
         path: "review",
         element: (
@@ -200,14 +191,7 @@ const router = createBrowserRouter([
               </SuspenseWrapper>
             ),
           },
-          {
-            path: "hyper-shift",
-            element: (
-              <SuspenseWrapper>
-                <ShiftSettlementPage />
-              </SuspenseWrapper>
-            ),
-          },
+          { path: "hyper-shift", element: <Navigate to="/dashboard/shift-settlement" replace /> },
           {
             path: "day-closing",
             element: (
@@ -216,14 +200,7 @@ const router = createBrowserRouter([
               </SuspenseWrapper>
             ),
           },
-          {
-            path: "close-day",
-            element: (
-              <SuspenseWrapper>
-                <CloseDayWizardPage />
-              </SuspenseWrapper>
-            ),
-          },
+          { path: "close-day", element: <Navigate to="/dashboard/day-closing" replace /> },
           {
             path: "shift-settlement",
             element: (
@@ -287,7 +264,14 @@ const router = createBrowserRouter([
           { path: "vehicles", element: <Navigate to="/dashboard/customers?tab=vehicles" replace /> },
           { path: "payments", element: <Navigate to="/dashboard/customers?tab=payments" replace /> },
           { path: "bank-accounts", element: <Navigate to="/dashboard/money" replace /> },
-          { path: "reports", element: <Navigate to="/dashboard/money?tab=reports" replace /> },
+          {
+            path: "reports",
+            element: (
+              <SuspenseWrapper>
+                <ReportsPage />
+              </SuspenseWrapper>
+            ),
+          },
           { path: "forecourt-twin", element: <Navigate to="/dashboard/inventory" replace /> },
           { path: "staff", element: <Navigate to="/dashboard/settings?tab=staff" replace /> },
           { path: "tally", element: <Navigate to="/dashboard/settings?tab=tally" replace /> },

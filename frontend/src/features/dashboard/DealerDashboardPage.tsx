@@ -164,7 +164,7 @@ export default function DealerDashboardPage() {
 
         <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-5 space-y-4">
           <div>
-            <p className="text-sm font-medium text-[#4B5563]">Meri shift · Today&apos;s slips &amp; meters</p>
+            <p className="text-sm font-medium text-[#4B5563]">My Shift · Today&apos;s slips &amp; meters</p>
             <div className="mt-1">
               <MoneyText
                 value={totalSales}
@@ -178,12 +178,12 @@ export default function DealerDashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Link to="/dashboard/slips">
               <BigButton variant="primary" fullWidth icon={<Camera size={20} />}>
-                Slip lo / New slip
+                New Slip
               </BigButton>
             </Link>
             <Link to="/dashboard/register">
               <BigButton variant="secondary" fullWidth icon={<ReceiptText size={20} />}>
-                Meri shift / Meter reading
+                Meter Readings
               </BigButton>
             </Link>
           </div>
@@ -192,7 +192,7 @@ export default function DealerDashboardPage() {
         <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4 space-y-3">
           <h2 className="text-[18px] font-bold text-[#111827]">Recent Slips Today</h2>
           {activeTransactions.length === 0 ? (
-            <p className="py-4 text-sm text-[#4B5563]">Abhi koi slip nahi hai. Upar se nayi slip lein.</p>
+            <p className="py-4 text-sm text-[#4B5563]">No slips recorded yet today. Tap New Slip above to start.</p>
           ) : (
             <div className="divide-y divide-[#E5E7EB]">
               {activeTransactions.map((tx) => (
@@ -449,7 +449,7 @@ export default function DealerDashboardPage() {
         {live.isError && (
           <StatusBanner
             tone="problem"
-            title="Data load nahi hua."
+            title="Unable to load data."
           />
         )}
 
