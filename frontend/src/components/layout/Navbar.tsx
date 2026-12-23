@@ -20,6 +20,7 @@ import { logout } from "@/features/auth/services/authService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { usePreferences } from "@/lib/preferences";
+import { confirmLeaveWithUnsavedDraft } from "@/lib/draftGuard";
 import {
   formatCurrency,
   getTodayDateString,
@@ -107,6 +108,10 @@ export default function Navbar({
     setOpenMenu((prev) => (prev === key ? null : key));
 
   function handleLogout() {
+    if (!confirmLeaveWithUnsavedDraft("log out")) {
+      setOpenMenu(null);
+      return;
+    }
     setOpenMenu(null);
     logout();
     navigate("/login");
@@ -132,10 +137,10 @@ export default function Navbar({
       )}
 
       {/* ─── MOBILE HEADER (< 768px) ─── */}
-      <div className="flex md:hidden h-14 items-center justify-between bg-[#F97316] px-4 text-white shadow-xs">
+      <div className="flex md:hidden h-14 items-center justify-between border-b border-[#D1D5DB] bg-white px-4 text-[#111827]">
         <Link to="/dashboard" className="flex items-center gap-2 min-w-0">
-          <PumpBrandLogo className="text-white h-7 w-7" />
-          <span className="text-[19px] font-bold tracking-tight truncate">PumpLedgerAI</span>
+          <PumpBrandLogo className="text-[#C2410C] h-6 w-6" />
+          <span className="text-[18px] font-bold tracking-tight text-[#111827] truncate">PumpLedgerAI</span>
         </Link>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -144,9 +149,9 @@ export default function Navbar({
             onClick={() => setSunlightMode(!sunlightMode)}
             aria-pressed={sunlightMode}
             title="High-contrast Sunlight Mode"
-            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold border transition cursor-pointer ${sunlightMode
-              ? "bg-[#111827] text-white border-white"
-              : "bg-white/20 text-white border-white/40 hover:bg-white/30"
+            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold border transition cursor-pointer ${sunlightMode
+              ? "bg-[#111827] text-white border-[#111827]"
+              : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#F5F6F8]"
               }`}
           >
             <Sun size={15} />
@@ -156,11 +161,11 @@ export default function Navbar({
           <button
             type="button"
             onClick={() => toggleMenu("profile")}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#C2410C] shadow-sm border border-[#FFEDD5] cursor-pointer shrink-0"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#111827] border border-[#D1D5DB] hover:bg-[#F5F6F8] cursor-pointer shrink-0"
             title={user?.full_name || activePump?.name || "Profile"}
             aria-label="Profile menu"
           >
-            <User size={18} strokeWidth={2.25} />
+            <User size={18} strokeWidth={2} />
           </button>
         </div>
       </div>

@@ -30,7 +30,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 export default function AppLayout() {
   const { role } = useCurrentUser();
   const isOperator = role === "OPERATOR";
-  const isOwner = role === "ADMIN";
   const location = useLocation();
   const { focusMode, setFocusMode, demoMode, setDemoMode } = usePreferences();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -191,7 +190,7 @@ export default function AppLayout() {
         <nav
           aria-label="Mobile Navigation"
           data-no-translate="true"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 flex items-center justify-around border-t border-[#D1D5DB] bg-white px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(17,24,39,0.06)] no-print"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 h-[calc(4rem+env(safe-area-inset-bottom))] flex items-center justify-around border-t border-[#D1D5DB] bg-white px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(17,24,39,0.06)] no-print"
         >
           {isOperator ? (
             <>
@@ -219,58 +218,6 @@ export default function AppLayout() {
                 <span>My Shift</span>
               </NavLink>
             </>
-          ) : isOwner ? (
-            <>
-              <NavLink
-                to="/dashboard"
-                end
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
-                  }`
-                }
-              >
-                <Home size={19} />
-                <span>Home</span>
-              </NavLink>
-              <NavLink
-                to="/dashboard/money"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
-                  }`
-                }
-              >
-                <Wallet size={19} />
-                <span>Money</span>
-              </NavLink>
-              <NavLink
-                to="/dashboard/customers"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
-                  }`
-                }
-              >
-                <Users size={19} />
-                <span>Credit</span>
-              </NavLink>
-              <NavLink
-                to="/dashboard/inventory"
-                className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
-                  }`
-                }
-              >
-                <Fuel size={19} />
-                <span>Tanks</span>
-              </NavLink>
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="flex flex-col items-center justify-center gap-1 min-w-[56px] min-h-[48px] py-1 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
-              >
-                <Menu size={19} />
-                <span>More</span>
-              </button>
-            </>
           ) : (
             <>
               <NavLink
@@ -282,7 +229,7 @@ export default function AppLayout() {
                 }
               >
                 <Home size={19} />
-                <span>Today</span>
+                <span>Home</span>
               </NavLink>
               <NavLink
                 to="/dashboard/customers"
@@ -333,11 +280,11 @@ export default function AppLayout() {
           </DialogHeader>
           <div className="grid grid-cols-1 gap-2.5 pt-2">
             {[
-              { label: "Slip Photo", sub: "Camera / Upload slip", to: "/dashboard/slips", icon: Camera },
-              { label: "Give Credit", sub: "Credit sale entry", to: "/dashboard/slips?tab=quick", icon: ReceiptText },
-              { label: "Receive Payment", sub: "Record payment received", to: "/dashboard/customers?tab=payments", icon: Wallet },
-              { label: "Expense", sub: "Daily register expense", to: "/dashboard/register", icon: Plus },
-              { label: "Tanker Delivery", sub: "Tanker delivery entry", to: "/dashboard/inventory?tab=deliveries", icon: Truck },
+              { label: "Take photo", sub: "Scan slip with camera", to: "/dashboard/slips", icon: Camera },
+              { label: "Type slip", sub: "Add slip manually", to: "/dashboard/slips?tab=quick", icon: ReceiptText },
+              { label: "Receive Payment", sub: "Record party payment", to: "/dashboard/customers?tab=payments", icon: Wallet },
+              { label: "Expense", sub: "Add entry in Register Book", to: "/dashboard/register", icon: Plus },
+              { label: "Tanker delivery", sub: "Record tanker receipt", to: "/dashboard/inventory?tab=deliveries", icon: Truck },
             ].map((item) => {
               const Icon = item.icon;
               return (

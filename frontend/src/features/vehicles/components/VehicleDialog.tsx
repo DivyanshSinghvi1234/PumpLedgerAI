@@ -26,6 +26,7 @@ interface Props {
   onOpenChange(open: boolean): void;
   vehicle?: Vehicle;
   customerOptions: CustomerOption[];
+  defaultCustomer?: { uuid: string; name: string };
 }
 
 export default function VehicleDialog({
@@ -33,6 +34,7 @@ export default function VehicleDialog({
   onOpenChange,
   vehicle,
   customerOptions,
+  defaultCustomer,
 }: Props) {
   const createMutation = useCreateVehicle();
   const updateMutation = useUpdateVehicle();
@@ -84,20 +86,23 @@ export default function VehicleDialog({
         <VehicleForm
           loading={loading}
           customerOptions={customerOptions}
-          lockCustomer={Boolean(vehicle)}
+          lockCustomer={Boolean(vehicle || defaultCustomer)}
           defaultValues={
             vehicle
               ? {
-                  customer_uuid:
-                    vehicle.customer_uuid,
-                  customer_name:
-                    vehicle.customer_name,
-                  vehicle_number:
-                    vehicle.vehicle_number,
-                  vehicle_type:
-                    vehicle.vehicle_type ?? "",
+                  customer_uuid: vehicle.customer_uuid,
+                  customer_name: vehicle.customer_name,
+                  vehicle_number: vehicle.vehicle_number,
+                  vehicle_type: vehicle.vehicle_type ?? "",
                 }
-              : undefined
+              : defaultCustomer
+                ? {
+                    customer_uuid: defaultCustomer.uuid,
+                    customer_name: defaultCustomer.name,
+                    vehicle_number: "",
+                    vehicle_type: "",
+                  }
+                : undefined
           }
           onCancel={() =>
             onOpenChange(false)

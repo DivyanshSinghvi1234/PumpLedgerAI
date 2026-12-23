@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { formatCurrency } from "@/lib/utils";
 import VehicleActions from "./VehicleActions";
 import type { Vehicle } from "../types/vehicle";
 
@@ -53,54 +54,89 @@ export default function VehicleTable({
 
   if (vehicles.length === 0) {
     return (
-      <div className="rounded-lg border border-border p-12 text-center text-muted-foreground">
+      <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-8 text-center text-sm text-[#4B5563]">
         No vehicles found.
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {groups.map((group) => (
         <div
           key={group.customerUuid ?? group.customerName}
-          className="rounded-xl border border-border bg-card overflow-hidden shadow-sm"
+          className="rounded-[14px] border border-[#D1D5DB] bg-white overflow-hidden"
         >
           {/* Customer Group Box Header */}
-          <div className="flex flex-wrap items-center justify-between bg-muted/60 px-5 py-3 border-b border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F9FAFB] px-4 py-3 border-b border-[#E5E7EB]">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-base text-foreground">
+              <span className="font-semibold text-base text-[#111827]">
                 {group.customerName}
               </span>
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+              <span className="inline-flex items-center rounded-full border border-[#D1D5DB] bg-white px-2.5 py-0.5 text-xs font-medium text-[#4B5563]">
                 {group.vehicles.length}{" "}
-                {group.vehicles.length === 1 ? "Vehicle" : "Vehicles"}
+                {group.vehicles.length === 1 ? "vehicle" : "vehicles"}
               </span>
             </div>
 
-            <span className="text-sm font-semibold text-blue-600 dark:text-blue-400 font-mono">
-              Total Outstanding: ₹
-              {group.totalOutstanding.toLocaleString("en-IN", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+            <span className="text-sm font-semibold text-[#111827] tabular-nums">
+              {group.totalOutstanding < 0 ? "Advance " : "Due "}
+              {formatCurrency(Math.abs(group.totalOutstanding))}
             </span>
           </div>
 
-          {/* Vehicles List Table for this Customer */}
-          <div className="overflow-x-auto">
+          {/* Mobile cards (< 768px) */}
+          <div className="md:hidden divide-y divide-[#E5E7EB]">
+            {group.vehicles.map((vehicle) => {
+              const bal = Number(vehicle.outstanding_balance ?? 0);
+              return (
+                <div key={vehicle.uuid} className="p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-[#111827] truncate">
+                        {vehicle.vehicle_number}
+                      </p>
+                      <p className="text-xs text-[#4B5563]">
+                        {vehicle.vehicle_type ?? "—"}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-[11px] text-[#4B5563]">
+                        {bal < 0 ? "Advance" : "Due"}
+                      </p>
+                      <p className="text-sm font-bold text-[#111827] tabular-nums">
+                        {formatCurrency(Math.abs(bal))}
+                      </p>
+                    </div>
+                  </div>
+                  {canManage && (
+                    <div className="flex justify-end pt-1">
+                      <VehicleActions
+                        onViewLedger={() => onViewLedger(vehicle)}
+                        onEdit={() => onEdit(vehicle)}
+                        onDelete={() => onDelete(vehicle)}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (>= 768px) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="min-w-full">
-              <thead className="bg-background/40">
-                <tr className="text-xs uppercase tracking-wide text-muted-foreground border-b border-border">
-                  <th className="px-5 py-2.5 text-left font-medium">
-                    Vehicle Number
+              <thead className="bg-[#F9FAFB]">
+                <tr className="text-xs text-[#4B5563] border-b border-[#E5E7EB]">
+                  <th className="px-4 py-2.5 text-left font-medium">
+                    Vehicle number
                   </th>
-                  <th className="px-5 py-2.5 text-left font-medium">Type</th>
-                  <th className="px-5 py-2.5 text-right font-medium">
+                  <th className="px-4 py-2.5 text-left font-medium">Type</th>
+                  <th className="px-4 py-2.5 text-right font-medium">
                     Outstanding
                   </th>
                   {canManage && (
-                    <th className="px-5 py-2.5 text-center font-medium">
+                    <th className="px-4 py-2.5 text-center font-medium">
                       Actions
                     </th>
                   )}
@@ -108,40 +144,37 @@ export default function VehicleTable({
               </thead>
 
               <tbody>
-                {group.vehicles.map((vehicle) => (
-                  <tr
-                    key={vehicle.uuid}
-                    className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors"
-                  >
-                    <td className="px-5 py-3 font-medium text-sm">
-                      {vehicle.vehicle_number}
-                    </td>
-
-                    <td className="px-5 py-3 text-sm text-muted-foreground">
-                      {vehicle.vehicle_type ?? "-"}
-                    </td>
-
-                    <td className="px-5 py-3 text-right font-medium text-sm font-mono">
-                      ₹
-                      {Number(
-                        vehicle.outstanding_balance ?? 0
-                      ).toLocaleString("en-IN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td>
-
-                    {canManage && (
-                      <td className="px-5 py-3 text-center">
-                        <VehicleActions
-                          onViewLedger={() => onViewLedger(vehicle)}
-                          onEdit={() => onEdit(vehicle)}
-                          onDelete={() => onDelete(vehicle)}
-                        />
+                {group.vehicles.map((vehicle) => {
+                  const bal = Number(vehicle.outstanding_balance ?? 0);
+                  return (
+                    <tr
+                      key={vehicle.uuid}
+                      className="border-b border-[#E5E7EB] last:border-0 hover:bg-[#F9FAFB]/70 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-medium text-sm text-[#111827]">
+                        {vehicle.vehicle_number}
                       </td>
-                    )}
-                  </tr>
-                ))}
+
+                      <td className="px-4 py-3 text-sm text-[#4B5563]">
+                        {vehicle.vehicle_type ?? "—"}
+                      </td>
+
+                      <td className="px-4 py-3 text-right font-medium text-sm text-[#111827] tabular-nums">
+                        {bal < 0 ? `Advance ${formatCurrency(Math.abs(bal))}` : formatCurrency(bal)}
+                      </td>
+
+                      {canManage && (
+                        <td className="px-4 py-3 text-center">
+                          <VehicleActions
+                            onViewLedger={() => onViewLedger(vehicle)}
+                            onEdit={() => onEdit(vehicle)}
+                            onDelete={() => onDelete(vehicle)}
+                          />
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

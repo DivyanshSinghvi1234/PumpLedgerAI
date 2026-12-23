@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
@@ -27,6 +27,7 @@ const mockLiveState: LiveDealerMetrics = {
   snapshot: null,
   topProducts: DEALER_TOP_PRODUCTS,
   recentTransactions: [],
+  alerts: [],
   refetch: vi.fn(),
 };
 
@@ -68,6 +69,7 @@ describe("DealerDashboardPage", () => {
       snapshot: null,
       topProducts: DEALER_TOP_PRODUCTS,
       recentTransactions: [],
+      alerts: [],
     });
   });
 
@@ -114,27 +116,27 @@ describe("DealerDashboardPage", () => {
     expect(computeNetLiters(500, 450, 0)).toBe(-50);
   });
 
-  it("renders live dashboard KPIs, charts, quick actions, and removes Sample Baseline toggle", () => {
+  it("renders live dashboard KPIs, profit estimate label, and hides fake charts/deltas", () => {
     renderDashboard();
 
     expect(screen.getAllByText("₹0").length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByRole("button", { name: /Sample Baseline/i })).not.toBeInTheDocument();
     expect(screen.getByText(/No live vouchers recorded yet/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Today's profit (estimate until closed)").length).toBeGreaterThanOrEqual(1);
 
-    expect(screen.getAllByText("Petrol").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Diesel").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Lubricants").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Others")).toBeInTheDocument();
+    // Fake delta percentages, empty Sales Trend chart, fake Top Products fallback, and fake mobile bar chart must be hidden
+    expect(screen.queryByText(/vs\. yesterday/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/vs\. last week/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Sales Trend")).not.toBeInTheDocument();
+    expect(screen.queryByText("Top Products")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter liquids")).not.toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: /Import AGS Report/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Credit" })).toBeInTheDocument();
-    expect(screen.getByText("Employee Shortage")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Sale" }));
-    fireEvent.change(screen.getByLabelText("Filter liquids"), {
-      target: { value: "Diesel" },
-    });
-    expect(screen.getByDisplayValue("Diesel")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Import AGS/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New slip" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Receive payment" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Today's closing/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/All clear today/i)).toBeInTheDocument();
+    expect(screen.queryByText("Employee Shortage")).not.toBeInTheDocument();
   });
 
   it("distinguishes error state from ₹0 when data fails to load", () => {

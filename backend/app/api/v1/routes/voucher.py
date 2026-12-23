@@ -234,6 +234,7 @@ def get_voucher(
 @router.put(
     "/{voucher_uuid}",
     response_model=VoucherResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
 )
 def update_voucher(
     voucher_uuid: str,

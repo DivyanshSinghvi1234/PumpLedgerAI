@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Plus } from "lucide-react";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
-import EmptyState from "@/components/common/EmptyState";
-import TableExportButton from "@/components/common/TableExportButton";
+import { StatusBanner } from "@/components/common/StatusBanner";
+import { BigButton } from "@/components/common/BigButton";
+import { FixedActionBar } from "@/components/common/FixedActionBar";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
@@ -19,7 +20,17 @@ import { useCustomerOptions } from "./hooks/useCustomerOptions";
 
 import type { Vehicle } from "./types/vehicle";
 
-export default function VehicleListPage() {
+interface VehicleListPageProps {
+  /** When embedded inside Credit -> Parties ("By vehicle"), hides internal bottom bar so parent owns it */
+  embedded?: boolean;
+  /** Optional external trigger to open the New Vehicle dialog */
+  openAddTrigger?: number;
+}
+
+export default function VehicleListPage({
+  embedded = false,
+  openAddTrigger = 0,
+}: VehicleListPageProps = {}) {
   const navigate = useNavigate();
 
   const { hasRole } = useCurrentUser();
@@ -30,9 +41,14 @@ export default function VehicleListPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle>();
 
-  const [selectedVehicle, setSelectedVehicle] =
-    useState<Vehicle>();
+  useEffect(() => {
+    if (openAddTrigger > 0) {
+      setSelectedVehicle(undefined);
+      setDialogOpen(true);
+    }
+  }, [openAddTrigger]);
 
   const deleteMutation = useDeleteVehicle();
 
@@ -40,24 +56,21 @@ export default function VehicleListPage() {
     data,
     isLoading,
     isError,
+    refetch,
   } = useVehicleList({
     search,
     page,
     page_size: 20,
   });
 
-  // Customer options power the create/edit dialog dropdown.
-  const { data: customerData } =
-    useCustomerOptions();
+  const { data: customerData } = useCustomerOptions();
 
   const customerOptions = useMemo(
     () =>
-      (customerData?.items ?? []).map(
-        (customer) => ({
-          label: customer.name,
-          value: customer.uuid,
-        })
-      ),
+      (customerData?.items ?? []).map((customer) => ({
+        label: customer.name,
+        value: customer.uuid,
+      })),
     [customerData]
   );
 
@@ -82,11 +95,7 @@ export default function VehicleListPage() {
 
   async function confirmDelete() {
     if (!selectedVehicle) return;
-
-    await deleteMutation.mutateAsync(
-      selectedVehicle.uuid
-    );
-
+    await deleteMutation.mutateAsync(selectedVehicle.uuid);
     setDeleteOpen(false);
     setSelectedVehicle(undefined);
   }
@@ -97,36 +106,26 @@ export default function VehicleListPage() {
 
   if (isError) {
     return (
-      <EmptyState message="Unable to load vehicles." />
+      <div className="space-y-4">
+        <StatusBanner
+          tone="problem"
+          title="Unable to load vehicles"
+          description="Could not load vehicle data from server. Retry to reload."
+        />
+        <BigButton variant="secondary" size="md" onClick={() => refetch()}>
+          Retry
+        </BigButton>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Vehicles"
-        description="Manage customer vehicles."
-        action={
-          <TableExportButton
-            filename="vehicles"
-            rows={data?.items ?? []}
-            columns={[
-              { header: "Vehicle Number", accessor: (v) => v.vehicle_number },
-              { header: "Vehicle Type", accessor: (v) => v.vehicle_type },
-              { header: "Customer", accessor: (v) => v.customer_name },
-              { header: "Outstanding", accessor: (v) => v.outstanding_balance },
-            ]}
-          />
-        }
-      />
-
+    <div className={embedded ? "space-y-4" : "space-y-4 pb-[5.5rem] md:pb-6"}>
       <VehicleToolbar
         onSearch={(value) => {
           setSearch(value);
           setPage(1);
         }}
-        onCreate={handleCreate}
-        canCreate={canManage}
       />
 
       <VehicleTable
@@ -137,31 +136,45 @@ export default function VehicleListPage() {
         onDelete={handleDelete}
       />
 
-      <div className="flex items-center justify-end gap-2">
-        <button
-          disabled={page <= 1}
-          onClick={() => setPage((p) => p - 1)}
-          className="rounded border border-border px-3 py-2 disabled:opacity-50"
-        >
-          Previous
-        </button>
+      {(data?.pagination.total_pages ?? 1) > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm text-[#4B5563]">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-sm font-medium text-[#111827] disabled:opacity-50 cursor-pointer"
+          >
+            Previous
+          </button>
 
-        <span>
-          Page {page} of{" "}
-          {data?.pagination.total_pages ?? 1}
-        </span>
+          <span className="tabular-nums">
+            Page {page} of {data?.pagination.total_pages ?? 1}
+          </span>
 
-        <button
-          disabled={
-            page >=
-            (data?.pagination.total_pages ?? 1)
-          }
-          onClick={() => setPage((p) => p + 1)}
-          className="rounded border border-border px-3 py-2 disabled:opacity-50"
-        >
-          Next
-        </button>
-      </div>
+          <button
+            type="button"
+            disabled={page >= (data?.pagination.total_pages ?? 1)}
+            onClick={() => setPage((p) => p + 1)}
+            className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-sm font-medium text-[#111827] disabled:opacity-50 cursor-pointer"
+          >
+            Next
+          </button>
+        </div>
+      )}
+
+      {!embedded && canManage && (
+        <FixedActionBar>
+          <BigButton
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={handleCreate}
+            icon={<Plus size={18} />}
+          >
+            New Vehicle
+          </BigButton>
+        </FixedActionBar>
+      )}
 
       {canManage && (
         <>

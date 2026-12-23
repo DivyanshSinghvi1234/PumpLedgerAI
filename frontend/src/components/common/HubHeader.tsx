@@ -9,11 +9,14 @@ interface HubHeaderProps<T extends string = string> {
   activeTab: T;
   onTabChange: (tab: T) => void;
   dataTour?: string;
+  /** Normal 40px primary button shown on desktop right of title; hidden on mobile when using FixedActionBar */
   action?: ReactNode;
 }
 
 /**
- * Compact unified page header: title, single optional primary action, and tabs.
+ * Boxless shared page header sitting directly on the light canvas.
+ * - Mobile (< 768px): hides title (already shown in bottom nav); tabs sit directly under top bar.
+ * - Desktop (>= 768px): title on left, optional 40px primary action on right, line tabs below.
  */
 export function HubHeader<T extends string>({
   title,
@@ -24,23 +27,21 @@ export function HubHeader<T extends string>({
   action,
 }: HubHeaderProps<T>) {
   return (
-    <section className="rounded-[14px] border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgba(17,24,39,0.04)] overflow-hidden">
-      <div className="flex items-center justify-between gap-3 bg-white border-b border-[#F3F4F6] px-4 py-3 sm:px-5">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] truncate">
+    <header className="space-y-2 md:space-y-3">
+      <div className="hidden md:flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold tracking-tight text-[#111827] truncate">
           {title}
         </h1>
         {action && <div className="shrink-0">{action}</div>}
       </div>
 
-      <div className="px-3 py-2 sm:px-5 bg-[#FAFAFB]">
-        <PageTabs<T>
-          dataTour={dataTour}
-          variant="pill"
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={onTabChange}
-        />
-      </div>
-    </section>
+      <PageTabs<T>
+        dataTour={dataTour}
+        variant="line"
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={onTabChange}
+      />
+    </header>
   );
 }

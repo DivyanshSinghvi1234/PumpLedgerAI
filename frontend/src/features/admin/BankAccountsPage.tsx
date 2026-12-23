@@ -31,7 +31,6 @@ import { CashBankTimelineCard } from "@/features/pipeline/components/CashBankTim
 import { getTodayDateString } from "@/lib/utils";
 import { numberToIndianWords } from "@/lib/formatters";
 
-import PageHeader from "@/components/common/PageHeader";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -376,68 +375,62 @@ export default function BankAccountsPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Bank & Cash Accounts"
-        description="Manage station bank accounts, track forecourt liquid cash available, and record cash-to-bank deposits."
-        helpText="Add your pump's bank accounts (HDFC, SBI, ICICI) here. Whenever you deposit cash, pay for tanker deliveries, or record customer bank/UPI payments, balances update automatically."
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <details className="relative">
-              <summary className="list-none inline-flex items-center gap-1.5 rounded-md border border-hairline bg-surface-2 px-3 h-9 text-xs font-bold text-ink hover:bg-surface-3 cursor-pointer select-none">
-                More Actions ▾
-              </summary>
-              <div className="absolute right-0 mt-1.5 w-48 rounded-lg border border-hairline bg-surface-1 shadow-xl p-1.5 z-30 space-y-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReconcileResult(null);
-                    setReconcileOpen(true);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                >
-                  <FileSpreadsheet size={14} className="text-emerald-400" /> Reconcile CSV
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTransferOpen(true)}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                >
-                  <ArrowRightLeft size={14} className="text-blue-400" /> Bank-to-Bank
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWithdrawOpen(true)}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
-                >
-                  <ArrowDownLeft size={14} className="text-amber-400" /> Withdraw Cash
-                </button>
-              </div>
-            </details>
-            <Button
-              onClick={() => matchClosingMutation.mutate()}
-              disabled={matchClosingMutation.isPending}
-              variant="outline"
-              className="font-semibold text-xs min-h-[44px] sm:min-h-[36px] cursor-pointer"
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <details className="relative">
+          <summary className="list-none inline-flex items-center gap-1.5 rounded-[10px] border border-[#D1D5DB] bg-white px-3 h-10 text-sm font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer select-none">
+            More ▾
+          </summary>
+          <div className="absolute right-0 mt-1.5 w-48 rounded-lg border border-hairline bg-surface-1 shadow-xl p-1.5 z-30 space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setReconcileResult(null);
+                setReconcileOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
             >
-              <CheckCircle2 size={15} className="mr-1.5 text-emerald-600" />
-              {matchClosingMutation.isPending ? "Matching..." : "Match Day Closing"}
-            </Button>
-            <Button
-              onClick={() => setDepositCashOpen(true)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs min-h-[44px] sm:min-h-[36px] cursor-pointer shadow-xs"
+              <FileSpreadsheet size={14} className="text-emerald-600" /> Reconcile CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => setTransferOpen(true)}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
             >
-              <ArrowUpRight size={16} className="mr-1.5" /> Deposit Cash to Bank
-            </Button>
-            <Button
-              onClick={() => setAddBankOpen(true)}
-              className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs min-h-[44px] sm:min-h-[36px] cursor-pointer shadow-xs"
+              <ArrowRightLeft size={14} className="text-[#4B5563]" /> Bank-to-Bank
+            </button>
+            <button
+              type="button"
+              onClick={() => setWithdrawOpen(true)}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 cursor-pointer"
             >
-              <Plus size={16} className="mr-1.5" /> Add Bank Account
-            </Button>
+              <ArrowDownLeft size={14} className="text-amber-600" /> Withdraw Cash
+            </button>
           </div>
-        }
-      />
+        </details>
+        <Button
+          onClick={() => matchClosingMutation.mutate()}
+          disabled={matchClosingMutation.isPending}
+          variant="outline"
+          className="h-10 font-semibold text-sm cursor-pointer"
+        >
+          <CheckCircle2 size={15} className="mr-1.5 text-emerald-600" />
+          {matchClosingMutation.isPending ? "Matching..." : "Match Day Closing"}
+        </Button>
+        <Button
+          onClick={() => setDepositCashOpen(true)}
+          variant="outline"
+          className="h-10 font-semibold text-sm cursor-pointer"
+        >
+          <ArrowUpRight size={16} className="mr-1.5 text-[#15803D]" /> Deposit Cash to Bank
+        </Button>
+        <Button
+          onClick={() => setAddBankOpen(true)}
+          className="h-10 font-semibold text-sm cursor-pointer"
+        >
+          <Plus size={16} className="mr-1.5" /> Add Bank Account
+        </Button>
+      </div>
 
       {/* PetrolSoft 3-Card Treasury Summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 tabular-nums">

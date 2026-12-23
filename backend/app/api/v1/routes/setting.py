@@ -35,7 +35,7 @@ def download_database_backup():
     )
 
 
-@router.get("/{key}")
+@router.get("/{key}", dependencies=manager_protected)
 def get_setting(
     key: str,
     db: Session = Depends(get_db),

@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 export interface PageTabItem<T extends string = string> {
   key: T;
   label: string;
+  /** Kept optional for backwards compatibility; text-only line tabs do not render icons. */
   icon?: ReactNode;
-  /** Optional numeric or status badge (e.g. count: 24) */
   badge?: ReactNode;
   count?: number;
   dataTour?: string;
@@ -15,51 +15,40 @@ interface PageTabsProps<T extends string = string> {
   tabs: PageTabItem<T>[];
   activeTab: T;
   onChange: (key: T) => void;
-  variant?: "underline" | "pill";
+  variant?: "line" | "underline";
   dataTour?: string;
   className?: string;
 }
 
 /**
- * Unified tabs component across all hub pages.
- * - Desktop: clean underline border-b bar (or pill bar) with optional count badges.
- * - Mobile (< 768px): single-row horizontally scrollable pill strip with >= 44px touch targets.
+ * Shared text-only line tabs sitting directly on the page canvas.
+ * - Height: 44px, text: 16px semibold, no background/border/shadow/pill/icons.
+ * - Active: #C2410C text with 3px bottom underline in #C2410C.
+ * - Inactive: #4B5563 text.
+ * - Full-row 1px #E2E0DA bottom divider line.
+ * - Mobile: tabs share the row equally. Desktop: left-aligned with 24px gaps.
  */
 export function PageTabs<T extends string>({
   tabs,
   activeTab,
   onChange,
-  variant = "underline",
   dataTour,
   className,
 }: PageTabsProps<T>) {
+  const sharesRowEqually = tabs.length <= 3;
+
   return (
     <div
       data-tour={dataTour}
       role="tablist"
       className={cn(
-        "no-scrollbar flex items-center gap-1 overflow-x-auto max-w-full",
-        variant === "underline"
-          ? "rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1 md:rounded-none md:border-0 md:border-b md:border-[#E5E7EB] md:bg-transparent md:p-0 md:gap-5"
-          : "rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-1 sm:w-fit",
+        "no-scrollbar flex w-full items-stretch border-b border-[#E2E0DA]",
+        sharesRowEqually ? "md:gap-6" : "overflow-x-auto gap-6",
         className
       )}
     >
       {tabs.map((tab) => {
         const isActive = tab.key === activeTab;
-        const countNode =
-          tab.count !== undefined ? (
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 text-[10px] font-mono font-semibold tabular-nums",
-                isActive
-                  ? "bg-primary/15 text-primary"
-                  : "bg-surface-3/80 text-ink-muted"
-              )}
-            >
-              {tab.count}
-            </span>
-          ) : null;
 
         return (
           <button
@@ -70,43 +59,22 @@ export function PageTabs<T extends string>({
             data-tour={tab.dataTour}
             onClick={() => onChange(tab.key)}
             className={cn(
-              "relative flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-xs sm:text-[13px] transition-all cursor-pointer select-none min-h-[44px]",
-              variant === "underline"
-                ? cn(
-                    "rounded-lg px-3.5 py-2 md:min-h-[40px] md:rounded-none md:px-1 md:py-2.5",
-                    isActive
-                      ? "bg-surface-1 text-ink font-semibold shadow-xs md:bg-transparent md:shadow-none md:text-primary"
-                      : "text-ink-muted hover:text-ink font-medium"
-                  )
-                : cn(
-                    "rounded-lg px-3.5 sm:min-h-[36px] py-2 sm:py-1.5",
-                    isActive
-                      ? "bg-[#F97316] text-white font-semibold shadow-xs"
-                      : "text-[#6B7280] hover:text-[#111827] font-medium hover:bg-white"
-                  )
+              "relative h-[44px] inline-flex items-center justify-center whitespace-nowrap text-[16px] font-semibold transition-colors cursor-pointer select-none bg-transparent border-0 shadow-none px-1",
+              sharesRowEqually ? "flex-1 md:flex-none" : "shrink-0",
+              isActive ? "text-[#C2410C]" : "text-[#4B5563] hover:text-[#111827]"
             )}
           >
-            {tab.icon && (
-              <span
-                className={cn(
-                  "shrink-0",
-                  variant === "pill" && isActive
-                    ? "text-white"
-                    : isActive
-                      ? "text-primary"
-                      : "text-ink-subtle"
-                )}
-              >
-                {tab.icon}
+            <span>{tab.label}</span>
+            {tab.count !== undefined && (
+              <span className="ml-1.5 text-xs font-semibold tabular-nums text-[#4B5563]">
+                ({tab.count})
               </span>
             )}
-            <span>{tab.label}</span>
-            {countNode}
             {tab.badge}
-            {isActive && variant === "underline" && (
+            {isActive && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-primary hidden md:block"
+                className="pointer-events-none absolute bottom-[-1px] left-0 right-0 h-[3px] bg-[#C2410C]"
               />
             )}
           </button>

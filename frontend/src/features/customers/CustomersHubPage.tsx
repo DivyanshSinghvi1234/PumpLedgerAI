@@ -1,73 +1,80 @@
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Plus, Truck, Users, Wallet } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
 import { HubHeader } from "@/components/common/HubHeader";
-import { BigButton } from "@/components/common/BigButton";
+import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 const CustomerListPage = lazy(() => import("@/features/customers/CustomerListPage"));
-const VehicleListPage = lazy(() => import("@/features/vehicles/VehicleListPage"));
 const PaymentListPage = lazy(() => import("@/features/payments/PaymentListPage"));
 
-type CustomersTab = "customers" | "vehicles" | "payments";
+type CreditTab = "parties" | "payments";
 
-const TABS: { key: CustomersTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "customers", label: "Customers & Dues", icon: Users },
-  { key: "vehicles", label: "Vehicles", icon: Truck },
-  { key: "payments", label: "Payments Received", icon: Wallet },
+const TABS: { key: CreditTab; label: string }[] = [
+  { key: "parties", label: "Parties" },
+  { key: "payments", label: "Payments" },
 ];
 
 export default function CustomersHubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasRole } = useCurrentUser();
   const canManage = hasRole("ADMIN", "MANAGER");
+
   const [addPartyTrigger, setAddPartyTrigger] = useState(0);
+  const [addPaymentTrigger, setAddPaymentTrigger] = useState(0);
 
   const rawTab = searchParams.get("tab");
-  const activeTab: CustomersTab =
-    rawTab === "vehicles" || rawTab === "payments" ? rawTab : "customers";
+  const activeTab: CreditTab = rawTab === "payments" ? "payments" : "parties";
 
-  const setTab = (tab: CustomersTab) => {
-    setSearchParams(tab === "customers" ? {} : { tab }, { replace: true });
+  const setTab = (tab: CreditTab) => {
+    setSearchParams(tab === "parties" ? {} : { tab }, { replace: true });
   };
 
   return (
     <div className="space-y-4">
       <HubHeader
-        title="Customers & Fleet"
+        title="Credit"
         dataTour="customers-tabs"
         action={
-          activeTab === "customers" && canManage ? (
-            <BigButton
-              variant="primary"
-              size="md"
-              onClick={() => setAddPartyTrigger((n) => n + 1)}
-              className="whitespace-nowrap"
-            >
-              <Plus size={16} /> Add Party
-            </BigButton>
+          canManage ? (
+            activeTab === "parties" ? (
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => setAddPartyTrigger((n) => n + 1)}
+                className="h-10 rounded-[10px] px-4 font-semibold"
+              >
+                <Plus size={16} />
+                Add Party
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => setAddPaymentTrigger((n) => n + 1)}
+                className="h-10 rounded-[10px] px-4 font-semibold"
+              >
+                <Plus size={16} />
+                Receive Payment
+              </Button>
+            )
           ) : undefined
         }
-        tabs={TABS.map((t) => {
-          const Icon = t.icon;
-          return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
-        })}
+        tabs={TABS}
         activeTab={activeTab}
         onTabChange={setTab}
       />
 
       <div data-tour="customers-content">
         <Suspense fallback={<LoadingState />}>
-          {activeTab === "customers" && (
-            <CustomerListPage
-              openAddTrigger={addPartyTrigger}
-              hideInlineAddButton
-            />
+          {activeTab === "parties" && (
+            <CustomerListPage openAddTrigger={addPartyTrigger} />
           )}
-          {activeTab === "vehicles" && <VehicleListPage />}
-          {activeTab === "payments" && <PaymentListPage />}
+          {activeTab === "payments" && (
+            <PaymentListPage openAddTrigger={addPaymentTrigger} />
+          )}
         </Suspense>
       </div>
     </div>

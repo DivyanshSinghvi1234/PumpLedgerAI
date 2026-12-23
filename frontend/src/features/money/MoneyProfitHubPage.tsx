@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Landmark, Save, TrendingUp } from "lucide-react";
+import { Save } from "lucide-react";
 
 import LoadingState from "@/components/common/LoadingState";
 import { HubHeader } from "@/components/common/HubHeader";
@@ -18,9 +18,9 @@ type MoneyTab = "bank" | "profit";
 
 const FUEL_TYPES = ["PETROL", "DIESEL", "SPEED", "CNG", "EV"] as const;
 
-const TABS: { key: MoneyTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "bank", label: "Cash & Bank Balances", icon: Landmark },
-  { key: "profit", label: "Commission & Profit", icon: TrendingUp },
+const TABS: { key: MoneyTab; label: string }[] = [
+  { key: "bank", label: "Cash & Bank" },
+  { key: "profit", label: "Profit" },
 ];
 
 export default function MoneyProfitHubPage() {
@@ -76,7 +76,7 @@ export default function MoneyProfitHubPage() {
       return settingService.saveSetting("fuel_commission_rates", payload);
     },
     onSuccess: () => {
-      toast.success("Fuel commission rates saved — P&L & Daily Register profit updated!");
+      toast.success("Fuel commission rates saved.");
       queryClient.invalidateQueries({ queryKey: ["setting", "fuel_commission_rates"] });
       queryClient.invalidateQueries({ queryKey: ["report-pnl"] });
       queryClient.invalidateQueries({ queryKey: ["daily-snapshot"] });
@@ -87,69 +87,64 @@ export default function MoneyProfitHubPage() {
   });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <HubHeader
-        eyebrow="TREASURY · ACCOUNTS & P&L"
-        title="Money & Profit"
-        description="Live Cash-in-Hand, Bank & UPI accounts, and Fuel Commission Profit minus operating expenses."
+        title="Money"
         dataTour="money-tabs"
-        tabs={TABS.map((t) => {
-          const Icon = t.icon;
-          return { key: t.key, label: t.label, icon: <Icon className="h-4 w-4" /> };
-        })}
+        tabs={TABS}
         activeTab={activeTab}
         onTabChange={setTab}
       />
 
       <div data-tour="money-content">
         <Suspense fallback={<LoadingState />}>
-        {activeTab === "bank" && <BankAccountsPage />}
+          {activeTab === "bank" && <BankAccountsPage />}
 
-        {activeTab === "profit" && (
-          <div className="space-y-6">
-            <div className="surface-card p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div>
-                  <span className="pl-micro-label block text-primary">MARGIN SETTINGS</span>
-                  <h2 className="text-base font-bold text-ink mt-0.5">
-                    Dealer Commission per Liter (₹ / L)
-                  </h2>
-                  <p className="text-xs text-ink-muted">
-                    Used to calculate daily &amp; monthly profit automatically from fuel sold (even if tanker purchase invoices aren&apos;t entered).
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => saveCommissionMutation.mutate()}
-                  disabled={saveCommissionMutation.isPending}
-                >
-                  <Save className="h-3.5 w-3.5 mr-1.5" />
-                  {saveCommissionMutation.isPending ? "Saving..." : "Save Commission"}
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                {FUEL_TYPES.map((ft) => (
-                  <div key={ft} className="space-y-1">
-                    <Label className="text-xs text-ink-muted">{ft} (₹/L)</Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={rates[ft] ?? "0"}
-                      onChange={(e) =>
-                        setRates((prev) => ({ ...prev, [ft]: e.target.value }))
-                      }
-                      className="h-9 font-mono text-sm"
-                    />
+          {activeTab === "profit" && (
+            <div className="space-y-5">
+              {/* Commission rates live inside Profit */}
+              <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#111827]">Fuel commission rates (₹/L)</h2>
+                    <p className="text-xs text-[#4B5563]">
+                      Used to estimate daily profit on Home and P&amp;L.
+                    </p>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={saveCommissionMutation.isPending}
+                    onClick={() => saveCommissionMutation.mutate()}
+                    className="h-9 rounded-[10px]"
+                  >
+                    <Save size={14} />
+                    {saveCommissionMutation.isPending ? "Saving..." : "Save rates"}
+                  </Button>
+                </div>
 
-            <ProfitLossSection />
-          </div>
-        )}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  {FUEL_TYPES.map((ft) => (
+                    <div key={ft} className="space-y-1">
+                      <Label className="text-xs font-medium text-[#4B5563]">
+                        {ft.charAt(0) + ft.slice(1).toLowerCase()}
+                      </Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={rates[ft]}
+                        onChange={(e) => setRates((p) => ({ ...p, [ft]: e.target.value }))}
+                        className="h-10 bg-white tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <ProfitLossSection />
+            </div>
+          )}
         </Suspense>
       </div>
     </div>

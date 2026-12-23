@@ -72,8 +72,8 @@ describe("Phase 1 Foundations", () => {
     );
 
     expect(screen.getByRole("button", { name: "Slip save karein" })).toHaveClass("bg-[#C2410C]");
-    expect(screen.getByText(/⚠ Diesel 120 L kam dikh raha hai/)).toBeInTheDocument();
-    expect(screen.getByText(/✓ Hisaab aur dip mil rahe hain/)).toBeInTheDocument();
+    expect(screen.getByText(/Diesel 120 L kam dikh raha hai/)).toBeInTheDocument();
+    expect(screen.getByText(/Hisaab aur dip mil rahe hain/)).toBeInTheDocument();
     expect(screen.getByText("Ramesh Transport")).toBeInTheDocument();
     expect(screen.getByText("18d overdue")).toBeInTheDocument();
     expect(screen.getByText("₹34,500")).toBeInTheDocument();

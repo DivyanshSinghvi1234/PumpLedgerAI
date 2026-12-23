@@ -1,13 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Download, Layers, Plus, SlidersHorizontal } from "lucide-react";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
-import EmptyState from "@/components/common/EmptyState";
-import TableExportButton from "@/components/common/TableExportButton";
-
+import { StatusBanner } from "@/components/common/StatusBanner";
+import { BigButton } from "@/components/common/BigButton";
+import { FixedActionBar } from "@/components/common/FixedActionBar";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import { exportRowsToCsv } from "@/components/common/TableExportButton";
+import { formatCurrency, formatDateDDMMYYYY, getTodayDateString } from "@/lib/utils";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
-import PaymentToolbar from "./components/PaymentToolbar";
 import PaymentTable from "./components/PaymentTable";
 import ReceivePaymentDialog from "./components/ReceivePaymentDialog";
 import BulkPaymentDialog from "./components/BulkPaymentDialog";
@@ -18,32 +20,58 @@ import { useDeletePayment } from "./hooks/useDeletePayment";
 import { useCustomerOptions } from "./hooks/useCustomerOptions";
 
 import type { Payment } from "./types/payment";
-import { PaymentModeBadge } from "@/components/common/PaymentModeBadge";
-import { formatCurrency } from "@/lib/utils";
 
-export default function PaymentListPage() {
+type PaymentFilterValue = "ALL" | "TODAY" | "CASH" | "UPI" | "BANK" | "SPLIT";
+
+const PAYMENT_FILTER_OPTIONS: { value: PaymentFilterValue; label: string }[] = [
+  { value: "ALL", label: "All payments" },
+  { value: "TODAY", label: "Today" },
+  { value: "CASH", label: "Cash" },
+  { value: "UPI", label: "UPI" },
+  { value: "BANK", label: "Bank" },
+  { value: "SPLIT", label: "Split" },
+];
+
+interface PaymentListPageProps {
+  openAddTrigger?: number;
+}
+
+export default function PaymentListPage({
+  openAddTrigger = 0,
+}: PaymentListPageProps = {}) {
   const { hasRole } = useCurrentUser();
   const canManage = hasRole("ADMIN", "MANAGER");
 
   const [search, setSearch] = useState("");
-  const [quickMode, setQuickMode] = useState<string | undefined>(undefined);
-  const [quickToday, setQuickToday] = useState(false);
+  const [filterValue, setFilterValue] = useState<PaymentFilterValue>("ALL");
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [selectedPayment, setSelectedPayment] = useState<Payment>();
 
-  const [selectedPayment, setSelectedPayment] =
-    useState<Payment>();
+  useEffect(() => {
+    if (openAddTrigger > 0) {
+      setDialogOpen(true);
+    }
+  }, [openAddTrigger]);
 
   const deleteMutation = useDeletePayment();
+  const todayStr = getTodayDateString();
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const quickMode =
+    filterValue === "CASH" || filterValue === "UPI" || filterValue === "BANK" || filterValue === "SPLIT"
+      ? filterValue
+      : undefined;
+  const quickToday = filterValue === "TODAY";
+
   const {
     data,
     isLoading,
     isError,
+    refetch,
   } = usePaymentList({
     search,
     payment_mode: quickMode,
@@ -52,24 +80,16 @@ export default function PaymentListPage() {
     page_size: 20,
   });
 
-  // Customer options power the receive-payment dropdown.
-  const { data: customerData } =
-    useCustomerOptions();
+  const { data: customerData } = useCustomerOptions();
 
   const customerOptions = useMemo(
     () =>
-      (customerData?.items ?? []).map(
-        (customer) => ({
-          label: customer.name,
-          value: customer.uuid,
-        })
-      ),
+      (customerData?.items ?? []).map((customer) => ({
+        label: customer.name,
+        value: customer.uuid,
+      })),
     [customerData]
   );
-
-  function handleCreate() {
-    setDialogOpen(true);
-  }
 
   function handleDelete(payment: Payment) {
     setSelectedPayment(payment);
@@ -78,14 +98,15 @@ export default function PaymentListPage() {
 
   async function confirmDelete() {
     if (!selectedPayment) return;
-
-    await deleteMutation.mutateAsync(
-      selectedPayment.uuid
-    );
-
+    await deleteMutation.mutateAsync(selectedPayment.uuid);
     setDeleteOpen(false);
     setSelectedPayment(undefined);
   }
+
+  const rows = data?.items ?? [];
+  const totalAll = rows.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const sumMode = (m: string) =>
+    rows.filter((p) => p.payment_mode === m).reduce((s, p) => s + Number(p.amount || 0), 0);
 
   if (isLoading) {
     return <LoadingState variant="table" />;
@@ -93,145 +114,233 @@ export default function PaymentListPage() {
 
   if (isError) {
     return (
-      <EmptyState message="Unable to load payments." />
+      <div className="space-y-4">
+        <StatusBanner
+          tone="problem"
+          title="Unable to load payments"
+          description="Could not load payment records from server. Retry to reload."
+        />
+        <BigButton variant="secondary" size="md" onClick={() => refetch()}>
+          Retry
+        </BigButton>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Payments"
-        description="Receive and track customer payments."
-        action={
-          <TableExportButton
-            filename="payments"
-            rows={data?.items ?? []}
-            columns={[
-              { header: "Date", accessor: (p) => p.payment_date },
-              { header: "Customer", accessor: (p) => p.customer_name },
-              { header: "Mode", accessor: (p) => p.payment_mode },
-              { header: "Amount", accessor: (p) => p.amount },
-              { header: "Reference", accessor: (p) => p.reference_number },
-            ]}
-          />
-        }
-      />
+    <div className="space-y-4 pb-[5.5rem] md:pb-6">
+      {/* Boxless Summary Row directly on canvas */}
+      {rows.length > 0 && (
+        <div className="grid grid-cols-3 divide-x divide-[#E2E0DA] py-1">
+          <div className="pr-3 min-w-0">
+            <span className="text-xs font-medium text-[#4B5563] block truncate">
+              Cash
+            </span>
+            <p className="mt-0.5 text-lg sm:text-2xl font-bold text-[#111827] tabular-nums truncate">
+              {formatCurrency(sumMode("CASH"))}
+            </p>
+          </div>
+          <div className="px-3 min-w-0">
+            <span className="text-xs font-medium text-[#4B5563] block truncate">
+              UPI + Bank
+            </span>
+            <p className="mt-0.5 text-lg sm:text-2xl font-bold text-[#111827] tabular-nums truncate">
+              {formatCurrency(sumMode("UPI") + sumMode("BANK"))}
+            </p>
+          </div>
+          <div className="pl-3 min-w-0">
+            <span className="text-xs font-medium text-[#4B5563] block truncate">
+              Total shown
+            </span>
+            <p className="mt-0.5 text-lg sm:text-2xl font-bold text-[#111827] tabular-nums truncate">
+              {formatCurrency(totalAll)}
+            </p>
+          </div>
+        </div>
+      )}
 
-      <PaymentToolbar
-        canCreate={canManage}
-        onCreate={handleCreate}
-        onBulkCreate={() => setBulkOpen(true)}
-        onSearch={(value) => {
-          setSearch(value);
-          setPage(1);
-        }}
-      />
+      {/* Search + Filter Icon Button (one row, no wrapper) */}
+      <div className="flex items-center gap-2">
+        <input
+          aria-label="Search payments"
+          className="flex-1 min-w-0 h-12 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
+          placeholder="Search reference or customer..."
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Filter and more options"
+          onClick={() => setSheetOpen(true)}
+          className={`relative shrink-0 h-12 w-12 inline-flex items-center justify-center rounded-[12px] border bg-white text-[#111827] hover:bg-[#F9FAFB] cursor-pointer ${
+            filterValue !== "ALL" ? "border-[#C2410C] text-[#C2410C]" : "border-[#D1D5DB]"
+          }`}
+        >
+          <SlidersHorizontal size={18} />
+          {filterValue !== "ALL" && (
+            <span
+              aria-hidden="true"
+              className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#C2410C]"
+            />
+          )}
+        </button>
+      </div>
 
-      {/* 1-Tap Quick Filter Pills + Live Summary Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => { setQuickToday((v) => !v); setPage(1); }}
-            className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
-              quickToday ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-surface-1 text-ink-muted border-hairline hover:text-ink"
-            }`}
-          >
-            Today
-          </button>
-          {(["CASH", "UPI", "BANK", "SPLIT"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => { setQuickMode(quickMode === m ? undefined : m); setPage(1); }}
-              className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer transition ${
-                quickMode === m ? "bg-emerald-600 text-white border-emerald-600" : "bg-surface-1 text-ink-muted border-hairline hover:text-ink"
-              }`}
-            >
-              {m}
-            </button>
-          ))}
-          {(search || quickMode || quickToday) && (
-            <button
-              type="button"
+      {/* Payments list / table */}
+      {rows.length === 0 ? (
+        <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-8 text-center space-y-4">
+          <p className="text-sm font-medium text-[#4B5563]">
+            {search || filterValue !== "ALL"
+              ? "No payments matched your filter."
+              : "No payments recorded yet."}
+          </p>
+          {search || filterValue !== "ALL" ? (
+            <BigButton
+              variant="secondary"
+              size="md"
               onClick={() => {
                 setSearch("");
-                setQuickMode(undefined);
-                setQuickToday(false);
+                setFilterValue("ALL");
                 setPage(1);
               }}
-              className="px-3 py-1 rounded-full text-xs font-semibold border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 cursor-pointer"
             >
-              Clear Filters ×
-            </button>
+              Clear filters
+            </BigButton>
+          ) : (
+            canManage && (
+              <BigButton variant="secondary" size="md" onClick={() => setDialogOpen(true)}>
+                <Plus size={16} /> Receive Payment
+              </BigButton>
+            )
           )}
         </div>
-
-        {data?.items && data.items.length > 0 && (() => {
-          const sumMode = (m: string) =>
-            data.items.filter((p) => p.payment_mode === m).reduce((s, p) => s + Number(p.amount || 0), 0);
-          const totalAll = data.items.reduce((s, p) => s + Number(p.amount || 0), 0);
-          return (
-            <div className="flex flex-wrap items-center gap-3 text-xs font-mono bg-surface-1 border border-hairline rounded-lg px-3 py-1.5">
-              <span>Cash: <strong>₹{sumMode("CASH").toLocaleString("en-IN")}</strong></span>
-              <span>UPI: <strong>₹{sumMode("UPI").toLocaleString("en-IN")}</strong></span>
-              <span>Bank: <strong>₹{sumMode("BANK").toLocaleString("en-IN")}</strong></span>
-              <span className="text-emerald-500">Total: <strong>₹{totalAll.toLocaleString("en-IN")}</strong></span>
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* Mobile Card View */}
-      <div className="md:hidden space-y-2.5">
-        {(data?.items ?? []).map((p) => (
-          <div key={p.uuid} className="rounded-xl border border-hairline bg-surface-1 p-3.5 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-ink">{p.customer_name}</span>
-              <PaymentModeBadge mode={p.payment_mode} />
-            </div>
-            <div className="flex items-center justify-between text-ink-muted font-mono">
-              <span>{p.payment_date}</span>
-              <span className="font-bold text-sm text-emerald-500">{formatCurrency(p.amount)}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Desktop Table View */}
-      <div className="hidden md:block">
+      ) : (
         <PaymentTable
-          payments={data?.items ?? []}
+          payments={rows}
           canManage={canManage}
           onDelete={handleDelete}
         />
-      </div>
+      )}
 
-      <div className="flex items-center justify-end gap-2">
-        <button
-          disabled={page <= 1}
-          onClick={() => setPage((p) => p - 1)}
-          className="rounded border border-border px-3 py-2 disabled:opacity-50"
-        >
-          Previous
-        </button>
+      {(data?.pagination.total_pages ?? 1) > 1 && (
+        <div className="flex items-center justify-end gap-2 text-sm text-[#4B5563]">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 font-medium text-[#111827] disabled:opacity-50 cursor-pointer"
+          >
+            Previous
+          </button>
 
-        <span>
-          Page {page} of{" "}
-          {data?.pagination.total_pages ?? 1}
-        </span>
+          <span className="tabular-nums">
+            Page {page} of {data?.pagination.total_pages ?? 1}
+          </span>
 
-        <button
-          disabled={
-            page >=
-            (data?.pagination.total_pages ?? 1)
-          }
-          onClick={() => setPage((p) => p + 1)}
-          className="rounded border border-border px-3 py-2 disabled:opacity-50"
-        >
-          Next
-        </button>
-      </div>
+          <button
+            type="button"
+            disabled={page >= (data?.pagination.total_pages ?? 1)}
+            onClick={() => setPage((p) => p + 1)}
+            className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 font-medium text-[#111827] disabled:opacity-50 cursor-pointer"
+          >
+            Next
+          </button>
+        </div>
+      )}
+
+      {/* Filter & More Bottom Sheet */}
+      <ResponsiveSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title="Filter & more"
+      >
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-[#111827]">Filter payments</p>
+            <div className="grid grid-cols-2 gap-2">
+              {PAYMENT_FILTER_OPTIONS.map((opt) => {
+                const active = filterValue === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      setFilterValue(opt.value);
+                      setPage(1);
+                      setSheetOpen(false);
+                    }}
+                    className={`min-h-[44px] rounded-[12px] border px-3 text-sm font-semibold cursor-pointer ${
+                      active
+                        ? "border-[#C2410C] bg-[#FFF7ED] text-[#C2410C]"
+                        : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-[#E5E7EB] pt-4">
+            <p className="text-sm font-semibold text-[#111827]">More actions</p>
+            <div className="space-y-2">
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheetOpen(false);
+                    setBulkOpen(true);
+                  }}
+                  className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-4 flex items-center gap-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+                >
+                  <Layers size={16} className="text-[#4B5563]" />
+                  Bulk entry
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetOpen(false);
+                  exportRowsToCsv(
+                    "payments",
+                    [
+                      { header: "Date", accessor: (p) => formatDateDDMMYYYY(p.payment_date) },
+                      { header: "Customer", accessor: (p) => p.customer_name },
+                      { header: "Mode", accessor: (p) => p.payment_mode },
+                      { header: "Amount", accessor: (p) => p.amount },
+                      { header: "Reference", accessor: (p) => p.reference_number },
+                    ],
+                    rows
+                  );
+                }}
+                className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-4 flex items-center gap-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+              >
+                <Download size={16} className="text-[#4B5563]" />
+                Export CSV
+              </button>
+            </div>
+          </div>
+        </div>
+      </ResponsiveSheet>
+
+      {/* Mobile-only 56px bottom bar (desktop uses normal 40px header button) */}
+      {canManage && (
+        <FixedActionBar>
+          <BigButton
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={() => setDialogOpen(true)}
+            icon={<Plus size={18} />}
+          >
+            Receive Payment
+          </BigButton>
+        </FixedActionBar>
+      )}
 
       {canManage && (
         <>

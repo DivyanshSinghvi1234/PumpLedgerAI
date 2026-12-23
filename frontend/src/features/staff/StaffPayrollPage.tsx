@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { UserPlus, Wallet, IndianRupee, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
-import PageHeader from "@/components/common/PageHeader";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
 import staffService, {
@@ -171,45 +171,50 @@ export default function StaffPayrollPage() {
   ).length;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Staff, Advances & Payroll"
-        description="Manage attendant salaries, commissions, loans/advances, and shift shortages."
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="month"
-              value={billingMonth}
-              onChange={(e) => setBillingMonth(e.target.value)}
-              className="rounded-md border border-border bg-card px-3 py-2 text-sm"
-            />
-            <button
-              type="button"
-              disabled={syncUsersMutation.isPending}
-              onClick={() => syncUsersMutation.mutate()}
-              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted/40 disabled:opacity-50"
-            >
-              Sync from Users
-            </button>
-            <button
-              type="button"
-              disabled={syncAttendanceMutation.isPending}
-              onClick={() => syncAttendanceMutation.mutate()}
-              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-muted/40 disabled:opacity-50"
-            >
-              Sync Shift Attendance
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAdd((s) => !s)}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              <UserPlus className="h-4 w-4" />
-              Add Staff
-            </button>
-          </div>
-        }
-      />
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827]">
+          Staff
+        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="month"
+            value={billingMonth}
+            onChange={(e) => setBillingMonth(e.target.value)}
+            className="h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm"
+          />
+          <Link
+            to="/dashboard/shift-settlement"
+            className="h-10 inline-flex items-center rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827] hover:bg-[#F9FAFB]"
+          >
+            Shifts &amp; Shortages
+          </Link>
+          <button
+            type="button"
+            disabled={syncUsersMutation.isPending}
+            onClick={() => syncUsersMutation.mutate()}
+            className="h-10 inline-flex items-center rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-50 cursor-pointer"
+          >
+            Sync Users
+          </button>
+          <button
+            type="button"
+            disabled={syncAttendanceMutation.isPending}
+            onClick={() => syncAttendanceMutation.mutate()}
+            className="h-10 inline-flex items-center rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-50 cursor-pointer"
+          >
+            Sync Attendance
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAdd((s) => !s)}
+            className="h-10 inline-flex items-center gap-1.5 rounded-[10px] bg-[#C2410C] hover:bg-[#9A3412] px-4 text-sm font-semibold text-white cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Staff
+          </button>
+        </div>
+      </header>
 
       {showAdd && (
         <div className="rounded-xl border border-border bg-card p-4 space-y-4">
@@ -272,22 +277,22 @@ export default function StaffPayrollPage() {
       )}
 
       {payroll && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-border bg-card p-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-border bg-card p-3.5 flex flex-col justify-between">
             <p className="text-xs text-muted-foreground">Total Base Salary</p>
-            <p className="text-lg font-bold mt-1">{formatCurrency(payroll.total_base_salary)}</p>
+            <p className="text-lg font-bold mt-1 tabular-nums">{formatCurrency(payroll.total_base_salary)}</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="rounded-xl border border-border bg-card p-3.5 flex flex-col justify-between">
             <p className="text-xs text-muted-foreground">Total Commission</p>
-            <p className="text-lg font-bold mt-1 text-emerald-600">{formatCurrency(payroll.total_commission)}</p>
+            <p className="text-lg font-bold mt-1 text-emerald-600 tabular-nums">{formatCurrency(payroll.total_commission)}</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Advances / Shortages Deducted</p>
-            <p className="text-lg font-bold mt-1 text-amber-600">{formatCurrency(payroll.total_deductions)}</p>
+          <div className="rounded-xl border border-border bg-card p-3.5 flex flex-col justify-between">
+            <p className="text-xs text-muted-foreground">Advances / Shortages</p>
+            <p className="text-lg font-bold mt-1 text-amber-600 tabular-nums">{formatCurrency(payroll.total_deductions)}</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-4">
+          <div className="rounded-xl border border-border bg-card p-3.5 flex flex-col justify-between">
             <p className="text-xs text-muted-foreground">Net Payable ({payroll.billing_month})</p>
-            <p className="text-lg font-bold mt-1">{formatCurrency(payroll.total_net_payable)}</p>
+            <p className="text-lg font-bold mt-1 tabular-nums">{formatCurrency(payroll.total_net_payable)}</p>
           </div>
         </div>
       )}
@@ -333,6 +338,19 @@ export default function StaffPayrollPage() {
         </div>
       )}
 
+      {isLoading ? (
+        <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          Loading staff payroll…
+        </div>
+      ) : isError ? (
+        <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-red-600">
+          Failed to load staff payroll. Make sure your backend is running the latest update.
+        </div>
+      ) : !payroll || payroll.rows.length === 0 ? (
+        <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+          No active staff profiles yet. Click &ldquo;Add Staff&rdquo; to create one.
+        </div>
+      ) : (
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <table className="min-w-full text-sm">
           <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
@@ -347,26 +365,7 @@ export default function StaffPayrollPage() {
             </tr>
           </thead>
           <tbody>
-            {isLoading ? (
-              <tr>
-                <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                  Loading staff payroll…
-                </td>
-              </tr>
-            ) : isError ? (
-              <tr>
-                <td colSpan={7} className="p-8 text-center text-red-600">
-                  Failed to load staff payroll. Make sure your backend is running the latest update.
-                </td>
-              </tr>
-            ) : !payroll || payroll.rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                  No active staff profiles yet. Click &ldquo;Add Staff&rdquo; to create one.
-                </td>
-              </tr>
-            ) : (
-              payroll.rows.map((row) => (
+            {payroll.rows.map((row) => (
                 <tr key={row.employee_uuid} className="border-t border-border">
                   <td className="px-4 py-3 font-medium">
                     {row.full_name}
@@ -437,11 +436,11 @@ export default function StaffPayrollPage() {
                     </button>
                   </td>
                 </tr>
-              ))
-            )}
+              ))}
           </tbody>
         </table>
       </div>
+      )}
 
       {selectedUuid && ledger && (
         <div className="rounded-xl border border-border bg-card p-4 space-y-4">

@@ -517,7 +517,7 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
           </Button>
           <Button
             onClick={() => setTankDialogOpen(true)}
-            className="min-h-[44px] sm:min-h-[36px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold shadow-xs cursor-pointer text-xs"
+            className="min-h-[44px] sm:min-h-[36px] font-semibold shadow-xs cursor-pointer text-xs"
           >
             <Plus size={16} className="mr-2" /> Add Fuel Tank
           </Button>

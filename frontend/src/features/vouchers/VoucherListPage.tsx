@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import settingService from "@/features/settings/services/settingService";
 import type { LubricantItem } from "@/features/inventory/components/LubricantsTab";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
 import EmptyState from "@/components/common/EmptyState";
 import TableExportButton from "@/components/common/TableExportButton";
@@ -157,30 +156,25 @@ export default function VoucherListPage() {
   }
 
   return (
-    <div className="space-y-6">
-
-      <PageHeader
-        title="Vouchers"
-        description="Manage all fuel vouchers."
-        action={
-          <TableExportButton
-            filename="vouchers"
-            rows={data?.items ?? []}
-            columns={[
-              { header: "Invoice #", accessor: (v) => v.invoice_number },
-              { header: "Date", accessor: (v) => v.invoice_date },
-              { header: "Customer", accessor: (v) => v.customer_name },
-              { header: "Vehicle", accessor: (v) => v.vehicle_number },
-              { header: "Fuel", accessor: (v) => v.fuel_type },
-              { header: "Liters", accessor: (v) => v.quantity_liters },
-              { header: "Rate", accessor: (v) => v.rate_per_liter },
-              { header: "Total Amount", accessor: (v) => v.total_amount },
-              { header: "Payment Mode", accessor: (v) => v.payment_mode },
-              { header: "Status", accessor: (v) => v.verification_status },
-            ]}
-          />
-        }
-      />
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <TableExportButton
+          filename="vouchers"
+          rows={data?.items ?? []}
+          columns={[
+            { header: "Invoice #", accessor: (v) => v.invoice_number },
+            { header: "Date", accessor: (v) => v.invoice_date },
+            { header: "Customer", accessor: (v) => v.customer_name },
+            { header: "Vehicle", accessor: (v) => v.vehicle_number },
+            { header: "Fuel", accessor: (v) => v.fuel_type },
+            { header: "Liters", accessor: (v) => v.quantity_liters },
+            { header: "Rate", accessor: (v) => v.rate_per_liter },
+            { header: "Total Amount", accessor: (v) => v.total_amount },
+            { header: "Payment Mode", accessor: (v) => v.payment_mode },
+            { header: "Status", accessor: (v) => v.verification_status },
+          ]}
+        />
+      </div>
 
       <VoucherToolbar
         canCreate={canManage}

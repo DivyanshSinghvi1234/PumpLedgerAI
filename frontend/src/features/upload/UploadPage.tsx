@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 
-import PageHeader from "@/components/common/PageHeader";
 import { BigButton, StatusBanner } from "@/components/common";
 
 import {
@@ -216,11 +215,6 @@ export default function UploadPage() {
 
   return (
     <div className="space-y-5 max-w-3xl">
-      <PageHeader
-        title="Scan Slip / Camera"
-        description="Take a clear photo, check blur and lighting, then verify before saving."
-      />
-
       {/* Primary Camera Shutter + Always-visible Manual Fallback */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <BigButton

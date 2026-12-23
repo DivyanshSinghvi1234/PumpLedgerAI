@@ -10,7 +10,7 @@ vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({
     role: mockRole,
     hasRole: (...roles: string[]) => roles.includes(mockRole),
-    activePump: null,
+    activePump: { uuid: "pump-1", name: "Test Pump" },
   }),
 }));
 
@@ -45,6 +45,9 @@ vi.mock("@/api/client", () => ({
       }
       if (url === "/v1/customers/duplicates") {
         return Promise.resolve({ data: [] });
+      }
+      if (url === "/v1/settings/pump_upi_id") {
+        return Promise.resolve({ data: { key: "pump_upi_id", value: "sharmafuel@okaxis" } });
       }
       return Promise.resolve({ data: { items: [], outstanding_balance: 34500 } });
     }),
@@ -179,10 +182,12 @@ describe("CustomerListPage (Phase 4 Udhaar Cards)", () => {
   it("opens pre-filled Paisa mila payment sheet and includes UPI ID in WhatsApp reminder", async () => {
     renderPage();
 
-    const waLinks = await screen.findAllByRole("link", { name: /WhatsApp reminder/i });
-    const sharmaHref = waLinks[0].getAttribute("href") ?? "";
-    expect(decodeURIComponent(sharmaHref)).toContain("sharmafuel@okaxis");
-    expect(decodeURIComponent(sharmaHref)).toContain("34,500");
+    await waitFor(() => {
+      const waLinks = screen.getAllByRole("link", { name: /WhatsApp reminder/i });
+      const sharmaHref = waLinks[0].getAttribute("href") ?? "";
+      expect(decodeURIComponent(sharmaHref)).toContain("sharmafuel@okaxis");
+      expect(decodeURIComponent(sharmaHref)).toContain("34,500");
+    });
 
     const payButtons = screen.getAllByRole("button", { name: /^Receive Payment$/i });
     fireEvent.click(payButtons[0]);

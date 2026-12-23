@@ -1,39 +1,28 @@
+import { useState } from "react";
+
 interface Props {
   onSearch(value: string): void;
-  onCreate(): void;
+  onCreate?(): void;
   canCreate?: boolean;
 }
 
-import { useState } from "react";
-
 export default function VehicleToolbar({
   onSearch,
-  onCreate,
-  canCreate = true,
 }: Props) {
   const [value, setValue] = useState("");
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3">
       <input
-        className="w-full sm:w-80 min-h-[44px] sm:min-h-[36px] rounded-lg border border-hairline-strong bg-surface-1 px-3.5 py-2 text-sm text-ink outline-none transition placeholder:text-ink-subtle focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
-        placeholder="Search vehicle..."
+        aria-label="Search vehicles"
+        className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 py-2 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
+        placeholder="Search vehicle number or party..."
         value={value}
         onChange={(e) => {
           setValue(e.target.value);
           onSearch(e.target.value);
         }}
       />
-
-      {canCreate && (
-        <button
-          type="button"
-          onClick={onCreate}
-          className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white shadow-xs transition cursor-pointer"
-        >
-          + New Vehicle
-        </button>
-      )}
     </div>
   );
 }

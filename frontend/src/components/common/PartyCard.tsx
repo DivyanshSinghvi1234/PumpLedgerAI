@@ -8,6 +8,7 @@ export interface PartyCardProps {
   balance: number | null;
   creditLimit?: number | null;
   overdueDays?: number | null;
+  vehicles?: string[];
   onGiveCredit?: () => void;
   onReceivePayment?: () => void;
   whatsappHref?: string;
@@ -16,7 +17,9 @@ export interface PartyCardProps {
 }
 
 /**
- * Khata-style credit party card: name, phone, overdue age, large ₹ baaki, limit bar, and quick actions.
+ * Credit party list item card.
+ * Contains everything inside one border: name, phone, due/advance amount,
+ * limit bar, vehicle numbers (small grey text), Give Credit / Receive Payment / WhatsApp icon.
  */
 export function PartyCard({
   name,
@@ -24,6 +27,7 @@ export function PartyCard({
   balance,
   creditLimit,
   overdueDays,
+  vehicles,
   onGiveCredit,
   onReceivePayment,
   whatsappHref,
@@ -42,22 +46,22 @@ export function PartyCard({
   return (
     <div
       className={cn(
-        "rounded-[14px] border border-[#D1D5DB] bg-white p-4 shadow-2xs space-y-3",
+        "h-full flex flex-col rounded-[14px] border border-[#D1D5DB] bg-white p-4 gap-3",
         className
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {onOpenDetail ? (
             <button
               type="button"
               onClick={onOpenDetail}
-              className="text-left text-lg font-bold text-[#111827] hover:text-[#C2410C] truncate block cursor-pointer"
+              className="w-full max-w-full text-left text-base sm:text-[17px] font-bold text-[#111827] hover:text-[#C2410C] truncate block cursor-pointer"
             >
               {name}
             </button>
           ) : (
-            <h3 className="text-lg font-bold text-[#111827] truncate">{name}</h3>
+            <h3 className="text-base sm:text-[17px] font-bold text-[#111827] truncate">{name}</h3>
           )}
 
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[#4B5563]">
@@ -67,7 +71,7 @@ export function PartyCard({
                 {phone}
               </span>
             )}
-            {overdueDays !== null && overdueDays !== undefined && overdueDays > 0 && (
+            {isOverdue && (
               <span
                 className={cn(
                   "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
@@ -114,13 +118,20 @@ export function PartyCard({
         </div>
       )}
 
+      {vehicles && vehicles.length > 0 && (
+        <p className="text-xs text-[#6B7280] tabular-nums truncate">
+          {vehicles.slice(0, 4).join(" · ")}
+          {vehicles.length > 4 ? ` +${vehicles.length - 4}` : ""}
+        </p>
+      )}
+
       {(onGiveCredit || onReceivePayment || whatsappHref) && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="mt-auto flex items-center gap-1.5 sm:gap-2 pt-1">
           {onGiveCredit && (
             <button
               type="button"
               onClick={onGiveCredit}
-              className="flex-1 min-h-[48px] rounded-[12px] bg-[#FEE2E2] text-[#B91C1C] border border-[#B91C1C]/25 px-3 text-sm font-bold hover:bg-[#FECACA] transition cursor-pointer"
+              className="flex-[0.9] min-w-0 min-h-[48px] rounded-[12px] bg-[#FEE2E2] text-[#B91C1C] border border-[#B91C1C]/25 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-bold whitespace-nowrap hover:bg-[#FECACA] transition cursor-pointer"
             >
               Give Credit
             </button>
@@ -129,7 +140,7 @@ export function PartyCard({
             <button
               type="button"
               onClick={onReceivePayment}
-              className="flex-1 min-h-[48px] rounded-[12px] bg-[#15803D] text-white px-3 text-sm font-bold hover:bg-[#166534] transition cursor-pointer"
+              className="flex-[1.25] min-w-0 min-h-[48px] rounded-[12px] bg-[#15803D] text-white px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-bold whitespace-nowrap hover:bg-[#166534] transition cursor-pointer"
             >
               Receive Payment
             </button>
@@ -140,7 +151,7 @@ export function PartyCard({
               target="_blank"
               rel="noreferrer"
               aria-label={`WhatsApp reminder for ${name}`}
-              className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border border-[#D1D5DB] bg-white text-[#111827] px-3 text-sm font-bold hover:bg-[#F9FAFB] transition"
+              className="inline-flex shrink-0 min-h-[48px] min-w-[48px] items-center justify-center rounded-[12px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F9FAFB] transition"
             >
               <MessageCircle size={18} aria-hidden="true" />
             </a>

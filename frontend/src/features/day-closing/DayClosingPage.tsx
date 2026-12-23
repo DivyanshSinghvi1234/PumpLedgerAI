@@ -294,6 +294,16 @@ export default function DayClosingPage() {
         </div>
       </div>
 
+      {/* Draft phone-only indicator */}
+      {!draft?.already_closed && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#92400E]/30 bg-[#FEF3C7] px-4 py-2.5 text-sm font-semibold text-[#92400E]"
+        >
+          Draft saved on this phone only — not locked on the server yet.
+        </div>
+      )}
+
       {/* 5-Point Auto-Audit Mismatch Banner */}
       <FivePointAuditBanner
         targetDate={closingDate}

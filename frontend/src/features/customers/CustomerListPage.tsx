@@ -2,22 +2,40 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import {
+  CheckCircle2,
+  Download,
+  GitMerge,
+  LayoutGrid,
+  MessageCircle,
+  Plus,
+  SlidersHorizontal,
+  Smartphone,
+  Table as TableIcon,
+} from "lucide-react";
+
 import api from "@/api/client";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
-import { formatCurrency, getTodayDateString } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDateDDMMYYYY,
+  getTodayDateString,
+} from "@/lib/utils";
 import paymentService from "@/features/payments/services/paymentService";
 import vehicleService from "@/features/vehicles/services/vehicleService";
 import voucherService from "@/features/vouchers/services/voucherService";
 import inventoryService from "@/features/inventory/services/inventoryService";
 import { generateIdempotencyKey } from "@/lib/offlineQueue";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { usePumpUpiId } from "@/features/settings/hooks/usePumpUpiId";
 
 import LoadingState from "@/components/common/LoadingState";
-import TableExportButton from "@/components/common/TableExportButton";
+import { exportRowsToCsv } from "@/components/common/TableExportButton";
 import { PartyCard } from "@/components/common/PartyCard";
 import { StatusBanner } from "@/components/common/StatusBanner";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { BigButton } from "@/components/common/BigButton";
+import { FixedActionBar } from "@/components/common/FixedActionBar";
 import ReceivePaymentDialog from "@/features/payments/components/ReceivePaymentDialog";
 
 import CustomerTable from "./components/CustomerTable";
@@ -31,9 +49,14 @@ import { useDeleteCustomer } from "./hooks/useDeleteCustomer";
 import type { Customer } from "./types/customer";
 import type { FuelType } from "@/types/voucher";
 
-import { MessageCircle, GitMerge, LayoutGrid, Table as TableIcon, Plus, Smartphone, CheckCircle2 } from "lucide-react";
-
 type FilterChip = "ALL" | "OVERDUE" | "OVER_LIMIT" | "SETTLED";
+
+const FILTER_OPTIONS: { id: FilterChip; label: string }[] = [
+  { id: "ALL", label: "All parties" },
+  { id: "OVERDUE", label: "Overdue" },
+  { id: "OVER_LIMIT", label: "Over limit" },
+  { id: "SETTLED", label: "Settled (₹0)" },
+];
 
 function buildPoliteReminderMessage(
   name: string,
@@ -46,7 +69,7 @@ function buildPoliteReminderMessage(
   if (overdueDays > 0) {
     const dt = new Date();
     dt.setDate(dt.getDate() - overdueDays);
-    oldestDateStr = dt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    oldestDateStr = formatDateDDMMYYYY(dt);
   }
   const agePart =
     overdueDays > 0
@@ -58,12 +81,10 @@ function buildPoliteReminderMessage(
 
 interface CustomerListPageProps {
   openAddTrigger?: number;
-  hideInlineAddButton?: boolean;
 }
 
 export default function CustomerListPage({
   openAddTrigger = 0,
-  hideInlineAddButton = false,
 }: CustomerListPageProps = {}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -73,20 +94,25 @@ export default function CustomerListPage({
   const [search, setSearch] = useState("");
   const [filterChip, setFilterChip] = useState<FilterChip>("ALL");
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [digestOpen, setDigestOpen] = useState(false);
-
   const [selectedCustomer, setSelectedCustomer] = useState<Customer>();
 
-  // UPI ID stored alongside CustomerLedgerPage ("pump_upi_id") for WhatsApp reminders
-  const [upiId, setUpiId] = useState(() => localStorage.getItem("pump_upi_id") || "");
-  const [editingUpi, setEditingUpi] = useState(false);
-  const [upiDraft, setUpiDraft] = useState(upiId);
+  useEffect(() => {
+    if (openAddTrigger > 0) {
+      setSelectedCustomer(undefined);
+      setDialogOpen(true);
+    }
+  }, [openAddTrigger]);
 
-  // Quick "Paisa mila" ReceivePaymentDialog state pre-filled for picked customer
+  const { upiId, isSaving: savingUpi, saveUpiId } = usePumpUpiId();
+  const [editingUpi, setEditingUpi] = useState(false);
+  const [upiDraft, setUpiDraft] = useState("");
+
   const [paySheetOpen, setPaySheetOpen] = useState(false);
   const [payDefaults, setPayDefaults] = useState<{
     customer_uuid?: string;
@@ -94,7 +120,6 @@ export default function CustomerListPage({
     amount?: number;
   }>();
 
-  // Quick "Udhaar diya" Credit Slip Sheet state
   const [creditTarget, setCreditTarget] = useState<{
     uuid: string;
     name: string;
@@ -109,17 +134,14 @@ export default function CustomerListPage({
   const [creditOverrideReason, setCreditOverrideReason] = useState("");
   const [creditSubmitting, setCreditSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (openAddTrigger > 0) {
-      setSelectedCustomer(undefined);
-      setDialogOpen(true);
-    }
-  }, [openAddTrigger]);
-
   const deleteMutation = useDeleteCustomer();
   const todayStr = getTodayDateString();
 
-  const { data: riskScores = [] } = useQuery({
+  const {
+    data: riskScores = [],
+    isLoading: riskLoading,
+    isError: riskError,
+  } = useQuery({
     queryKey: ["customer-risk-scores"],
     queryFn: async () => {
       const res = await api.get("/v1/customers/risk-scores");
@@ -151,7 +173,7 @@ export default function CustomerListPage({
 
   const { data: vehiclesData } = useQuery({
     queryKey: ["vehicles-for-party-search"],
-    queryFn: () => vehicleService.getVehicles({ page: 1, page_size: 500 }),
+    queryFn: () => vehicleService.getVehicles({ page: 1, page_size: 100 }),
     staleTime: 60_000,
   });
 
@@ -175,7 +197,11 @@ export default function CustomerListPage({
     onError: (err: any) => toast.error(err?.response?.data?.detail || "Merge failed."),
   });
 
-  const { data: todayPayments } = useQuery({
+  const {
+    data: todayPayments,
+    isLoading: paymentsLoading,
+    isError: paymentsError,
+  } = useQuery({
     queryKey: ["payments-today-kpi", todayStr],
     queryFn: () => paymentService.getPayments({ payment_date: todayStr, page_size: 100 }),
   });
@@ -209,7 +235,6 @@ export default function CustomerListPage({
     return map;
   }, [vehiclesData]);
 
-  // Enrich, filter (by name, phone, code, or last-4 vehicle digits), and sort by MOST OVERDUE by default
   const sortedParties = useMemo(() => {
     const raw = data?.items ?? [];
     const term = search.trim().toLowerCase();
@@ -249,7 +274,6 @@ export default function CustomerListPage({
       return true;
     });
 
-    // Most overdue first, then highest balance due, then name
     filtered.sort((a, b) => {
       if (b.overdueDays !== a.overdueDays) return b.overdueDays - a.overdueDays;
       if (b.balance !== a.balance) return b.balance - a.balance;
@@ -403,175 +427,124 @@ export default function CustomerListPage({
     value: c.uuid,
   }));
 
+  const handleExportParties = () => {
+    exportRowsToCsv(
+      "customers",
+      [
+        { header: "Name", accessor: (c) => c.name },
+        { header: "Mobile", accessor: (c) => c.mobile },
+        { header: "Email", accessor: (c) => c.email },
+        { header: "GSTIN", accessor: (c) => c.gst_number },
+        { header: "Outstanding Balance", accessor: (c) => c.outstanding_balance },
+      ],
+      data?.items ?? []
+    );
+  };
+
+  const hasActiveFilter = filterChip !== "ALL" || viewMode === "table";
+
   return (
-    <div className="space-y-4">
-      {/* Top 3-Card KPI Strip (Manager / Admin shows full receivables; distinct from loading/error) */}
+    <div className="space-y-4 pb-[5.5rem] md:pb-6">
+      {/* Boxless Summary Row directly on canvas */}
       {canManage && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-medium text-[#4B5563] block">Total Due</span>
-            <p className="mt-1 text-[28px] font-bold text-[#111827] tabular-nums">
-              {formatCurrency(totalReceivable)}
-            </p>
-            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {sortedParties.filter((p) => p.balance > 0).length} active credit parties
-            </p>
-          </div>
-          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-medium text-[#4B5563] block">15+ Days Overdue</span>
-            <p className="mt-1 text-[28px] font-bold text-[#B91C1C] tabular-nums">
-              {formatCurrency(overdue15Total)}
-            </p>
-            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {overdue15Customers.length} {overdue15Customers.length === 1 ? "party" : "parties"} need follow-up
+        <div className="grid grid-cols-3 divide-x divide-[#E2E0DA] py-1">
+          <div className="pr-3 min-w-0">
+            <span className="text-xs font-medium text-[#4B5563] block truncate">
+              Total due
+            </span>
+            <p className="mt-0.5 text-lg sm:text-[26px] font-bold text-[#111827] tabular-nums truncate">
+              {Number.isFinite(totalReceivable) ? formatCurrency(totalReceivable) : "—"}
             </p>
           </div>
-          <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
-            <span className="text-xs font-medium text-[#4B5563] block">Collected Today</span>
-            <p className="mt-1 text-[28px] font-bold text-[#111827] tabular-nums">
-              {formatCurrency(collectedTodayTotal)}
+
+          <div className="px-3 min-w-0">
+            <span className="text-xs font-medium text-[#4B5563] block truncate">
+              Overdue
+            </span>
+            <p
+              className={`mt-0.5 text-lg sm:text-[26px] font-bold tabular-nums truncate ${
+                !riskError && overdue15Total > 0 ? "text-[#B91C1C]" : "text-[#111827]"
+              }`}
+            >
+              {riskLoading ? "…" : riskError ? "—" : formatCurrency(overdue15Total)}
             </p>
-            <p className="mt-0.5 text-xs text-[#4B5563] tabular-nums">
-              {todayPayments?.items?.length ?? 0} {(todayPayments?.items?.length ?? 0) === 1 ? "entry" : "entries"} today
+          </div>
+
+          <div className="pl-3 min-w-0">
+            <span className="text-xs font-medium text-[#4B5563] block truncate">
+              Collected today
+            </span>
+            <p className="mt-0.5 text-lg sm:text-[26px] font-bold text-[#111827] tabular-nums truncate">
+              {paymentsLoading ? "…" : paymentsError ? "—" : formatCurrency(collectedTodayTotal)}
             </p>
           </div>
         </div>
       )}
 
-      {/* Search + Station UPI ID + Toolbar + View Switch */}
-      <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3.5 space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-          <input
-            aria-label="Search credit parties"
-            className="w-full sm:max-w-md min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 py-2 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
-            placeholder="Name, phone, or last 4 digits of vehicle..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <TableExportButton
-              filename="customers"
-              rows={data?.items ?? []}
-              columns={[
-                { header: "Name", accessor: (c) => c.name },
-                { header: "Mobile", accessor: (c) => c.mobile },
-                { header: "Email", accessor: (c) => c.email },
-                { header: "GSTIN", accessor: (c) => c.gst_number },
-                { header: "Outstanding Balance", accessor: (c) => c.outstanding_balance },
-              ]}
+      {/* Search + Filter icon button (one row, no wrapper) */}
+      <div className="flex items-center gap-2">
+        <input
+          aria-label="Search credit parties"
+          className="flex-1 min-w-0 h-12 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
+          placeholder="Name, phone, or vehicle..."
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Filter and more options"
+          onClick={() => setSheetOpen(true)}
+          className={`relative shrink-0 h-12 w-12 inline-flex items-center justify-center rounded-[12px] border bg-white text-[#111827] hover:bg-[#F9FAFB] cursor-pointer ${
+            hasActiveFilter ? "border-[#C2410C] text-[#C2410C]" : "border-[#D1D5DB]"
+          }`}
+        >
+          <SlidersHorizontal size={18} />
+          {filterChip !== "ALL" && (
+            <span
+              aria-hidden="true"
+              className="absolute top-2 right-2 h-2 w-2 rounded-full bg-[#C2410C]"
             />
-            {canManage && (
-              <button
-                type="button"
-                onClick={() => setDigestOpen(true)}
-                className="min-h-[40px] rounded-[12px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F9FAFB] px-3.5 py-2 cursor-pointer transition-colors flex items-center gap-2 text-xs font-bold whitespace-nowrap"
-              >
-                <MessageCircle size={15} />
-                Monthly WhatsApp Digest
-              </button>
-            )}
-
-            {/* Cards / Table toggle */}
-            <div className="inline-flex rounded-[12px] border border-[#D1D5DB] bg-[#F3F4F6] p-1">
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                className={`min-h-[38px] px-3 rounded-[8px] text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === "cards"
-                    ? "bg-white text-[#111827] border border-[#D1D5DB] shadow-xs"
-                    : "text-[#4B5563] border border-transparent"
-                }`}
-              >
-                <LayoutGrid size={14} /> Cards
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                className={`min-h-[38px] px-3 rounded-[8px] text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === "table"
-                    ? "bg-white text-[#111827] border border-[#D1D5DB] shadow-xs"
-                    : "text-[#4B5563] border border-transparent"
-                }`}
-              >
-                <TableIcon size={14} /> Table
-              </button>
-            </div>
-
-            {canManage && !hideInlineAddButton && (
-              <BigButton variant="primary" size="md" onClick={handleCreate}>
-                <Plus size={16} /> Add Party
-              </BigButton>
-            )}
-          </div>
-        </div>
-
-        {/* Filter chips + UPI Reminder ID */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {([
-              { id: "ALL", label: "All" },
-              { id: "OVERDUE", label: "Overdue" },
-              { id: "OVER_LIMIT", label: "Over Limit" },
-              { id: "SETTLED", label: "Settled (₹0)" },
-            ] as { id: FilterChip; label: string }[]).map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setFilterChip(chip.id)}
-                className={`min-h-[38px] rounded-full px-3.5 text-xs font-bold border transition cursor-pointer ${
-                  filterChip === chip.id
-                    ? "bg-[#FFF7ED] text-[#C2410C] border-[#C2410C]"
-                    : "bg-white text-[#4B5563] border-[#D1D5DB] hover:bg-[#F9FAFB]"
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            {editingUpi ? (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={upiDraft}
-                  onChange={(e) => setUpiDraft(e.target.value)}
-                  placeholder="pump@upi"
-                  className="min-h-[36px] rounded-[8px] border border-[#D1D5DB] bg-white px-2.5 text-xs text-[#111827] w-40"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.setItem("pump_upi_id", upiDraft.trim());
-                    setUpiId(upiDraft.trim());
-                    setEditingUpi(false);
-                    toast.success("WhatsApp reminder UPI ID saved.");
-                  }}
-                  className="min-h-[36px] rounded-[8px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F9FAFB] px-2.5 font-bold cursor-pointer"
-                >
-                  Save
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setUpiDraft(upiId);
-                  setEditingUpi(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
-              >
-                <Smartphone size={13} />
-                {upiId ? `UPI ID: ${upiId}` : "Add UPI ID for WhatsApp"}
-              </button>
-            )}
-          </div>
-        </div>
+          )}
+        </button>
       </div>
+
+      {/* Inline UPI editor only when triggered from More sheet */}
+      {editingUpi && (
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={upiDraft}
+            onChange={(e) => setUpiDraft(e.target.value)}
+            placeholder="pump@upi"
+            className="flex-1 min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3 text-sm text-[#111827]"
+          />
+          <button
+            type="button"
+            disabled={savingUpi}
+            onClick={async () => {
+              try {
+                await saveUpiId(upiDraft);
+                setEditingUpi(false);
+              } catch {
+                // error toast already displayed by usePumpUpiId
+              }
+            }}
+            className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer disabled:opacity-50"
+          >
+            {savingUpi ? "Saving..." : "Save"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingUpi(false)}
+            className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3 text-sm font-medium text-[#4B5563] hover:bg-[#F5F6F8] cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       {/* Duplicate Customers Auto-Detector */}
       {canManage && duplicates.length > 0 && (
@@ -596,7 +569,7 @@ export default function CustomerListPage({
                     type="button"
                     disabled={mergeMutation.isPending}
                     onClick={() => mergeMutation.mutate({ source_uuid: dup.uuid, target_uuid: primary.uuid })}
-                    className="rounded-[10px] bg-[#C2410C] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#9A3412] cursor-pointer disabled:opacity-50"
+                    className="rounded-[10px] border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer disabled:opacity-50"
                   >
                     Merge into {primary.name}
                   </button>
@@ -607,21 +580,24 @@ export default function CustomerListPage({
         </div>
       )}
 
-      {/* Main Content: Empty / Khata PartyCards / Table */}
+      {/* Party List: Empty / Cards / Table */}
       {sortedParties.length === 0 ? (
         <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-8 text-center space-y-4">
           <p className="text-sm font-medium text-[#4B5563]">
-            {search
-              ? `No party or vehicle matched "${search}".`
+            {search || filterChip !== "ALL"
+              ? `No party or vehicle matched "${search || filterChip}".`
               : "No credit parties yet."}
           </p>
-          {search ? (
+          {search || filterChip !== "ALL" ? (
             <BigButton
               variant="secondary"
               size="md"
-              onClick={() => setSearch("")}
+              onClick={() => {
+                setSearch("");
+                setFilterChip("ALL");
+              }}
             >
-              Clear Search
+              Clear filters
             </BigButton>
           ) : (
             canManage && (
@@ -632,7 +608,7 @@ export default function CustomerListPage({
           )}
         </div>
       ) : viewMode === "cards" ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {sortedParties.map((item) => {
             const c = item.customer;
             const reminderMsg = buildPoliteReminderMessage(
@@ -647,18 +623,19 @@ export default function CustomerListPage({
                 : undefined;
 
             return (
-              <div key={c.uuid} className="space-y-1.5">
-                <PartyCard
-                  name={c.name}
-                  phone={c.mobile}
-                  balance={item.balance}
-                  creditLimit={item.creditLimit > 0 ? item.creditLimit : undefined}
-                  overdueDays={item.overdueDays > 0 ? item.overdueDays : undefined}
-                  onOpenDetail={() => navigate(`/dashboard/customers/${c.uuid}/ledger`)}
-                  onGiveCredit={() => openCreditSheet(item)}
-                  onReceivePayment={
-                    canManage
-                      ? () => {
+              <PartyCard
+                key={c.uuid}
+                name={c.name}
+                phone={c.mobile}
+                balance={item.balance}
+                creditLimit={item.creditLimit > 0 ? item.creditLimit : undefined}
+                overdueDays={item.overdueDays > 0 ? item.overdueDays : undefined}
+                vehicles={item.vehicles}
+                onOpenDetail={() => navigate(`/dashboard/customers/${c.uuid}/ledger`)}
+                onGiveCredit={() => openCreditSheet(item)}
+                onReceivePayment={
+                  canManage
+                    ? () => {
                         setPayDefaults({
                           customer_uuid: c.uuid,
                           customer_name: c.name,
@@ -666,27 +643,10 @@ export default function CustomerListPage({
                         });
                         setPaySheetOpen(true);
                       }
-                      : undefined
-                  }
-                  whatsappHref={waHref}
-                />
-                {(item.matchedVehicle || item.vehicles.length > 0) && (
-                  <div className="px-2 flex flex-wrap items-center gap-1.5 text-xs text-[#4B5563]">
-                    <span>Vehicle:</span>
-                    {(item.matchedVehicle ? [item.matchedVehicle] : item.vehicles.slice(0, 3)).map((vn) => (
-                      <span
-                        key={vn}
-                        className="rounded-md border border-[#D1D5DB] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#111827]"
-                      >
-                        {vn}
-                      </span>
-                    ))}
-                    {item.vehicles.length > 3 && !item.matchedVehicle && (
-                      <span className="text-[11px]">+{item.vehicles.length - 3} more</span>
-                    )}
-                  </div>
-                )}
-              </div>
+                    : undefined
+                }
+                whatsappHref={waHref}
+              />
             );
           })}
         </div>
@@ -698,26 +658,140 @@ export default function CustomerListPage({
             onEdit={handleEdit}
             onDelete={handleDelete}
           />
-          <div className="flex items-center justify-end gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="rounded border border-border px-3 py-2 disabled:opacity-50"
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {data?.pagination.total_pages ?? 1}
-            </span>
-            <button
-              disabled={page >= (data?.pagination.total_pages ?? 1)}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded border border-border px-3 py-2 disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
+          {(data?.pagination.total_pages ?? 1) > 1 && (
+            <div className="flex items-center justify-end gap-2 text-sm text-[#4B5563]">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 font-medium text-[#111827] disabled:opacity-50 cursor-pointer"
+              >
+                Previous
+              </button>
+              <span className="tabular-nums">
+                Page {page} of {data?.pagination.total_pages ?? 1}
+              </span>
+              <button
+                type="button"
+                disabled={page >= (data?.pagination.total_pages ?? 1)}
+                onClick={() => setPage((p) => p + 1)}
+                className="min-h-[44px] rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 font-medium text-[#111827] disabled:opacity-50 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </>
+      )}
+
+      {/* Filter & More Bottom Sheet */}
+      <ResponsiveSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title="Filter & more"
+      >
+        <div className="space-y-5">
+          <div className="space-y-2">
+            <p className="text-sm font-semibold text-[#111827]">Filter parties</p>
+            <div className="grid grid-cols-2 gap-2">
+              {FILTER_OPTIONS.map((opt) => {
+                const active = filterChip === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setFilterChip(opt.id);
+                      setSheetOpen(false);
+                    }}
+                    className={`min-h-[44px] rounded-[12px] border px-3 text-sm font-semibold cursor-pointer ${
+                      active
+                        ? "border-[#C2410C] bg-[#FFF7ED] text-[#C2410C]"
+                        : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-[#E5E7EB] pt-4">
+            <p className="text-sm font-semibold text-[#111827]">More actions</p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetOpen(false);
+                  handleExportParties();
+                }}
+                className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-4 flex items-center gap-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+              >
+                <Download size={16} className="text-[#4B5563]" />
+                Export CSV
+              </button>
+
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheetOpen(false);
+                    setDigestOpen(true);
+                  }}
+                  className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-4 flex items-center gap-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+                >
+                  <MessageCircle size={16} className="text-[#4B5563]" />
+                  WhatsApp Digest
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetOpen(false);
+                  setViewMode((m) => (m === "cards" ? "table" : "cards"));
+                }}
+                className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-4 flex items-center gap-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+              >
+                {viewMode === "cards" ? (
+                  <TableIcon size={16} className="text-[#4B5563]" />
+                ) : (
+                  <LayoutGrid size={16} className="text-[#4B5563]" />
+                )}
+                {viewMode === "cards" ? "Switch to table view" : "Switch to card view"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSheetOpen(false);
+                  setUpiDraft(upiId);
+                  setEditingUpi(true);
+                }}
+                className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-4 flex items-center gap-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+              >
+                <Smartphone size={16} className="text-[#4B5563]" />
+                {upiId ? `UPI ID: ${upiId}` : "Set UPI ID for WhatsApp"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </ResponsiveSheet>
+
+      {/* Mobile-only 56px bottom bar (desktop uses normal 40px header button) */}
+      {canManage && (
+        <FixedActionBar>
+          <BigButton
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={handleCreate}
+            icon={<Plus size={18} />}
+          >
+            Add Party
+          </BigButton>
+        </FixedActionBar>
       )}
 
       {/* Pre-filled Receive Payment Sheet */}
@@ -728,7 +802,7 @@ export default function CustomerListPage({
         defaultValues={payDefaults}
       />
 
-      {/* Quick "Udhaar diya" Credit Slip Sheet */}
+      {/* Quick Give Credit Sheet */}
       <ResponsiveSheet
         open={Boolean(creditTarget)}
         onOpenChange={(open) => {
@@ -739,7 +813,7 @@ export default function CustomerListPage({
         {creditTarget && (
           <form onSubmit={handleSaveQuickCredit} className="space-y-4">
             <div className="rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] p-3 flex items-center justify-between text-sm">
-              <span className="text-[#4B5563]">Current Due:</span>
+              <span className="text-[#4B5563]">Current due:</span>
               <span className="font-bold text-[#111827] tabular-nums">
                 {formatCurrency(creditTarget.balance)}
                 {creditTarget.creditLimit > 0 && ` / Limit ${formatCurrency(creditTarget.creditLimit)}`}
@@ -747,7 +821,7 @@ export default function CustomerListPage({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-[#111827] block">Select Fuel</label>
+              <label className="text-sm font-semibold text-[#111827] block">Select fuel</label>
               <div className="grid grid-cols-3 gap-2">
                 {(["DIESEL", "PETROL", "SPEED"] as FuelType[]).map((ft) => (
                   <button
@@ -762,10 +836,11 @@ export default function CustomerListPage({
                         setCreditLiters((Number(creditAmount) / Number(nextRate)).toFixed(2));
                       }
                     }}
-                    className={`min-h-[48px] rounded-[12px] border font-bold text-sm cursor-pointer ${creditFuel === ft
-                      ? "bg-[#C2410C] text-white border-[#C2410C]"
-                      : "bg-white text-[#111827] border-[#D1D5DB]"
-                      }`}
+                    className={`min-h-[48px] rounded-[12px] border font-bold text-sm cursor-pointer ${
+                      creditFuel === ft
+                        ? "bg-[#C2410C] text-white border-[#C2410C]"
+                        : "bg-white text-[#111827] border-[#D1D5DB]"
+                    }`}
                   >
                     {ft === "DIESEL" ? "Diesel" : ft === "PETROL" ? "Petrol" : "Speed"}
                   </button>
@@ -798,7 +873,7 @@ export default function CustomerListPage({
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-semibold text-[#111827] block">
-                  Litres (₹{activeRateForCreditFuel.toFixed(2)}/L)
+                  Litres ({formatCurrency(activeRateForCreditFuel)}/L)
                 </label>
                 <input
                   type="number"
@@ -820,19 +895,18 @@ export default function CustomerListPage({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold text-[#111827] block">Vehicle Number (optional)</label>
+              <label className="text-sm font-semibold text-[#111827] block">Vehicle number (optional)</label>
               <input
                 type="text"
                 value={creditVehicle}
                 onChange={(e) => setCreditVehicle(e.target.value.toUpperCase())}
                 placeholder="e.g. RJ14GA1234"
-                className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-3 text-base font-mono"
+                className="w-full min-h-[48px] rounded-[12px] border border-[#D1D5DB] bg-white px-3 text-base tabular-nums"
               />
             </div>
 
-            {/* Over-limit rule: Operator sees "Manager se poochein"; Manager can allow with reason */}
-            {creditOverLimitProjected && (
-              canManage ? (
+            {creditOverLimitProjected &&
+              (canManage ? (
                 <div className="rounded-[12px] border border-[#B91C1C]/35 bg-[#FEE2E2]/50 p-3 space-y-2">
                   <label className="flex items-center gap-2 text-sm font-bold text-[#B91C1C] cursor-pointer">
                     <input
@@ -856,8 +930,7 @@ export default function CustomerListPage({
                   title="Ask Manager for Approval"
                   description={`Credit limit (${formatCurrency(creditTarget.creditLimit)}) exceeded. Please ask a Manager or Admin to approve.`}
                 />
-              )
-            )}
+              ))}
 
             <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
               <BigButton

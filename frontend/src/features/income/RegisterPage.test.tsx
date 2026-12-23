@@ -123,9 +123,9 @@ describe("RegisterPage smoke tests", () => {
     });
   });
 
-  it("renders Daily Register and Station Setup Checklist", async () => {
+  it("renders Register Book and Station Setup Checklist", async () => {
     renderRegister();
-    expect(screen.getByText("Daily Register")).toBeInTheDocument();
+    expect(screen.getByText("Register Book")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByText("Station Setup Checklist")).toBeInTheDocument();
     });

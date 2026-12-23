@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { confirmLeaveWithUnsavedDraft } from "@/lib/draftGuard";
 import { Building2, ChevronDown, Check } from "lucide-react";
 
 export default function PumpSwitcher() {
@@ -77,6 +78,10 @@ export default function PumpSwitcher() {
                   key={pump.uuid}
                   type="button"
                   onClick={() => {
+                    if (!isSelected && !confirmLeaveWithUnsavedDraft("switch filling station")) {
+                      setIsOpen(false);
+                      return;
+                    }
                     switchPump(pump.uuid);
                     setIsOpen(false);
                   }}

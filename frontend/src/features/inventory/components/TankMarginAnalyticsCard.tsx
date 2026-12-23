@@ -26,7 +26,7 @@ export function TankMarginAnalyticsCard() {
   const { data } = useQuery({
     queryKey: ["tank-margin-analytics"],
     queryFn: async () => {
-      const res = await api.get("/fuel-tanks/margin-analytics");
+      const res = await api.get("/v1/tanks/margin-analytics");
       return res.data as {
         tanks: Array<{
           tank_uuid: string;
@@ -62,7 +62,7 @@ export function TankMarginAnalyticsCard() {
 
   const autopilotMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.post("/fuel-tanks/omc-ocr-autopilot", {
+      const res = await api.post("/v1/tanks/omc-ocr-autopilot", {
         tank_uuid: tankUuid,
         invoice_number: invoiceNumber,
         delivery_date: deliveryDate,

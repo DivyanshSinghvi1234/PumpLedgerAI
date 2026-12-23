@@ -36,7 +36,7 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "Slips & Sales",
+    title: "Slips",
     path: "/dashboard/slips",
     icon: Camera,
   },
@@ -47,7 +47,7 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "Tanks & Tanker",
+    title: "Tanks",
     path: "/dashboard/inventory",
     icon: Fuel,
     allowedRoles: ["ADMIN", "MANAGER"],
@@ -60,12 +60,12 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
   },
   {
     title: "Staff",
-    path: "/dashboard/settings?tab=staff",
+    path: "/dashboard/staff",
     icon: UserCheck,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
-    title: "Reports & CA",
+    title: "Reports",
     path: "/dashboard/reports",
     icon: BarChart2,
     allowedRoles: ["ADMIN", "MANAGER"],
@@ -145,15 +145,15 @@ export default function Sidebar({ isOpen, isMini = false, onClose }: SidebarProp
           } md:static md:z-30`}
       >
         {/* Mobile Drawer Header */}
-        <div className="flex md:hidden h-14 items-center justify-between bg-[#F97316] px-4 text-white">
+        <div className="flex md:hidden h-14 items-center justify-between border-b border-[#D1D5DB] bg-white px-4 text-[#111827]">
           <div className="flex items-center gap-2 min-w-0">
-            <Fuel size={18} strokeWidth={2.25} />
+            <Fuel size={18} strokeWidth={2.25} className="text-[#C2410C]" />
             <span className="text-sm font-bold tracking-tight truncate">PumpLedgerAI</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg h-10 w-10 flex items-center justify-center hover:bg-white/15 cursor-pointer"
+            className="rounded-lg h-10 w-10 flex items-center justify-center hover:bg-[#F5F6F8] text-[#111827] cursor-pointer"
             aria-label="Close menu"
           >
             <X size={18} />

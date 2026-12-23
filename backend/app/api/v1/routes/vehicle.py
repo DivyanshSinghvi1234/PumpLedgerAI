@@ -98,6 +98,7 @@ def get_vehicle_ledger(
 @router.get(
     "/{vehicle_uuid}",
     response_model=VehicleResponse,
+    dependencies=manager,
 )
 def get_vehicle(
     vehicle_uuid: str,

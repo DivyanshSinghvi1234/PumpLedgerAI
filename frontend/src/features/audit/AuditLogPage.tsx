@@ -9,7 +9,6 @@ import {
   FileCode,
 } from "lucide-react";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
 import EmptyState from "@/components/common/EmptyState";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -69,19 +68,15 @@ export default function AuditLogPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <PageHeader
-          title="Audit Trail"
-          description="View read-only chronological log of all database updates, financial mutations, and attendant actions."
-        />
+    <div className="space-y-4">
+      <div className="flex justify-end">
         <div className="relative w-full md:w-72">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-tertiary" />
           <Input
             placeholder="Search action or table..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 bg-surface-2 border-hairline outline-none text-sm text-ink placeholder:text-ink-subtle"
+            className="pl-9 bg-white border-[#D1D5DB] outline-none text-sm text-ink placeholder:text-ink-subtle"
           />
         </div>
       </div>

@@ -27,31 +27,52 @@ export const DEFAULT_TALLY_VOUCHER_TYPES: TallyVoucherTypes = {
 };
 
 export function getStoredTallyMappings(): TallyLedgerMappings {
-  const stored = localStorage.getItem("tally_ledger_mappings");
-  return stored ? JSON.parse(stored) : DEFAULT_TALLY_MAPPINGS;
+  try {
+    const stored = localStorage.getItem("tally_ledger_mappings");
+    return stored ? JSON.parse(stored) : DEFAULT_TALLY_MAPPINGS;
+  } catch {
+    return DEFAULT_TALLY_MAPPINGS;
+  }
 }
 
 export function getStoredTallyVoucherTypes(): TallyVoucherTypes {
-  const stored = localStorage.getItem("tally_voucher_types");
-  return stored ? JSON.parse(stored) : DEFAULT_TALLY_VOUCHER_TYPES;
+  try {
+    const stored = localStorage.getItem("tally_voucher_types");
+    return stored ? JSON.parse(stored) : DEFAULT_TALLY_VOUCHER_TYPES;
+  } catch {
+    return DEFAULT_TALLY_VOUCHER_TYPES;
+  }
 }
 
-export function saveStoredTallyMappings(mappings: TallyLedgerMappings) {
-  localStorage.setItem("tally_ledger_mappings", JSON.stringify(mappings));
-  settingService.saveSetting("tally_ledger_mappings", mappings).catch((err) => {
+export async function saveStoredTallyMappings(mappings: TallyLedgerMappings) {
+  try {
+    const saved = await settingService.saveSetting("tally_ledger_mappings", mappings);
+    localStorage.setItem("tally_ledger_mappings", JSON.stringify(saved ?? mappings));
+  } catch (err) {
     console.error("Failed to sync Tally mappings to backend:", err);
-  });
+    toast.error("Could not save Tally ledger mappings to server.");
+    throw err;
+  }
 }
 
-export function saveStoredTallyVoucherTypes(types: TallyVoucherTypes) {
-  localStorage.setItem("tally_voucher_types", JSON.stringify(types));
-  settingService.saveSetting("tally_voucher_types", types).catch((err) => {
+export async function saveStoredTallyVoucherTypes(types: TallyVoucherTypes) {
+  try {
+    const saved = await settingService.saveSetting("tally_voucher_types", types);
+    localStorage.setItem("tally_voucher_types", JSON.stringify(saved ?? types));
+  } catch (err) {
     console.error("Failed to sync Tally voucher types to backend:", err);
-  });
+    toast.error("Could not save Tally voucher types to server.");
+    throw err;
+  }
 }
 
+/**
+ * Server always wins over localStorage.
+ * If the server returns null (unconfigured for this pump), uses DEFAULT_* constants
+ * instead of unscoped localStorage to avoid leaking another pump's mappings.
+ */
 export function useTallySettings() {
-  const query = useQuery({
+  return useQuery({
     queryKey: ["settings", "tally"],
     queryFn: async () => {
       const [backendMappings, backendVoucherTypes] = await Promise.all([
@@ -59,17 +80,19 @@ export function useTallySettings() {
         settingService.getSetting<TallyVoucherTypes>("tally_voucher_types"),
       ]);
 
-      const mappings = backendMappings || getStoredTallyMappings();
-      const voucherTypes = backendVoucherTypes || getStoredTallyVoucherTypes();
+      const mappings = backendMappings ?? DEFAULT_TALLY_MAPPINGS;
+      const voucherTypes = backendVoucherTypes ?? DEFAULT_TALLY_VOUCHER_TYPES;
 
-      localStorage.setItem("tally_ledger_mappings", JSON.stringify(mappings));
-      localStorage.setItem("tally_voucher_types", JSON.stringify(voucherTypes));
+      try {
+        localStorage.setItem("tally_ledger_mappings", JSON.stringify(mappings));
+        localStorage.setItem("tally_voucher_types", JSON.stringify(voucherTypes));
+      } catch {
+        // ignore quota errors
+      }
 
       return { mappings, voucherTypes };
     },
   });
-
-  return query;
 }
 
 export function useTallyPreview(request: TallyExportRequest, enabled: boolean = true) {

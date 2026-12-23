@@ -7,10 +7,11 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
-from app.core.dependencies import get_db
+from app.core.dependencies import get_db, require_roles
+from app.core.enums import FuelType, UserRole
+
 from app.models.fuel_tank import FuelTank
 from app.models.voucher import Voucher
-from app.core.enums import FuelType
 
 router = APIRouter(prefix="/fuel-tanks", tags=["Fuel Tanks Forecast"])
 
@@ -26,7 +27,11 @@ class FuelTankForecastResponse(BaseModel):
     days_until_empty: float | None
 
 
-@router.get("/forecast", response_model=list[FuelTankForecastResponse])
+@router.get(
+    "/forecast",
+    response_model=list[FuelTankForecastResponse],
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
 def get_fuel_tank_forecast(db: Session = Depends(get_db)):
     # 1. Retrieve all active fuel tanks
     tanks = db.scalars(

@@ -52,3 +52,28 @@ export function getTodayDisplayDateString(now: Date = new Date()): string {
   const [year, month, day] = getTodayDateString(now).split("-")
   return `${day}-${month}-${year}`
 }
+
+/**
+ * Format an ISO date string ("YYYY-MM-DD" or ISO timestamp) or Date as "dd-mm-yyyy".
+ * Returns "—" when empty or invalid.
+ */
+export function formatDateDDMMYYYY(
+  value: string | Date | null | undefined
+): string {
+  if (!value) return "—"
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/)
+    if (isoMatch) {
+      return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`
+    }
+    const dmyMatch = trimmed.match(/^(\d{2})-(\d{2})-(\d{4})$/)
+    if (dmyMatch) return trimmed
+  }
+  const dt = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(dt.getTime())) return "—"
+  const day = String(dt.getDate()).padStart(2, "0")
+  const month = String(dt.getMonth() + 1).padStart(2, "0")
+  const year = dt.getFullYear()
+  return `${day}-${month}-${year}`
+}

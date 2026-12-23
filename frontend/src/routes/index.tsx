@@ -39,8 +39,8 @@ const PetroDashboardHubPage = lazyWithRetry(
 const ShiftSettlementPage = lazyWithRetry(
   () => import("../features/shifts/ShiftSettlementPage")
 );
-const CloseDayWizardPage = lazyWithRetry(
-  () => import("../features/day-closing/CloseDayWizardPage")
+const DayClosingHubPage = lazyWithRetry(
+  () => import("../features/day-closing/DayClosingHubPage")
 );
 const CommandCenterPage = lazyWithRetry(
   () => import("../features/command-center/CommandCenterPage")
@@ -57,6 +57,7 @@ const MoneyProfitHubPage = lazyWithRetry(
   () => import("../features/money/MoneyProfitHubPage")
 );
 const MoreToolsPage = lazyWithRetry(() => import("../features/settings/MoreToolsPage"));
+const StaffPayrollPage = lazyWithRetry(() => import("../features/staff/StaffPayrollPage"));
 const ReportsPage = lazyWithRetry(() => import("../features/reports/ReportsPage"));
 
 // Detail & print views linked from within the 5 core pages
@@ -196,7 +197,7 @@ const router = createBrowserRouter([
             path: "day-closing",
             element: (
               <SuspenseWrapper>
-                <CloseDayWizardPage />
+                <DayClosingHubPage />
               </SuspenseWrapper>
             ),
           },
@@ -273,7 +274,14 @@ const router = createBrowserRouter([
             ),
           },
           { path: "forecourt-twin", element: <Navigate to="/dashboard/inventory" replace /> },
-          { path: "staff", element: <Navigate to="/dashboard/settings?tab=staff" replace /> },
+          {
+            path: "staff",
+            element: (
+              <SuspenseWrapper>
+                <StaffPayrollPage />
+              </SuspenseWrapper>
+            ),
+          },
           { path: "tally", element: <Navigate to="/dashboard/settings?tab=tally" replace /> },
           { path: "audit", element: <Navigate to="/dashboard/settings?tab=audit" replace /> },
         ],

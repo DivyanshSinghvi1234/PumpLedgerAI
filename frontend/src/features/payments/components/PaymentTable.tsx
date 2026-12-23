@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { PaymentModeBadge } from "@/components/common/PaymentModeBadge";
+import { formatCurrency, formatDateDDMMYYYY } from "@/lib/utils";
 import type { Payment } from "../types/payment";
 
 interface Props {
@@ -18,7 +19,7 @@ export default function PaymentTable({
 
   if (payments.length === 0) {
     return (
-      <div className="rounded-lg border border-border p-12 text-center text-muted-foreground">
+      <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-8 text-center text-sm text-[#4B5563]">
         No payments found.
       </div>
     );
@@ -26,135 +27,117 @@ export default function PaymentTable({
 
   return (
     <>
-    {/* Mobile Scannable Cards (< 768px) */}
-    <div className="md:hidden space-y-2.5">
-      {payments.map((payment) => {
-        const isExpanded = expandedId === payment.uuid;
-        return (
-          <div key={payment.uuid} className="surface-card p-3.5 space-y-2">
-            <button
-              type="button"
-              onClick={() => setExpandedId(isExpanded ? null : payment.uuid)}
-              className="w-full text-left flex items-center justify-between gap-3 min-h-[44px] cursor-pointer"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {payment.customer_name}
-                </p>
-                <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted tabular-nums">
-                  <span>{payment.payment_date}</span>
-                  <PaymentModeBadge mode={payment.payment_mode} />
+      {/* Mobile Scannable Cards (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {payments.map((payment) => {
+          const isExpanded = expandedId === payment.uuid;
+          return (
+            <div key={payment.uuid} className="rounded-[14px] border border-[#D1D5DB] bg-white p-3.5 space-y-2">
+              <button
+                type="button"
+                onClick={() => setExpandedId(isExpanded ? null : payment.uuid)}
+                className="w-full text-left flex items-center justify-between gap-3 min-h-[44px] cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[#111827]">
+                    {payment.customer_name}
+                  </p>
+                  <div className="mt-1 flex items-center gap-2 text-xs text-[#4B5563] tabular-nums">
+                    <span>{formatDateDDMMYYYY(payment.payment_date)}</span>
+                    <PaymentModeBadge mode={payment.payment_mode} />
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  +₹{Number(payment.amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                {isExpanded ? (
-                  <ChevronUp className="h-4 w-4 text-ink-muted" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-ink-muted" />
-                )}
-              </div>
-            </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-sm font-bold text-[#15803D] tabular-nums">
+                    +{formatCurrency(payment.amount)}
+                  </span>
+                  {isExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-[#4B5563]" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[#4B5563]" />
+                  )}
+                </div>
+              </button>
 
-            {isExpanded && (
-              <div className="pt-2.5 border-t border-hairline flex items-center justify-between gap-3 text-xs">
-                <span className="text-ink-muted">
-                  Ref: <strong className="font-mono text-ink">{payment.reference_number ?? "—"}</strong>
-                </span>
-                {canManage && (
-                  <button
-                    type="button"
-                    onClick={() => onDelete(payment)}
-                    className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 min-h-[44px] text-xs font-semibold text-red-500 cursor-pointer"
-                  >
-                    Delete
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
+              {isExpanded && (
+                <div className="pt-2.5 border-t border-[#E5E7EB] flex items-center justify-between gap-3 text-xs">
+                  <span className="text-[#4B5563]">
+                    Ref: <strong className="text-[#111827]">{payment.reference_number ?? "—"}</strong>
+                  </span>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(payment)}
+                      className="rounded-xl border border-[#D1D5DB] bg-white px-3 min-h-[44px] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
-    {/* Desktop Table (>= 768px) */}
-    <div className="hidden md:block overflow-x-auto rounded-lg border border-border">
-      <table className="min-w-full">
-        <thead className="bg-muted">
-          <tr>
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Date
-            </th>
-
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Customer
-            </th>
-
-            <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Amount
-            </th>
-
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Mode
-            </th>
-
-            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Reference
-            </th>
-
-            {canManage && (
-              <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Actions
-              </th>
-            )}
-          </tr>
-        </thead>
-
-        <tbody>
-          {payments.map((payment) => (
-            <tr
-              key={payment.uuid}
-              className="border-t border-border"
-            >
-              <td className="px-4 py-3">
-                {payment.payment_date}
-              </td>
-
-              <td className="px-4 py-3 font-medium">
-                {payment.customer_name}
-              </td>
-
-              <td className="px-4 py-3 text-right font-mono tabular-nums">
-                ₹{Number(payment.amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </td>
-
-              <td className="px-4 py-3">
-                <PaymentModeBadge mode={payment.payment_mode} />
-              </td>
-
-              <td className="px-4 py-3">
-                {payment.reference_number ?? "-"}
-              </td>
-
+      {/* Desktop Table (>= 768px) */}
+      <div className="hidden md:block overflow-x-auto rounded-[14px] border border-[#D1D5DB] bg-white">
+        <table className="min-w-full">
+          <thead className="bg-[#F9FAFB]">
+            <tr className="border-b border-[#E5E7EB] text-xs text-[#4B5563]">
+              <th className="px-4 py-3 text-left font-medium">Date</th>
+              <th className="px-4 py-3 text-left font-medium">Customer</th>
+              <th className="px-4 py-3 text-right font-medium">Amount</th>
+              <th className="px-4 py-3 text-left font-medium">Mode</th>
+              <th className="px-4 py-3 text-left font-medium">Reference</th>
               {canManage && (
-                <td className="px-4 py-3 text-center">
-                  <button
-                    onClick={() =>
-                      onDelete(payment)
-                    }
-                    className="rounded-md border border-red-300 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
-                  >
-                    Delete
-                  </button>
-                </td>
+                <th className="px-4 py-3 text-center font-medium">Actions</th>
               )}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+
+          <tbody>
+            {payments.map((payment) => (
+              <tr
+                key={payment.uuid}
+                className="border-t border-[#E5E7EB] hover:bg-[#F9FAFB]/70"
+              >
+                <td className="px-4 py-3 text-sm tabular-nums text-[#111827] whitespace-nowrap">
+                  {formatDateDDMMYYYY(payment.payment_date)}
+                </td>
+
+                <td className="px-4 py-3 text-sm font-medium text-[#111827]">
+                  {payment.customer_name}
+                </td>
+
+                <td className="px-4 py-3 text-right text-sm font-semibold text-[#15803D] tabular-nums whitespace-nowrap">
+                  +{formatCurrency(payment.amount)}
+                </td>
+
+                <td className="px-4 py-3">
+                  <PaymentModeBadge mode={payment.payment_mode} />
+                </td>
+
+                <td className="px-4 py-3 text-sm text-[#4B5563]">
+                  {payment.reference_number ?? "—"}
+                </td>
+
+                {canManage && (
+                  <td className="px-4 py-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => onDelete(payment)}
+                      className="rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

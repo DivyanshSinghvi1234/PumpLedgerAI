@@ -1,19 +1,27 @@
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, QrCode, Copy, CheckCircle2, Sparkles } from "lucide-react";
+import { ArrowLeft, MessageCircle, QrCode, Copy, CheckCircle2, Sparkles, Truck, Plus, History } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/api/client";
 import voucherService from "@/features/vouchers/services/voucherService";
+import vehicleService from "@/features/vehicles/services/vehicleService";
 import ReceivePaymentDialog from "@/features/payments/components/ReceivePaymentDialog";
+import VehicleDialog from "@/features/vehicles/components/VehicleDialog";
+import DeleteVehicleDialog from "@/features/vehicles/components/DeleteVehicleDialog";
+import VehicleActions from "@/features/vehicles/components/VehicleActions";
+import { useDeleteVehicle } from "@/features/vehicles/hooks/useDeleteVehicle";
+import type { Vehicle } from "@/features/vehicles/types/vehicle";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
 import EmptyState from "@/components/common/EmptyState";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { usePumpUpiId } from "@/features/settings/hooks/usePumpUpiId";
 
 import LedgerSummary from "./components/LedgerSummary";
 import LedgerTable from "./components/LedgerTable";
@@ -21,8 +29,6 @@ import AdjustmentDialog from "./components/AdjustmentDialog";
 import ReconciliationDialog from "./components/ReconciliationDialog";
 import { useCustomerLedger } from "./hooks/useCustomerLedger";
 import AuditTimelineDialog from "@/components/common/AuditTimelineDialog";
-
-import { History } from "lucide-react";
 
 export default function CustomerLedgerPage() {
   const { customerUuid = "" } = useParams();
@@ -35,11 +41,30 @@ export default function CustomerLedgerPage() {
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [upiOpen, setUpiOpen] = useState(false);
-  const [upiId, setUpiId] = useState(() => localStorage.getItem("pump_upi_id") || "");
+  const { upiId, isSaving: savingUpi, saveUpiId } = usePumpUpiId();
+  const [upiDraft, setUpiDraft] = useState("");
   const [selectedVoucherUuids, setSelectedVoucherUuids] = useState<string[]>([]);
   const [payDialogOpen, setPayDialogOpen] = useState(false);
   const [isSettlingBatch, setIsSettlingBatch] = useState(false);
+  const [vehiclesSheetOpen, setVehiclesSheetOpen] = useState(false);
+  const [vehicleDialogOpen, setVehicleDialogOpen] = useState(false);
+  const [deleteVehicleOpen, setDeleteVehicleOpen] = useState(false);
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle>();
+  const deleteVehicleMutation = useDeleteVehicle();
   const queryClient = useQueryClient();
+
+  const { data: customerVehiclesData } = useQuery({
+    queryKey: ["vehicles", "customer", customerUuid],
+    queryFn: () =>
+      vehicleService.getVehicles({
+        page: 1,
+        page_size: 100,
+      }),
+    enabled: Boolean(customerUuid),
+  });
+  const partyVehicles = (customerVehiclesData?.items ?? []).filter(
+    (v) => v.customer_uuid === customerUuid
+  );
 
   const { data: unpaidVouchersData } = useQuery({
     queryKey: ["customer-unpaid-vouchers", customerUuid],
@@ -142,122 +167,166 @@ export default function CustomerLedgerPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={`Ledger — ${data.customer_name}`}
-        description="Customer account statement."
-        action={
-          <div className="flex items-center gap-3">
+    <div className="space-y-4 pb-6">
+      {/* Compact boxless header */}
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <Link
               to="/dashboard/customers"
-              className="rounded-md border px-4 py-2 hover:bg-muted/10 transition-colors"
+              aria-label="Back to Credit"
+              className="h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-[10px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
             >
-              Back
+              <ArrowLeft size={18} />
             </Link>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111827] truncate">
+              {data.customer_name}
+            </h1>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setAuditOpen(true)}
-              className="rounded-md border px-3 py-2 hover:bg-muted/10 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold text-ink"
-              title="View change history timeline"
+              type="button"
+              onClick={() => setVehiclesSheetOpen(true)}
+              className="h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer inline-flex items-center gap-1.5"
             >
-              <History size={15} className="text-fuel-amber" /> Audit History
+              <Truck size={15} />
+              Vehicles{partyVehicles.length > 0 ? ` (${partyVehicles.length})` : ""}
             </button>
 
-            <div className="flex items-center gap-1 rounded-md border border-hairline bg-surface-2 p-0.5 text-[11px]">
-              <button type="button" onClick={() => openStatementWithPreset("this_month")} className="px-2 py-1 rounded hover:bg-surface-3 cursor-pointer">This Month</button>
-              <button type="button" onClick={() => openStatementWithPreset("last_month")} className="px-2 py-1 rounded hover:bg-surface-3 cursor-pointer">Last Month</button>
-              <button type="button" onClick={() => openStatementWithPreset("last_7")} className="px-2 py-1 rounded hover:bg-surface-3 cursor-pointer">7 Days</button>
-              <button type="button" onClick={() => openStatementWithPreset("unpaid")} className="px-2 py-1 rounded hover:bg-surface-3 cursor-pointer">All Unpaid</button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setAuditOpen(true)}
+              className="h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F5F6F8] cursor-pointer inline-flex items-center gap-1.5"
+              title="View change history timeline"
+            >
+              <History size={15} />
+              <span className="hidden sm:inline">History</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.open(`/statement/${customerUuid}`, "_blank")}
+              className="h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+            >
+              Statement
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const message = `Dear ${data.customer_name}, your account balance at ${activePump?.name || "Fuel Station"} is ${formatCurrency(data.closing_balance)}. Statement link: ${window.location.origin}/statement/${customerUuid}`;
+                window.open(getWhatsAppShareUrl((data as any).mobile, message), "_blank");
+              }}
+              aria-label="Send WhatsApp Reminder"
+              className="h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-medium text-[#111827] hover:bg-[#F5F6F8] cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <MessageCircle size={15} />
+              <span className="hidden sm:inline">WhatsApp</span>
+            </button>
 
             {canManage && Number(data.closing_balance) > 0 && (
               <button
                 type="button"
                 onClick={() => setPayDialogOpen(true)}
-                className="rounded-md bg-emerald-600 text-white hover:bg-emerald-700 px-3 py-2 cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                className="h-10 rounded-[10px] bg-[#15803D] text-white hover:bg-[#166534] px-3.5 cursor-pointer inline-flex items-center gap-1.5 text-sm font-semibold"
               >
-                <CheckCircle2 size={14} />
-                Settle Full Due ({formatCurrency(data.closing_balance)})
+                <CheckCircle2 size={15} />
+                Settle ({formatCurrency(data.closing_balance)})
               </button>
             )}
-
-            {canManage && Number(data.closing_balance) > 0 && Number(data.closing_balance) <= 5 && (
-              <button
-                type="button"
-                onClick={handleZeroOutRoundOff}
-                className="rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20 px-3 py-2 cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-              >
-                <Sparkles size={14} />
-                Write Off Round-Off ({formatCurrency(data.closing_balance)})
-              </button>
-            )}
-
-            <button
-              onClick={() => window.open(`/statement/${customerUuid}`, "_blank")}
-              className="rounded-md border px-4 py-2 hover:bg-muted/10 transition-colors cursor-pointer"
-            >
-              Generate Statement
-            </button>
-
-            {Number(data.closing_balance) > 0 && (
-              <button
-                onClick={() => setUpiOpen((v) => !v)}
-                className="rounded-md border border-blue-500/30 bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 px-3 py-2 cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-              >
-                <QrCode size={15} />
-                UPI Pay Link
-              </button>
-            )}
-
-
-            <button
-              onClick={() => {
-                const message = `Dear ${data.customer_name}, your account balance at ${activePump?.name || "Fuel Station"} is ${formatCurrency(data.closing_balance)}. Statement link: ${window.location.origin}/statement/${customerUuid}`;
-                window.open(getWhatsAppShareUrl((data as any).mobile, message), "_blank");
-              }}
-              className="rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 px-4 py-2 cursor-pointer transition-colors flex items-center gap-2 font-medium"
-            >
-              <MessageCircle size={16} />
-              WhatsApp Reminder
-            </button>
 
             {canManage && (
-              <>
-                <button
-                  onClick={() => setReconcileOpen(true)}
-                  className="rounded-md border border-fuel-amber/30 bg-fuel-amber/10 text-fuel-amber hover:bg-fuel-amber/20 px-4 py-2 cursor-pointer transition-colors"
-                >
-                  Reconcile
-                </button>
-                <button
-                  onClick={() =>
-                    setDialogOpen(true)
-                  }
-                  className="rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 cursor-pointer transition-colors"
-                >
-                  + Adjustment
-                </button>
-              </>
+              <Button
+                type="button"
+                onClick={() => setDialogOpen(true)}
+                className="h-10 rounded-[10px] px-3.5 font-semibold"
+              >
+                + Adjustment
+              </Button>
             )}
           </div>
-        }
-      />
+        </div>
+
+        {/* Secondary actions row */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {(["this_month", "last_month", "last_7", "unpaid"] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => openStatementWithPreset(p)}
+              className="h-8 rounded-lg border border-[#D1D5DB] bg-white px-2.5 font-medium text-[#4B5563] hover:text-[#111827] cursor-pointer"
+            >
+              {p === "this_month"
+                ? "This month"
+                : p === "last_month"
+                  ? "Last month"
+                  : p === "last_7"
+                    ? "7 days"
+                    : "Unpaid"}
+            </button>
+          ))}
+          {Number(data.closing_balance) > 0 && (
+            <button
+              type="button"
+              onClick={() => setUpiOpen((v) => !v)}
+              className="h-8 rounded-lg border border-[#D1D5DB] bg-white px-2.5 font-medium text-[#111827] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <QrCode size={13} />
+              UPI link
+            </button>
+          )}
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setReconcileOpen(true)}
+              className="h-8 rounded-lg border border-[#D1D5DB] bg-white px-2.5 font-medium text-[#111827] cursor-pointer"
+            >
+              Reconcile
+            </button>
+          )}
+          {canManage && Number(data.closing_balance) > 0 && Number(data.closing_balance) <= 5 && (
+            <button
+              type="button"
+              onClick={handleZeroOutRoundOff}
+              className="h-8 rounded-lg border border-[#D1D5DB] bg-white px-2.5 font-medium text-[#111827] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Sparkles size={13} />
+              Write off ({formatCurrency(data.closing_balance)})
+            </button>
+          )}
+        </div>
+      </header>
 
       {upiOpen && Number(data.closing_balance) > 0 && (
-        <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 flex flex-wrap items-end justify-between gap-4">
+        <div className="rounded-xl border border-[#D1D5DB] bg-white p-4 flex flex-wrap items-end justify-between gap-4">
           <div className="space-y-1 flex-1 min-w-[220px]">
-            <label className="block text-xs font-semibold text-ink-muted">
-              Station UPI ID (saved for future statements)
+            <label className="block text-xs font-semibold text-[#4B5563]">
+              Station UPI ID (saved per pump on server)
             </label>
-            <input
-              placeholder="e.g. pump@hdfcbank"
-              value={upiId}
-              onChange={(e) => {
-                setUpiId(e.target.value);
-                localStorage.setItem("pump_upi_id", e.target.value);
-              }}
-              className="w-full max-w-xs rounded-md border border-hairline bg-card px-3 py-1.5 text-xs font-mono"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                placeholder="e.g. pump@hdfcbank"
+                value={upiDraft || upiId}
+                onChange={(e) => setUpiDraft(e.target.value)}
+                className="w-full max-w-xs min-h-[40px] rounded-md border border-[#D1D5DB] bg-white px-3 py-1.5 text-sm text-[#111827]"
+              />
+              <button
+                type="button"
+                disabled={savingUpi}
+                onClick={async () => {
+                  try {
+                    await saveUpiId(upiDraft || upiId);
+                    setUpiDraft("");
+                  } catch {
+                    // error toast already displayed by usePumpUpiId
+                  }
+                }}
+                className="min-h-[40px] rounded-md border border-[#D1D5DB] bg-white px-3 text-xs font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer disabled:opacity-50"
+              >
+                {savingUpi ? "Saving..." : "Save"}
+              </button>
+            </div>
           </div>
           {upiId.trim() && (
             <div className="flex flex-wrap items-center gap-2">
@@ -416,6 +485,100 @@ export default function CustomerLedgerPage() {
         targetTable="customers"
         targetId={customerUuid}
       />
+
+      {/* Party Vehicles Sheet (Add / Edit / Delete moved from Credit tab bar) */}
+      <ResponsiveSheet
+        open={vehiclesSheetOpen}
+        onOpenChange={setVehiclesSheetOpen}
+        title={`Vehicles — ${data.customer_name}`}
+      >
+        <div className="space-y-4">
+          {canManage && (
+            <Button
+              type="button"
+              onClick={() => {
+                setSelectedVehicle(undefined);
+                setVehicleDialogOpen(true);
+              }}
+              className="w-full h-11 rounded-[12px] font-semibold"
+            >
+              <Plus size={16} />
+              Add Vehicle
+            </Button>
+          )}
+
+          {partyVehicles.length === 0 ? (
+            <p className="py-6 text-center text-sm text-[#4B5563]">
+              No vehicles added for this party yet.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {partyVehicles.map((v) => (
+                <div
+                  key={v.uuid}
+                  className="rounded-[12px] border border-[#D1D5DB] bg-white p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#111827] truncate tabular-nums">
+                      {v.vehicle_number}
+                    </p>
+                    <p className="text-xs text-[#4B5563]">
+                      {v.vehicle_type ?? "Vehicle"}
+                    </p>
+                  </div>
+                  {canManage && (
+                    <VehicleActions
+                      onViewLedger={() =>
+                        window.open(`/dashboard/vehicles/${v.uuid}/ledger`, "_self")
+                      }
+                      onEdit={() => {
+                        setSelectedVehicle(v);
+                        setVehicleDialogOpen(true);
+                      }}
+                      onDelete={() => {
+                        setSelectedVehicle(v);
+                        setDeleteVehicleOpen(true);
+                      }}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </ResponsiveSheet>
+
+      {canManage && (
+        <>
+          <VehicleDialog
+            open={vehicleDialogOpen}
+            onOpenChange={(open) => {
+              setVehicleDialogOpen(open);
+              if (!open) {
+                queryClient.invalidateQueries({ queryKey: ["vehicles", "customer", customerUuid] });
+                queryClient.invalidateQueries({ queryKey: ["vehicles-for-party-search"] });
+              }
+            }}
+            vehicle={selectedVehicle}
+            defaultCustomer={{ uuid: customerUuid, name: data.customer_name }}
+            customerOptions={[{ label: data.customer_name, value: customerUuid }]}
+          />
+          <DeleteVehicleDialog
+            open={deleteVehicleOpen}
+            onOpenChange={setDeleteVehicleOpen}
+            loading={deleteVehicleMutation.isPending}
+            vehicle={selectedVehicle}
+            onConfirm={async () => {
+              if (!selectedVehicle) return;
+              await deleteVehicleMutation.mutateAsync(selectedVehicle.uuid);
+              setDeleteVehicleOpen(false);
+              setSelectedVehicle(undefined);
+              queryClient.invalidateQueries({ queryKey: ["vehicles", "customer", customerUuid] });
+              queryClient.invalidateQueries({ queryKey: ["vehicles-for-party-search"] });
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Fuel, Package, ShieldCheck, Tag, Truck } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ChevronRight, Package, ShieldCheck } from "lucide-react";
+
 import { HubHeader } from "@/components/common/HubHeader";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import DispenserTab from "./components/DispenserTab";
-import PriceSchedulesTab from "./components/PriceSchedulesTab";
 import StockReconciliationTab from "./components/StockReconciliationTab";
 import { TankMarginAnalyticsCard } from "./components/TankMarginAnalyticsCard";
 import LubricantsTab from "./components/LubricantsTab";
 import PurchaseIndentsTab from "./components/PurchaseIndentsTab";
 import MorningCheckTab from "./components/MorningCheckTab";
 
-type InventoryTab = "tanks" | "deliveries" | "morning" | "setup";
+type TanksTab = "stock" | "deliveries";
+
+const TABS: { key: TanksTab; label: string }[] = [
+  { key: "stock", label: "Stock" },
+  { key: "deliveries", label: "Deliveries" },
+];
 
 export default function InventoryPage() {
   const { hasRole } = useCurrentUser();
@@ -19,46 +23,87 @@ export default function InventoryPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
-  const activeTab: InventoryTab =
-    rawTab === "deliveries" || rawTab === "setup" || rawTab === "morning" ? rawTab : "tanks";
-
-  const setActiveTab = (tab: InventoryTab) => {
-    setSearchParams(tab === "tanks" ? {} : { tab }, { replace: true });
-  };
+  const [showMorningCheck, setShowMorningCheck] = useState(rawTab === "morning");
   const [showLubricants, setShowLubricants] = useState(false);
 
+  // Prices and Nozzles moved to Settings
+  if (rawTab === "setup") {
+    return <Navigate to="/dashboard/settings?section=prices" replace />;
+  }
+
+  const activeTab: TanksTab = rawTab === "deliveries" ? "deliveries" : "stock";
+
+  const setActiveTab = (tab: TanksTab) => {
+    setShowMorningCheck(false);
+    setSearchParams(tab === "stock" ? {} : { tab }, { replace: true });
+  };
+
+  if (showMorningCheck) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setShowMorningCheck(false);
+              if (rawTab === "morning") setSearchParams({}, { replace: true });
+            }}
+            className="h-10 inline-flex items-center gap-1.5 rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
+          >
+            <ArrowLeft size={16} />
+            Back
+          </button>
+          <h1 className="text-xl font-bold text-[#111827]">Morning check</h1>
+        </div>
+        <MorningCheckTab isAdminOrManager={isAdminOrManager} />
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      <HubHeader<InventoryTab>
-        eyebrow="INVENTORY · FORECOURT ASSETS"
-        title="Tanks & Pricing"
-        description="Manage underground fuel tanks, tanker deliveries, selling prices, and pump nozzles. Daily meter entry lives on the Daily Register."
+    <div className="space-y-4">
+      <HubHeader<TanksTab>
+        title="Tanks"
         dataTour="inventory-tabs"
-        tabs={[
-          { key: "tanks", label: "Tanks & Stock", icon: <Fuel className="h-4 w-4" /> },
-          { key: "morning", label: "Morning Check & Density", icon: <ShieldCheck className="h-4 w-4" /> },
-          { key: "deliveries", label: "Tanker Deliveries", icon: <Truck className="h-4 w-4" /> },
-          { key: "setup", label: "Prices & Nozzles", icon: <Tag className="h-4 w-4" /> },
-        ]}
+        tabs={TABS}
         activeTab={activeTab}
         onTabChange={setActiveTab}
       />
 
-      {/* Tab Panels */}
       <div data-tour="inventory-content">
-        {activeTab === "tanks" && (
-          <div className="space-y-6">
+        {activeTab === "stock" && (
+          <div className="space-y-4">
+            {/* Morning check card opening full screen */}
+            <button
+              type="button"
+              onClick={() => setShowMorningCheck(true)}
+              className="w-full rounded-[14px] border border-[#D1D5DB] bg-white p-4 flex items-center justify-between gap-3 text-left hover:bg-[#F9FAFB] transition cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-10 w-10 rounded-xl bg-[#FFF7ED] text-[#C2410C] flex items-center justify-center shrink-0">
+                  <ShieldCheck size={20} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#111827]">Morning check</p>
+                  <p className="text-xs text-[#4B5563]">
+                    Density, product/water dip, 5L test &amp; W&amp;M seals
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={18} className="text-[#4B5563] shrink-0" />
+            </button>
+
             <StockReconciliationTab isAdminOrManager={isAdminOrManager} />
             {isAdminOrManager && <TankMarginAnalyticsCard />}
 
-            <div className="rounded-xl border border-hairline bg-surface-1 p-4">
+            <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-4">
               <button
                 type="button"
                 onClick={() => setShowLubricants((prev) => !prev)}
-                className="flex items-center gap-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                className="flex items-center gap-2 text-sm font-semibold text-[#111827] hover:text-[#C2410C] cursor-pointer"
               >
-                <Package className="h-4 w-4 text-fuel-amber" />
-                {showLubricants ? "Hide Packaged Lube & DEF Stock" : "Show Packaged Lube & DEF Stock"}
+                <Package className="h-4 w-4 text-[#C2410C]" />
+                {showLubricants ? "Hide lube & DEF stock" : "Show lube & DEF stock"}
               </button>
               {showLubricants && (
                 <div className="mt-4">
@@ -69,19 +114,8 @@ export default function InventoryPage() {
           </div>
         )}
 
-        {activeTab === "morning" && (
-          <MorningCheckTab isAdminOrManager={isAdminOrManager} />
-        )}
-
         {activeTab === "deliveries" && (
           <PurchaseIndentsTab isAdminOrManager={isAdminOrManager} />
-        )}
-
-        {activeTab === "setup" && (
-          <div className="space-y-8">
-            <PriceSchedulesTab isAdminOrManager={isAdminOrManager} />
-            <DispenserTab isAdminOrManager={isAdminOrManager} />
-          </div>
         )}
       </div>
     </div>

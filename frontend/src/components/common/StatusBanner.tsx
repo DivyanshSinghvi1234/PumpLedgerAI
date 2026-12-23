@@ -67,10 +67,7 @@ export function StatusBanner({
       <div className="flex items-start gap-2.5 min-w-0 flex-1">
         <Icon size={20} className="shrink-0 mt-0.5" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="font-semibold leading-snug">
-            {cfg.prefix ? `${cfg.prefix} ` : ""}
-            {title}
-          </p>
+          <p className="font-semibold leading-snug">{title}</p>
           {description && (
             <p className="mt-0.5 text-sm opacity-90 leading-snug">{description}</p>
           )}

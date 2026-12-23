@@ -12,42 +12,36 @@ export default function VehicleActions({
   onDelete,
 }: Props) {
   return (
-    <div className="flex items-center justify-center gap-2">
-
+    <div className="flex items-center justify-center gap-1.5">
       <button
         type="button"
         onClick={onViewLedger}
         title="View ledger"
-        className="rounded-md p-2 transition hover:bg-muted"
+        aria-label="View vehicle ledger"
+        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-[#D1D5DB] bg-white text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111827] transition cursor-pointer"
       >
-        <BookOpen
-          size={18}
-          className="text-muted-foreground"
-        />
+        <BookOpen size={16} />
       </button>
 
       <button
         type="button"
         onClick={onEdit}
-        className="rounded-md p-2 transition hover:bg-accent"
+        title="Edit vehicle"
+        aria-label="Edit vehicle"
+        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8] transition cursor-pointer"
       >
-        <Pencil
-          size={18}
-          className="text-primary"
-        />
+        <Pencil size={16} />
       </button>
 
       <button
         type="button"
         onClick={onDelete}
-        className="rounded-md p-2 transition hover:bg-red-50"
+        title="Delete vehicle"
+        aria-label="Delete vehicle"
+        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-[#D1D5DB] bg-white text-[#B91C1C] hover:bg-[#FEE2E2]/40 transition cursor-pointer"
       >
-        <Trash2
-          size={18}
-          className="text-red-600"
-        />
+        <Trash2 size={16} />
       </button>
-
     </div>
   );
 }

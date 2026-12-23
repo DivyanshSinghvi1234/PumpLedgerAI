@@ -20,30 +20,36 @@ interface TableExportButtonProps<T> {
   label?: string;
 }
 
+export function exportRowsToCsv<T>(
+  filename: string,
+  columns: CsvColumn<T>[],
+  rows: T[]
+): void {
+  if (rows.length === 0) {
+    toast.info("No rows to export.");
+    return;
+  }
+  const header = columns.map((c) => escapeCsvCell(c.header)).join(",");
+  const body = rows.map((r) => columns.map((c) => escapeCsvCell(c.accessor(r))).join(","));
+  const blob = new Blob(["\uFEFF" + [header, ...body].join("\r\n")], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast.success(`Exported ${rows.length} row(s) to CSV.`);
+}
+
 export default function TableExportButton<T>({
   filename,
   columns,
   rows,
   label = "Export CSV",
 }: TableExportButtonProps<T>) {
-  const handleExport = () => {
-    if (rows.length === 0) {
-      toast.info("No rows to export.");
-      return;
-    }
-    const header = columns.map((c) => escapeCsvCell(c.header)).join(",");
-    const body = rows.map((r) => columns.map((c) => escapeCsvCell(c.accessor(r))).join(","));
-    const blob = new Blob(["\uFEFF" + [header, ...body].join("\r\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(`Exported ${rows.length} row(s) to CSV.`);
-  };
+  const handleExport = () => exportRowsToCsv(filename, columns, rows);
 
   return (
     <Button

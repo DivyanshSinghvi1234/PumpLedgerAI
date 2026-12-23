@@ -1,10 +1,18 @@
+from jose import JWTError, jwt
+from sqlalchemy import select
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+
+from app.core.config import settings
+from app.core.enums import UserRole
+from app.core.security import ALGORITHM
 from app.database.scoping import active_pump_id, in_request_scope
 from app.database.session import SessionLocal
 from app.models.pump import Pump
-from sqlalchemy import select
+from app.repositories.pump_repository import PumpRepository
+from app.repositories.user_repository import UserRepository
+
 
 class PumpScopingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
@@ -20,21 +28,42 @@ class PumpScopingMiddleware(BaseHTTPMiddleware):
         pump_token = active_pump_id.set(None)
         scope_token = in_request_scope.set(not is_public_rate)
 
-        if x_pump_uuid:
+        if x_pump_uuid and not is_public_rate:
             db = SessionLocal()
             try:
-                # Resolve the pump UUID → integer id. Pump is NOT pump-scoped, so
+                # Resolve the pump UUID -> integer id. Pump is NOT pump-scoped, so
                 # this read is safe even though the guard is already armed.
                 pump = db.scalar(select(Pump).where(Pump.uuid == x_pump_uuid))
-                if pump:
+                if pump is not None:
+                    # Enforce pump-level access control for authenticated non-ADMIN users.
+                    auth_header = request.headers.get("Authorization") or ""
+                    if auth_header.startswith("Bearer "):
+                        token_str = auth_header[7:].strip()
+                        try:
+                            payload = jwt.decode(
+                                token_str,
+                                settings.SECRET_KEY,
+                                algorithms=[ALGORITHM],
+                            )
+                            user_uuid = payload.get("sub")
+                        except JWTError:
+                            user_uuid = None
+
+                        if user_uuid:
+                            user = UserRepository().get_by_uuid(db, user_uuid)
+                            if user is not None and user.is_active and user.role != UserRole.ADMIN:
+                                allowed_pump_ids = PumpRepository().get_user_pump_ids(db, user.id)
+                                if pump.id not in allowed_pump_ids:
+                                    return JSONResponse(
+                                        status_code=403,
+                                        content={"detail": "You do not have access to this pump."},
+                                    )
+
                     active_pump_id.set(pump.id)
             except Exception:
                 pass
             finally:
                 db.close()
-
-
-
 
         try:
             response = await call_next(request)

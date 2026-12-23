@@ -1488,11 +1488,10 @@ export default function RegisterPage() {
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
           {[
-            { label: "5 Dashboards", to: "/dashboard/business" },
-            { label: "Hyper Shift", to: "/dashboard/hyper-shift" },
-            { label: "Tanks & Dip", to: "/dashboard/inventory" },
-            { label: "Credit Parties", to: "/dashboard/customers" },
-            { label: "P&L / Reports", to: "/dashboard/money?tab=reports" },
+            { label: "Tanks", to: "/dashboard/inventory" },
+            { label: "Credit", to: "/dashboard/customers" },
+            { label: "Money", to: "/dashboard/money" },
+            { label: "Reports", to: "/dashboard/reports" },
           ].map((pill) => (
             <Link
               key={pill.to}
@@ -1509,38 +1508,9 @@ export default function RegisterPage() {
       <section className="surface-card overflow-hidden no-print">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 bg-surface-2/60 border-b border-hairline px-3.5 py-3 sm:px-5 sm:py-3.5">
           <div className="hidden sm:block min-w-0 space-y-1">
-            <p className="pl-micro-label font-mono text-primary">HYPER SHIFT · DAILY SALES REGISTER (DSR)</p>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl font-bold tracking-tight text-ink">{t("Daily Register")}</h1>
+              <h2 className="text-base font-bold tracking-tight text-ink">Register Book</h2>
               <StatusBadge variant={isLocked ? "LOCKED" : "OPEN"} showDot />
-              {!isOperator && (
-                <div className="flex items-center gap-1 ml-1">
-                  <Link
-                    to="/dashboard/business"
-                    className="rounded-md bg-[#F97316] text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#EA580C] transition"
-                  >
-                    5 Dashboards
-                  </Link>
-                  <Link
-                    to="/dashboard/hyper-shift"
-                    className="rounded-md border border-hairline-strong bg-surface-1 text-ink px-2.5 py-1 text-[11px] font-semibold hover:bg-surface-2 transition"
-                  >
-                    Hyper Shift
-                  </Link>
-                  <Link
-                    to="/dashboard/day-closing"
-                    className="rounded-md border border-hairline-strong bg-surface-1 text-ink px-2.5 py-1 text-[11px] font-semibold hover:bg-surface-2 transition"
-                  >
-                    5-Step Close
-                  </Link>
-                  <Link
-                    to="/dashboard/money?tab=reports"
-                    className="rounded-md border border-hairline-strong bg-surface-1 text-ink px-2.5 py-1 text-[11px] font-semibold hover:bg-surface-2 transition"
-                  >
-                    Reports
-                  </Link>
-                </div>
-              )}
             </div>
           </div>
 
@@ -1562,7 +1532,7 @@ export default function RegisterPage() {
                   setDate(e.target.value);
                   setPageIndex(0);
                 }}
-                className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-0 w-28 cursor-pointer"
+                className="bg-transparent text-[11px] font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-[116px] flex-1 cursor-pointer"
               />
               <button
                 type="button"
@@ -1583,17 +1553,6 @@ export default function RegisterPage() {
             >
               <Save className="h-3.5 w-3.5 mr-1" />
               {saveReadingsMutation.isPending ? t("Saving...") : t("Save")}
-            </Button>
-
-            <Button
-              size="sm"
-              type="button"
-              variant={mobileBookView === "book" ? "default" : "outline"}
-              onClick={() => setMobileBookView((p) => (p === "book" ? "cards" : "book"))}
-              className="h-10 px-2.5 shrink-0 text-xs"
-            >
-              <BookOpen className="h-3.5 w-3.5 mr-1" />
-              {mobileBookView === "book" ? t("Cards") : t("Book")}
             </Button>
 
             <button
@@ -1761,6 +1720,16 @@ export default function RegisterPage() {
           </div>
         </div>
 
+        {/* Phone-only local draft indicator */}
+        {!isLocked && (
+          <div
+            role="status"
+            className="mx-3.5 sm:mx-4 mt-3 rounded-xl border border-[#92400E]/30 bg-[#FEF3C7] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#92400E]"
+          >
+            Draft saved on this phone only — save meters and lock the day to store on server.
+          </div>
+        )}
+
         {/* PetrolSoft 4 Colored-Accent Summary Blocks (sm+) */}
         <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 tabular-nums">
           <div className="rounded-xl border border-hairline border-t-2 border-t-blue-600 bg-surface-1 px-3.5 py-2.5 min-w-0">
@@ -1907,7 +1876,7 @@ export default function RegisterPage() {
           {/* Mobile-First 3-Step Segmented Flow (< lg when mobileBookView === "cards" and not fullscreen) */}
           {mobileBookView === "cards" && !isBookFullscreen && (
             <div className="lg:hidden space-y-3 no-print">
-              {/* 3-Step Segmented Header + Quick Bound Book / Fullscreen Toggle */}
+              {/* 3-Step Segmented Header */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-1 items-center gap-1 rounded-xl border border-hairline bg-surface-2 p-1 overflow-x-auto no-scrollbar">
                   {([
@@ -1920,7 +1889,7 @@ export default function RegisterPage() {
                       type="button"
                       onClick={() => setMobileStep(s.step)}
                       className={`flex-1 min-h-[44px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-all cursor-pointer ${mobileStep === s.step
-                        ? "bg-[#F97316] text-white shadow-xs"
+                        ? "bg-[#C2410C] text-white shadow-xs"
                         : "text-ink-muted hover:text-ink"
                         }`}
                     >
@@ -1928,15 +1897,6 @@ export default function RegisterPage() {
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileBookView("book")}
-                  className="min-h-[44px] shrink-0 inline-flex items-center gap-1 rounded-xl border border-hairline bg-surface-1 px-2.5 text-xs font-semibold text-ink cursor-pointer"
-                  title="Open Bound Book View"
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-primary" />
-                  Book
-                </button>
               </div>
 
               {/* Card 1: Nozzles & Meter Readings */}
@@ -1954,7 +1914,7 @@ export default function RegisterPage() {
                 {activeNozzles.length === 0 ? (
                   <p className="text-xs text-ink-muted py-2">
                     No nozzles configured.{" "}
-                    <Link to="/dashboard/inventory" className="text-fuel-amber underline">Add in Inventory →</Link>
+                    <Link to="/dashboard/settings?section=prices" className="text-fuel-amber underline">Set up in Settings →</Link>
                   </p>
                 ) : (
                   <div className="space-y-2.5">

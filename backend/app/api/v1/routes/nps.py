@@ -6,7 +6,8 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
-from app.core.dependencies import get_db, get_current_user
+from app.core.dependencies import get_db, require_roles
+from app.core.enums import UserRole
 from app.models.nps_rating import NPSRating
 from app.models.voucher import Voucher
 from app.models.user import User
@@ -66,7 +67,7 @@ def rate_nps(token: str, data: NPSRateInput, db: Session = Depends(get_db)):
 
 
 # 2. PROTECTED helper: generate a token/entry
-@router.post("/generate", response_model=NPSGenerateResponse, dependencies=[Depends(get_current_user)])
+@router.post("/generate", response_model=NPSGenerateResponse, dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))])
 def generate_nps_token(data: NPSGenerateInput, db: Session = Depends(get_db)):
     # Find voucher if voucher_uuid was passed
     voucher_id = None
@@ -108,7 +109,7 @@ def generate_nps_token(data: NPSGenerateInput, db: Session = Depends(get_db)):
 
 
 # 3. AUTHENTICATED analytics dashboard route
-@router.get("/analytics", response_model=NPSAnalyticsResponse, dependencies=[Depends(get_current_user)])
+@router.get("/analytics", response_model=NPSAnalyticsResponse, dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))])
 def get_nps_analytics(db: Session = Depends(get_db)):
     # Retrieve all submitted NPS ratings (rating is valid, i.e., between 1 and 5)
     entries = db.scalars(

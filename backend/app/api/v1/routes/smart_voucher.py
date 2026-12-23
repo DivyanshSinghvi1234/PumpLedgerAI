@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, get_db
-from app.core.enums import FuelType, PaymentMode
+from app.core.dependencies import get_current_user, get_db, require_roles
+from app.core.enums import FuelType, PaymentMode, UserRole
 from app.models.user import User
 from app.schemas.review import ReviewResponse
 from app.schemas.smart_voucher import (
@@ -37,7 +37,10 @@ def suggest_voucher_fields(
     return service.suggest(db, payload)
 
 
-@router.post("/bulk-approve-ocr")
+@router.post(
+    "/bulk-approve-ocr",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
 def bulk_approve_ocr_slips(
     payload: BulkApproveOCRRequest,
     db: Session = Depends(get_db),

@@ -129,6 +129,7 @@ def list_tanks(
 @router.get(
     "/dips",
     response_model=list[DipReadingResponse],
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
 )
 def list_dips(
     db: Session = Depends(get_db),

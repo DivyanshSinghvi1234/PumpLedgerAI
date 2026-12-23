@@ -6,7 +6,6 @@ import inventoryService from "@/features/inventory/services/inventoryService";
 import { getTodayDateString } from "@/lib/utils";
 import { useDashboard } from "./useDashboard";
 import {
-  DEALER_TOP_PRODUCTS,
   type DealerTransaction,
   type TopProductItem,
 } from "../dealerBaselineData";
@@ -28,6 +27,13 @@ interface CommandCenterResponse {
   };
 }
 
+export interface DealerAlert {
+  id: string;
+  tone: "warning" | "problem" | "info";
+  title: string;
+  to: string;
+}
+
 export interface LiveDealerMetrics {
   hasLiveData: boolean;
   isLoading: boolean;
@@ -41,6 +47,7 @@ export interface LiveDealerMetrics {
   snapshot: DailySnapshot | null;
   topProducts: TopProductItem[];
   recentTransactions: DealerTransaction[];
+  alerts: DealerAlert[];
   refetch: () => void;
 }
 
@@ -117,7 +124,7 @@ export function useDealerLiveMetrics(): LiveDealerMetrics {
       ? Number(cc.balance_sheet.customer_receivables ?? 0)
       : null;
 
-  // Build product mix from fuel_distribution if available
+  // Build product mix from fuel_distribution ONLY when live data exists (never fake 0% slices)
   const dist = dashboardQuery.data?.fuel_distribution;
   const petrolCount = Number(dist?.petrol ?? 0);
   const dieselCount = Number(dist?.diesel ?? 0);
@@ -150,9 +157,8 @@ export function useDealerLiveMetrics(): LiveDealerMetrics {
             ),
             color: "#16A34A",
           },
-          { id: "others", label: "Others", percent: 0, color: "#F59E0B" },
         ]
-      : DEALER_TOP_PRODUCTS;
+      : [];
 
   const recentVouchers = dashboardQuery.data?.recent_vouchers ?? [];
   const recentTransactions: DealerTransaction[] = recentVouchers.slice(0, 5).map((v) => ({
@@ -184,6 +190,44 @@ export function useDealerLiveMetrics(): LiveDealerMetrics {
     Number(outstanding ?? 0) > 0 ||
     recentTransactions.length > 0;
 
+  const alerts: DealerAlert[] = [];
+  if (isAdminOrManager) {
+    const pendingSlips = recentTransactions.filter((t) => t.status === "Pending").length;
+    if (pendingSlips > 0) {
+      alerts.push({
+        id: "pending-slips",
+        tone: "warning",
+        title: `${pendingSlips} slip${pendingSlips === 1 ? "" : "s"} waiting for review`,
+        to: "/dashboard/slips?tab=list",
+      });
+    }
+    if (snapshot?.profit?.margin_source === "UNCONFIGURED") {
+      alerts.push({
+        id: "margin-unconfigured",
+        tone: "info",
+        title: "Set fuel commission rate to estimate profit",
+        to: "/dashboard/money?tab=profit",
+      });
+    }
+    if ((cc as any)?.cashflow_forecast?.low_balance_warning) {
+      alerts.push({
+        id: "low-cash",
+        tone: "problem",
+        title: "Low projected cash & bank balance",
+        to: "/dashboard/money",
+      });
+    }
+    if (snapshot?.meters && Number((snapshot.meters as any).missing_count ?? 0) > 0) {
+      const mc = Number((snapshot.meters as any).missing_count);
+      alerts.push({
+        id: "missing-meters",
+        tone: "warning",
+        title: `${mc} nozzle meter reading${mc === 1 ? "" : "s"} missing today`,
+        to: "/dashboard/day-closing",
+      });
+    }
+  }
+
   return {
     hasLiveData,
     isLoading,
@@ -197,6 +241,7 @@ export function useDealerLiveMetrics(): LiveDealerMetrics {
     snapshot,
     topProducts,
     recentTransactions,
+    alerts,
     refetch: () => {
       void dashboardQuery.refetch();
       if (isAdminOrManager) {

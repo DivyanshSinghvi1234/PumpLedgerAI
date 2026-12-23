@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Zap, Camera, Fuel, CheckCircle2, Moon, AlertTriangle, CloudOff, Hand, Calculator, Printer } from "lucide-react";
+import { Zap, Fuel, CheckCircle2, Moon, AlertTriangle, CloudOff, Hand, Calculator, Printer } from "lucide-react";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import { VoiceInputButton } from "@/components/common/VoiceInputButton";
 import { ThermalReceiptSheet } from "@/components/common/ThermalReceiptSheet";
@@ -16,7 +15,6 @@ import {
   subscribeOfflineQueue,
 } from "@/lib/offlineQueue";
 
-import PageHeader from "@/components/common/PageHeader";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
 import VehicleAutocomplete from "@/features/vehicles/components/VehicleAutocomplete";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
@@ -29,7 +27,6 @@ import voucherService from "@/features/vouchers/services/voucherService";
 import inventoryService from "@/features/inventory/services/inventoryService";
 import { useVoucherList } from "@/features/vouchers/hooks/useVoucherList";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
-import { useLanguage } from "@/i18n/LanguageContext";
 import type { FuelType, PaymentMode } from "@/types/voucher";
 
 const FUEL_BUTTONS: { label: string; value: FuelType }[] = [
@@ -45,7 +42,6 @@ const MODE_BUTTONS: { label: string; value: PaymentMode }[] = [
 ];
 
 export default function QuickEntryPage() {
-  const { t } = useLanguage();
   const today = getTodayDateString();
   const yesterday = useMemo(() => {
     const d = new Date();
@@ -293,19 +289,6 @@ export default function QuickEntryPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={t("Quick Entry Mode")}
-        description={t("Fast forecourt screen for attendants: create a credit/cash/UPI slip and check today's nozzle totals.")}
-        helpText="Pick Fuel Type, Customer/Vehicle, enter Amount or Liters, and tap Save Slip. Designed for mobile & tablet use at the island."
-        action={
-          <Link to="/dashboard/upload">
-            <Button variant="outline" className="text-xs h-9 border-hairline cursor-pointer">
-              <Camera size={14} className="mr-1.5 text-fuel-amber" /> {t("Snap Bill Photo")}
-            </Button>
-          </Link>
-        }
-      />
-
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Quick Slip Form */}
         <Card className={`glass border-hairline lg:col-span-7 transition-all ${saveFlash ? "ring-2 ring-emerald-500 bg-emerald-500/5" : ""} ${leftHanded ? "lg:order-2" : ""}`}>

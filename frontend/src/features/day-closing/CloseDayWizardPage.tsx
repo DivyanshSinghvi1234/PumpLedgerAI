@@ -17,7 +17,6 @@ import {
   Unlock,
 } from "lucide-react";
 
-import PageHeader from "@/components/common/PageHeader";
 import LoadingState from "@/components/common/LoadingState";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import {
@@ -562,29 +561,27 @@ export default function CloseDayWizardPage() {
   const whatsappUrl = getWhatsAppShareUrl(null, whatsAppSummaryText);
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
-      <PageHeader
-        title="Close the Day (5 Steps)"
-        description="Verify step by step: Meter -> Slips -> UPI/Card -> Blind Cash Count -> Lock & WhatsApp."
-        action={
-          <div className="flex items-center gap-2">
-            <Input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-40"
-            />
-            <Link to="/dashboard/register">
-              <button
-                type="button"
-                className="rounded-xl border border-[#D1D5DB] bg-white px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F5F6F8] cursor-pointer"
-              >
-                Register Book
-              </button>
-            </Link>
-          </div>
-        }
-      />
+    <div className="space-y-4 max-w-4xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-[#4B5563]">
+          Step-by-step closing: Meter, Slips, Digital, Cash Count, Lock
+        </p>
+        <Input
+          type="date"
+          value={selectedDate}
+          onChange={(e) => setSelectedDate(e.target.value)}
+          className="w-40 bg-white"
+        />
+      </div>
+
+      {/* Draft phone-only indicator */}
+      {!draft.already_closed && (
+        <StatusBanner
+          tone="warning"
+          title="Draft saved on this phone only"
+          description="Entries stay on this device until you save meters and lock the day on the server."
+        />
+      )}
 
       {/* Locked State Banner + WhatsApp Share + Admin-Only Reopen */}
       {draft.already_closed && (
@@ -822,31 +819,45 @@ export default function CloseDayWizardPage() {
 
             {/* Tank Dips */}
             <div className="space-y-2 pt-2 border-t border-[#E5E7EB]">
-              <h3 className="text-sm font-bold text-[#111827]">Tank Dip (Litres)</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {draft.tank_dips.map((td) => (
-                  <div
-                    key={td.tank_uuid}
-                    className="rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] p-3 space-y-1.5"
+              <h3 className="text-sm font-bold text-[#111827]">Tank dip (litres)</h3>
+              {draft.tank_dips.length === 0 ? (
+                <div className="rounded-xl border border-[#D1D5DB] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-[#4B5563]">
+                    No fuel tanks configured yet.
+                  </p>
+                  <Link
+                    to="/dashboard/inventory"
+                    className="inline-flex min-h-[44px] items-center rounded-xl border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827] hover:bg-[#F5F6F8]"
                   >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[#111827]">{td.tank_name}</span>
-                      <span className="text-[#4B5563] tabular-nums">
-                        Book: {Math.round(td.book_stock).toLocaleString("en-IN")} L
-                      </span>
+                    Set up tanks
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {draft.tank_dips.map((td) => (
+                    <div
+                      key={td.tank_uuid}
+                      className="rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] p-3 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-[#111827]">{td.tank_name}</span>
+                        <span className="text-[#4B5563] tabular-nums">
+                          Book: {Math.round(td.book_stock).toLocaleString("en-IN")} L
+                        </span>
+                      </div>
+                      <Input
+                        type="number"
+                        value={tankDips[td.tank_uuid] ?? ""}
+                        onChange={(e) =>
+                          setTankDips((prev) => ({ ...prev, [td.tank_uuid]: e.target.value }))
+                        }
+                        placeholder="Physical Dip (L)"
+                        className="h-10 bg-white tabular-nums"
+                      />
                     </div>
-                    <Input
-                      type="number"
-                      value={tankDips[td.tank_uuid] ?? ""}
-                      onChange={(e) =>
-                        setTankDips((prev) => ({ ...prev, [td.tank_uuid]: e.target.value }))
-                      }
-                      placeholder="Physical Dip (L)"
-                      className="h-10 bg-white tabular-nums"
-                    />
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

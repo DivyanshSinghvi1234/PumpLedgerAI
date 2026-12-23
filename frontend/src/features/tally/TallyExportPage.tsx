@@ -52,13 +52,13 @@ const getFilenameDateString = () => {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export default function TallyExportPage() {
+export default function TallyExportPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [fromDate, setFromDate] = useState(getFirstDayOfMonth());
   const [toDate, setToDate] = useState(getTodayDateString());
   const [markAsSynced, setMarkAsSynced] = useState(true);
   const [exportInventory, setExportInventory] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"vouchers" | "payments">("vouchers");
+  const [recordFilter, setRecordFilter] = useState<"all" | "vouchers" | "payments">("all");
   const [isSyncingDirectly, setIsSyncingDirectly] = useState(false);
   const [viewMode, setViewMode] = useState<"export" | "import">("export");
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -253,56 +253,43 @@ export default function TallyExportPage() {
   if (!previewData) return <LoadingState />;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <PageHeader
-          title="Tally Sync"
-          description="Prepare, preview, and generate XML data packages for Tally ERP 9 / TallyPrime import."
-        />
+    <div className="space-y-4 max-w-7xl mx-auto">
+      <div className={`flex flex-wrap items-center gap-2 ${embedded ? "justify-end" : "justify-between"}`}>
+        {!embedded && (
+          <PageHeader
+            title="Tally Sync"
+            description="Prepare, preview, and generate XML data packages for Tally ERP 9 / TallyPrime import."
+          />
+        )}
         <button
-          onClick={() => setSettingsOpen(true)}
-          className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-muted/50 transition-colors shadow-sm self-start sm:self-center"
+          type="button"
+          onClick={() => setViewMode((m) => (m === "export" ? "import" : "export"))}
+          className="h-10 flex items-center gap-2 rounded-[10px] border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827] hover:bg-[#F9FAFB] transition cursor-pointer"
         >
-          <Settings size={16} />
+          <Upload size={15} />
+          {viewMode === "export" ? "Import Tally XML" : "Back to Export"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="h-10 flex items-center gap-2 rounded-[10px] border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827] hover:bg-[#F9FAFB] transition cursor-pointer"
+        >
+          <Settings size={15} />
           Configure Ledgers
         </button>
       </div>
 
-      <CAPackCard />
-
-      {/* Mode Navigation tabs */}
-      <div className="flex border-b border-border gap-2">
-        <button
-          onClick={() => setViewMode("export")}
-          className={`pb-2.5 px-4 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-            viewMode === "export"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Export to Tally
-        </button>
-        <button
-          onClick={() => setViewMode("import")}
-          className={`pb-2.5 px-4 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-            viewMode === "import"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Import / Data Migration
-        </button>
-      </div>
+      {!embedded && <CAPackCard />}
 
       {viewMode === "export" ? (
         <>
           {/* Date Filters & Controls */}
           {preExportAudit && (
             <div
-              className={`rounded-lg border p-3.5 text-xs ${
+              className={`rounded-[14px] border p-3.5 text-xs ${
                 preExportAudit.ready
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                  : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  ? "border-[#15803D]/35 bg-[#DCFCE7] text-[#15803D]"
+                  : "border-[#92400E]/35 bg-[#FEF3C7] text-[#92400E]"
               }`}
             >
               <div className="font-bold mb-2 flex items-center justify-between">
@@ -393,23 +380,23 @@ export default function TallyExportPage() {
             <button
               onClick={handleDirectSync}
               disabled={isSyncingDirectly || exportMutation.isPending || (previewData.total_vouchers === 0 && previewData.total_payments === 0)}
-              className="flex items-center gap-2 rounded-md bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-4 py-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
+              className="flex items-center gap-2 rounded-[10px] border border-[#D1D5DB] bg-white hover:bg-[#F9FAFB] disabled:opacity-50 text-[#111827] px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
             >
-              <CheckCircle size={16} />
+              <CheckCircle size={16} className="text-[#15803D]" />
               {isSyncingDirectly ? "Syncing..." : "Sync to Local Tally (Port 9000)"}
             </button>
             <button
               onClick={handleInspectXml}
               disabled={isGeneratingXml || exportMutation.isPending || (previewData.total_vouchers === 0 && previewData.total_payments === 0)}
-              className="flex items-center gap-2 rounded-md border border-fuel-amber/30 bg-fuel-amber/10 text-fuel-amber hover:bg-fuel-amber/20 disabled:opacity-50 px-4 py-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
+              className="flex items-center gap-2 rounded-[10px] border border-[#D1D5DB] bg-white hover:bg-[#F9FAFB] disabled:opacity-50 text-[#111827] px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
             >
-              <Code size={16} />
+              <Code size={16} className="text-[#4B5563]" />
               {isGeneratingXml ? "Generating XML..." : "Inspect Tally XML"}
             </button>
             <button
               onClick={handleExport}
               disabled={exportMutation.isPending || (previewData.total_vouchers === 0 && previewData.total_payments === 0)}
-              className="flex items-center gap-2 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 text-sm font-medium transition-colors shadow-sm cursor-pointer"
+              className="flex items-center gap-2 rounded-[10px] bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 text-white px-4 py-2 text-sm font-semibold transition-colors cursor-pointer"
             >
               <Download size={16} />
               {exportMutation.isPending ? "Generating..." : "Download XML Package"}
@@ -485,141 +472,148 @@ export default function TallyExportPage() {
         </div>
       </div>
 
-      {/* Tabs list table */}
-      <div className="rounded-lg border border-border bg-card shadow-sm overflow-hidden">
-        {/* Tab Headers */}
-        <div className="flex border-b border-border bg-muted/40">
-          <button
-            onClick={() => setActiveTab("vouchers")}
-            className={`flex items-center gap-2 border-b-2 px-6 py-3 text-sm font-medium transition-all ${
-              activeTab === "vouchers"
-                ? "border-primary text-primary bg-card"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
+      {/* Single-screen record list with filter */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[#111827]">
+            Pending Export ({previewData.vouchers.length + previewData.payments.length})
+          </h3>
+          <select
+            aria-label="Filter export records"
+            value={recordFilter}
+            onChange={(e) => setRecordFilter(e.target.value as "all" | "vouchers" | "payments")}
+            className="h-9 rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm font-medium text-[#111827] outline-none cursor-pointer"
           >
-            <FileText size={16} />
-            Vouchers ({previewData.vouchers.length})
-          </button>
-          <button
-            onClick={() => setActiveTab("payments")}
-            className={`flex items-center gap-2 border-b-2 px-6 py-3 text-sm font-medium transition-all ${
-              activeTab === "payments"
-                ? "border-primary text-primary bg-card"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Wallet size={16} />
-            Payments ({previewData.payments.length})
-          </button>
+            <option value="all">All ({previewData.vouchers.length + previewData.payments.length})</option>
+            <option value="vouchers">Vouchers ({previewData.vouchers.length})</option>
+            <option value="payments">Payments ({previewData.payments.length})</option>
+          </select>
         </div>
 
-        {/* Tab Content */}
-        <div className="overflow-x-auto">
-          {activeTab === "vouchers" ? (
-            previewData.vouchers.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                No verified vouchers pending export in this date range.
-              </div>
-            ) : (
-              <table className="w-full text-left text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-border bg-muted/20 text-xs font-semibold text-muted-foreground uppercase">
-                    <th className="p-4">Date</th>
-                    <th className="p-4">Invoice #</th>
-                    <th className="p-4">Customer</th>
-                    <th className="p-4">Fuel Type</th>
-                    <th className="p-4 text-right">Liters</th>
-                    <th className="p-4 text-right">Amount</th>
-                    <th className="p-4">Mode</th>
-                    <th className="p-4">Tally Ledger</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {previewData.vouchers.map((v) => {
-                    const isCredit = v.payment_mode === "CREDIT";
-                    const hasLinkedCustomer = !!v.customer_uuid;
-                    const tallyLedger = isCredit
-                      ? (hasLinkedCustomer ? v.customer_name : `${v.customer_name || "Credit Customer"} (Unlinked)`)
-                      : (v.payment_mode === "CASH" ? mappings.cash_ledger : v.payment_mode === "UPI" ? mappings.upi_ledger : mappings.card_ledger);
-                    
-                    return (
-                      <tr key={v.uuid} className="hover:bg-muted/10">
-                        <td className="p-4 font-medium whitespace-nowrap">{v.invoice_date}</td>
-                        <td className="p-4 font-mono text-xs">{v.invoice_number}</td>
-                        <td className="p-4 font-medium">
-                          {isCredit && !hasLinkedCustomer ? (
-                            <span className="flex items-center gap-1 text-yellow-600" title="Credit sale not linked to a customer record">
-                              <AlertTriangle size={14} />
-                              {v.customer_name || "Walk-In"}
-                            </span>
-                          ) : (
-                            v.customer_name || "Walk-In"
-                          )}
-                        </td>
-                        <td className="p-4">
-                          <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                            {v.fuel_type}
-                          </span>
-                        </td>
-                        <td className="p-4 text-right font-mono">{Number(v.quantity_liters).toFixed(2)} L</td>
-                        <td className="p-4 text-right font-semibold font-mono">₹{Number(v.total_amount).toFixed(2)}</td>
-                        <td className="p-4">
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                            v.payment_mode === "CREDIT"
-                              ? "bg-purple-50 text-purple-700"
-                              : "bg-gray-100 text-gray-800"
-                          }`}>
-                            {v.payment_mode}
-                          </span>
-                        </td>
-                        <td className="p-4 font-medium text-muted-foreground">{tallyLedger}</td>
+        <div className="rounded-[14px] border border-[#D1D5DB] bg-white overflow-hidden">
+          <div className="overflow-x-auto">
+            {(recordFilter === "all" || recordFilter === "vouchers") && (
+              <div className={recordFilter === "all" && previewData.payments.length > 0 ? "border-b border-[#E5E7EB]" : ""}>
+                {recordFilter === "all" && (
+                  <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E5E7EB] flex items-center gap-2 text-xs font-semibold text-[#4B5563]">
+                    <FileText size={14} /> Vouchers ({previewData.vouchers.length})
+                  </div>
+                )}
+                {previewData.vouchers.length === 0 ? (
+                  <div className="p-6 text-center text-sm text-[#4B5563]">
+                    No verified vouchers pending export in this date range.
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/20 text-xs font-semibold text-muted-foreground">
+                        <th className="p-3">Date</th>
+                        <th className="p-3">Invoice #</th>
+                        <th className="p-3">Customer</th>
+                        <th className="p-3">Fuel</th>
+                        <th className="p-3 text-right">Liters</th>
+                        <th className="p-3 text-right">Amount</th>
+                        <th className="p-3">Mode</th>
+                        <th className="p-3">Tally Ledger</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )
-          ) : (
-            previewData.payments.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                No customer payments pending export in this date range.
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {previewData.vouchers.map((v) => {
+                        const isCredit = v.payment_mode === "CREDIT";
+                        const hasLinkedCustomer = !!v.customer_uuid;
+                        const tallyLedger = isCredit
+                          ? (hasLinkedCustomer ? v.customer_name : `${v.customer_name || "Credit Customer"} (Unlinked)`)
+                          : (v.payment_mode === "CASH" ? mappings.cash_ledger : v.payment_mode === "UPI" ? mappings.upi_ledger : mappings.card_ledger);
+
+                        return (
+                          <tr key={v.uuid} className="hover:bg-muted/10">
+                            <td className="p-3 font-medium whitespace-nowrap">{v.invoice_date}</td>
+                            <td className="p-3 font-mono text-xs">{v.invoice_number}</td>
+                            <td className="p-3 font-medium">
+                              {isCredit && !hasLinkedCustomer ? (
+                                <span className="flex items-center gap-1 text-yellow-600" title="Credit sale not linked to a customer record">
+                                  <AlertTriangle size={14} />
+                                  {v.customer_name || "Walk-In"}
+                                </span>
+                              ) : (
+                                v.customer_name || "Walk-In"
+                              )}
+                            </td>
+                            <td className="p-3">
+                              <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
+                                {v.fuel_type}
+                              </span>
+                            </td>
+                            <td className="p-3 text-right font-mono">{Number(v.quantity_liters).toFixed(2)} L</td>
+                            <td className="p-3 text-right font-semibold tabular-nums">₹{Number(v.total_amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            <td className="p-3">
+                              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                                v.payment_mode === "CREDIT"
+                                  ? "bg-purple-50 text-purple-700"
+                                  : "bg-gray-100 text-gray-800"
+                              }`}>
+                                {v.payment_mode}
+                              </span>
+                            </td>
+                            <td className="p-3 font-medium text-muted-foreground">{tallyLedger}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
-            ) : (
-              <table className="w-full text-left text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-border bg-muted/20 text-xs font-semibold text-muted-foreground uppercase">
-                    <th className="p-4">Date</th>
-                    <th className="p-4">Customer</th>
-                    <th className="p-4">Mode</th>
-                    <th className="p-4 text-right">Amount</th>
-                    <th className="p-4">Reference #</th>
-                    <th className="p-4">Debit Ledger</th>
-                    <th className="p-4">Credit Ledger</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {previewData.payments.map((p) => {
-                    const debitLedger = p.payment_mode === "CASH" ? mappings.cash_ledger : p.payment_mode === "UPI" ? mappings.upi_ledger : mappings.card_ledger;
-                    return (
-                      <tr key={p.uuid} className="hover:bg-muted/10">
-                        <td className="p-4 font-medium whitespace-nowrap">{p.payment_date}</td>
-                        <td className="p-4 font-medium">{p.customer_name}</td>
-                        <td className="p-4">
-                          <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
-                            {p.payment_mode}
-                          </span>
-                        </td>
-                        <td className="p-4 text-right font-semibold font-mono">₹{Number(p.amount).toFixed(2)}</td>
-                        <td className="p-4 font-mono text-xs text-muted-foreground">{p.reference_number || "—"}</td>
-                        <td className="p-4 font-medium text-muted-foreground">{debitLedger}</td>
-                        <td className="p-4 font-medium text-muted-foreground">{p.customer_name}</td>
+            )}
+
+            {(recordFilter === "all" || recordFilter === "payments") && (
+              <div>
+                {recordFilter === "all" && (
+                  <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E5E7EB] flex items-center gap-2 text-xs font-semibold text-[#4B5563]">
+                    <Wallet size={14} /> Payments ({previewData.payments.length})
+                  </div>
+                )}
+                {previewData.payments.length === 0 ? (
+                  <div className="p-6 text-center text-sm text-[#4B5563]">
+                    No customer payments pending export in this date range.
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/20 text-xs font-semibold text-muted-foreground">
+                        <th className="p-3">Date</th>
+                        <th className="p-3">Customer</th>
+                        <th className="p-3">Mode</th>
+                        <th className="p-3 text-right">Amount</th>
+                        <th className="p-3">Reference #</th>
+                        <th className="p-3">Debit Ledger</th>
+                        <th className="p-3">Credit Ledger</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )
-          )}
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {previewData.payments.map((p) => {
+                        const debitLedger = p.payment_mode === "CASH" ? mappings.cash_ledger : p.payment_mode === "UPI" ? mappings.upi_ledger : mappings.card_ledger;
+                        return (
+                          <tr key={p.uuid} className="hover:bg-muted/10">
+                            <td className="p-3 font-medium whitespace-nowrap">{p.payment_date}</td>
+                            <td className="p-3 font-medium">{p.customer_name}</td>
+                            <td className="p-3">
+                              <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                                {p.payment_mode}
+                              </span>
+                            </td>
+                            <td className="p-3 text-right font-semibold tabular-nums">₹{Number(p.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            <td className="p-3 font-mono text-xs text-muted-foreground">{p.reference_number || "—"}</td>
+                            <td className="p-3 font-medium text-muted-foreground">{debitLedger}</td>
+                            <td className="p-3 font-medium text-muted-foreground">{p.customer_name}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
       </>
