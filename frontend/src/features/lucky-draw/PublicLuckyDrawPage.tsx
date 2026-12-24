@@ -392,6 +392,17 @@ export default function PublicLuckyDrawPage() {
             <p className="mt-1.5 text-sm text-slate-300">
               Petrol: ₹{campaign.petrol_per_coupon}/coupon · Diesel: ₹{campaign.diesel_per_coupon}/coupon · 1 person = max 1 prize
             </p>
+            {campaign.whatsapp_channel_url && (
+              <a
+                href={campaign.whatsapp_channel_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 px-4 text-xs font-bold text-white transition"
+              >
+                Follow WhatsApp Channel for Updates
+                <ExternalLink size={13} />
+              </a>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
@@ -749,6 +760,17 @@ export default function PublicLuckyDrawPage() {
                       Congratulations! You won #{lookupResult.won_prize.rank}{" "}
                       {lookupResult.won_prize.title} ({lookupResult.won_prize.winning_coupon})!
                     </div>
+                  )}
+                  {campaign.whatsapp_channel_url && (
+                    <a
+                      href={campaign.whatsapp_channel_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex w-full h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                    >
+                      Join WhatsApp Channel for Live Draw Updates
+                      <ExternalLink size={14} />
+                    </a>
                   )}
                   {lookupResult.entries && lookupResult.entries.length > 0 && (
                     <div className="pt-2 space-y-2">

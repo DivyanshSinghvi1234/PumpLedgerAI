@@ -290,6 +290,7 @@ export default function LuckyDrawQrModal({
           <div class="note">
             Just tell your mobile number at the counter.<br/>
             <strong>No smartphone or app needed!</strong>
+            ${campaign.whatsapp_channel_url ? `<br/><span style="color:#86EFAC;font-weight:700;">Live updates on our WhatsApp Channel!</span>` : ""}
           </div>
         </div>
       </div>
