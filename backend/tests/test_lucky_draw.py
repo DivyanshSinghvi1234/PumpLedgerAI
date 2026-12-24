@@ -335,3 +335,31 @@ def test_operator_cannot_access_admin_draw_controls(client, admin_headers, opera
     # Operator CANNOT view admin stats or trigger draw
     assert client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=operator_headers).status_code == 403
     assert client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=operator_headers).status_code == 403
+
+
+def test_public_lookup_rate_limit_uses_forwarded_ip(client, admin_headers):
+    from app.api.v1.routes import lucky_draw as ld
+
+    ld._lookup_hits.clear()
+    camp = _create_campaign(client, admin_headers)
+    # Two distinct client IPs behind a shared proxy should NOT block each other.
+    for _ in range(20):
+        r = client.post(
+            f"{P}/public/lookup",
+            headers={"X-Forwarded-For": "10.0.0.1, 172.16.0.1"},
+            json={"phone": "9829088888", "slug": camp["slug"]},
+        )
+        assert r.status_code == 200
+    blocked = client.post(
+        f"{P}/public/lookup",
+        headers={"X-Forwarded-For": "10.0.0.1, 172.16.0.1"},
+        json={"phone": "9829088888", "slug": camp["slug"]},
+    )
+    assert blocked.status_code == 429
+    other_ip = client.post(
+        f"{P}/public/lookup",
+        headers={"X-Forwarded-For": "10.0.0.2, 172.16.0.1"},
+        json={"phone": "9829088888", "slug": camp["slug"]},
+    )
+    assert other_ip.status_code == 200
+    ld._lookup_hits.clear()

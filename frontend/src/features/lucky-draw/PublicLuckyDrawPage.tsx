@@ -141,14 +141,33 @@ export default function PublicLuckyDrawPage() {
         winnersLen > 0 &&
         prevStatusRef.current !== "completed"
       ) {
-        // Always auto-play the live reveal when landing on or transitioning into a completed draw.
-        setRevealedCount(0);
-        setLockedReels(0);
-        setReelDigits(["0", "0", "0", "0"]);
-        setIsCelebrating(false);
-        setIsReplaying(true);
-        setCountdownBeat(3);
-        setReplayKey((k) => k + 1);
+        const seenKey = `draw_seen_${payload.campaign.slug}`;
+        const isLiveTransition = prevStatusRef.current !== null;
+        let alreadySeen = false;
+        try {
+          alreadySeen = localStorage.getItem(seenKey) === "1";
+        } catch {
+          alreadySeen = false;
+        }
+
+        if (isLiveTransition || !alreadySeen) {
+          // Auto-play live reveal on live transition or viewer's first visit to results.
+          setRevealedCount(0);
+          setLockedReels(0);
+          setReelDigits(["0", "0", "0", "0"]);
+          setIsCelebrating(false);
+          setIsReplaying(true);
+          setCountdownBeat(3);
+          setReplayKey((k) => k + 1);
+          try {
+            localStorage.setItem(seenKey, "1");
+          } catch {
+            // ignore storage errors
+          }
+        } else {
+          // Repeat refresh after already watching: show results directly (Play Live Reveal stays available).
+          setRevealedCount(winnersLen);
+        }
       }
 
       prevStatusRef.current = payload.campaign?.status ?? null;

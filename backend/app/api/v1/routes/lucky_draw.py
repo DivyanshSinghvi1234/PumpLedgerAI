@@ -37,9 +37,24 @@ _LOOKUP_WINDOW_SEC = 60.0
 _LOOKUP_MAX_HITS = 20
 
 
+def _client_ip(request: Request) -> str:
+    # Behind Render/Cloudflare proxies, request.client.host is the shared proxy IP.
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    return request.client.host if request.client else "unknown"
+
+
 def _check_lookup_rate_limit(request: Request) -> None:
-    ip = request.client.host if request.client else "unknown"
+    ip = _client_ip(request)
     now = time.monotonic()
+    # Periodically drop expired keys so the dict stays bounded over long uptimes.
+    if len(_lookup_hits) > 500:
+        stale = [k for k, v in _lookup_hits.items() if not v or now - v[-1] >= _LOOKUP_WINDOW_SEC]
+        for k in stale:
+            _lookup_hits.pop(k, None)
     hits = [t for t in _lookup_hits[ip] if now - t < _LOOKUP_WINDOW_SEC]
     if len(hits) >= _LOOKUP_MAX_HITS:
         raise HTTPException(
