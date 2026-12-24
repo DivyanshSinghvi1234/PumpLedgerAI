@@ -78,6 +78,15 @@ const ProtectedRoute = lazyWithRetry(
   () => import("../components/auth/ProtectedRoute")
 );
 const RatingPage = lazyWithRetry(() => import("../components/public/RatingPage"));
+const PublicLuckyDrawPage = lazyWithRetry(
+  () => import("../features/lucky-draw/PublicLuckyDrawPage")
+);
+const DrawEntryPage = lazyWithRetry(
+  () => import("../features/lucky-draw/DrawEntryPage")
+);
+const LuckyDrawAdminPage = lazyWithRetry(
+  () => import("../features/lucky-draw/LuckyDrawAdminPage")
+);
 
 const SuspenseWrapper = ({ children }: { children: React.ReactNode }) => (
   <Suspense fallback={<LoadingState />}>{children}</Suspense>
@@ -282,6 +291,14 @@ const router = createBrowserRouter([
               </SuspenseWrapper>
             ),
           },
+          {
+            path: "lucky-draw",
+            element: (
+              <SuspenseWrapper>
+                <LuckyDrawAdminPage />
+              </SuspenseWrapper>
+            ),
+          },
           { path: "tally", element: <Navigate to="/dashboard/settings?tab=tally" replace /> },
           { path: "audit", element: <Navigate to="/dashboard/settings?tab=audit" replace /> },
         ],
@@ -327,6 +344,33 @@ const router = createBrowserRouter([
     element: (
       <SuspenseWrapper>
         <RatingPage />
+      </SuspenseWrapper>
+    ),
+    errorElement: <AppErrorPage />,
+  },
+  {
+    path: "/public/draw",
+    element: (
+      <SuspenseWrapper>
+        <PublicLuckyDrawPage />
+      </SuspenseWrapper>
+    ),
+    errorElement: <AppErrorPage />,
+  },
+  {
+    path: "/public/draw/:slug",
+    element: (
+      <SuspenseWrapper>
+        <PublicLuckyDrawPage />
+      </SuspenseWrapper>
+    ),
+    errorElement: <AppErrorPage />,
+  },
+  {
+    path: "/draw-entry",
+    element: (
+      <SuspenseWrapper>
+        <DrawEntryPage />
       </SuspenseWrapper>
     ),
     errorElement: <AppErrorPage />,

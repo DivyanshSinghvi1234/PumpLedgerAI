@@ -17,7 +17,7 @@ import DeletePaymentDialog from "./components/DeletePaymentDialog";
 
 import { usePaymentList } from "./hooks/usePaymentList";
 import { useDeletePayment } from "./hooks/useDeletePayment";
-import { useCustomerOptions } from "./hooks/useCustomerOptions";
+import { useCustomerOptions } from "@/features/customers/hooks/useCustomerOptions";
 
 import type { Payment } from "./types/payment";
 

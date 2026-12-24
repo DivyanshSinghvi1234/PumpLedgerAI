@@ -16,7 +16,7 @@ import DeleteVehicleDialog from "./components/DeleteVehicleDialog";
 
 import { useVehicleList } from "./hooks/useVehicleList";
 import { useDeleteVehicle } from "./hooks/useDeleteVehicle";
-import { useCustomerOptions } from "./hooks/useCustomerOptions";
+import { useCustomerOptions } from "@/features/customers/hooks/useCustomerOptions";
 
 import type { Vehicle } from "./types/vehicle";
 

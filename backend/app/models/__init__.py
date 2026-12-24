@@ -30,6 +30,13 @@ from app.models.recurring_expense import RecurringExpense
 from app.models.employee_attendance import EmployeeAttendance
 from app.models.shift_handover import ShiftHandover
 from app.models.compliance import MorningDensityLog, NozzleDeliveryCheck
+from app.models.lucky_draw import (
+    DrawCampaign,
+    DrawEntry,
+    DrawExcludedPhone,
+    DrawPrize,
+    DrawWinner,
+)
 
 __all__ = [
     "Voucher",
@@ -69,5 +76,10 @@ __all__ = [
     "ShiftHandover",
     "MorningDensityLog",
     "NozzleDeliveryCheck",
+    "DrawCampaign",
+    "DrawEntry",
+    "DrawPrize",
+    "DrawWinner",
+    "DrawExcludedPhone",
 ]
 

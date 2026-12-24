@@ -5,7 +5,7 @@ import { formatCurrency, getTodayDateString } from "@/lib/utils";
 import FormSelect from "@/components/forms/FormSelect";
 import FormDatePicker from "@/components/forms/FormDatePicker";
 
-import { useCustomerOptions } from "@/features/payments/hooks/useCustomerOptions";
+import { useCustomerOptions } from "@/features/customers/hooks/useCustomerOptions";
 
 import { useLedgerReport } from "../hooks/useLedgerReport";
 import reportService from "../services/reportService";

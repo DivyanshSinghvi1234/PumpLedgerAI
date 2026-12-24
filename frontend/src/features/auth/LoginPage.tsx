@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { Fuel, Eye, EyeOff, ArrowRight, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { login } from "./services/authService";
 
@@ -226,6 +226,24 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+
+          <div className="rounded-xl border border-hairline bg-surface-1 px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold">
+            <Link to="/public/draw" className="text-primary hover:underline">
+              Check Lucky Draw Coupons →
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.setItem("redirect_after_login", "/draw-entry");
+                if (username.trim() && password.trim()) {
+                  formRef.current?.requestSubmit();
+                }
+              }}
+              className="text-ink-muted hover:text-ink cursor-pointer"
+            >
+              Attendant Mode
+            </button>
+          </div>
 
           <p className="text-center text-xs text-ink-subtle">
             Pump-scoped multi-station workspace · Encrypted JWT session

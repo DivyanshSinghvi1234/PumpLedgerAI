@@ -1,0 +1,327 @@
+import axios from "axios";
+import api from "@/api/client";
+
+function getPublicBaseUrl(): string {
+  try {
+    // @ts-ignore
+    if (typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL) {
+      // @ts-ignore
+      return `${import.meta.env.VITE_API_BASE_URL}/api`;
+    }
+  } catch {
+    // ignore
+  }
+  return "/api";
+}
+
+// Separate axios instance so public pages never trigger auth/401 redirects.
+const publicApi = axios.create({
+  baseURL: getPublicBaseUrl(),
+  headers: { "Content-Type": "application/json" },
+});
+
+export interface DrawPrize {
+  uuid: string;
+  rank: number;
+  title: string;
+  value: number;
+  draw_order: number;
+  tds_warning?: boolean;
+}
+
+export interface PublicWinner {
+  prize_uuid: string | null;
+  rank: number | null;
+  prize_title: string;
+  winning_coupon: string;
+  masked_phone: string;
+  drawn_at: string;
+}
+
+export interface PublicCampaignPayload {
+  campaign: {
+    name: string;
+    slug: string;
+    status: "active" | "frozen" | "completed";
+    start_at: string | null;
+    entry_cutoff_at: string | null;
+    draw_at: string | null;
+    drawn_at: string | null;
+    petrol_per_coupon: number;
+    diesel_per_coupon: number;
+    daily_fill_cap_per_phone: number;
+    whatsapp_channel_url: string | null;
+    rules_text: string | null;
+    pool_hash: string | null;
+    total_entries: number;
+    total_coupons: number;
+    coupon_min?: number | null;
+    coupon_max?: number | null;
+  } | null;
+  prizes?: DrawPrize[];
+  winners?: PublicWinner[];
+}
+
+export interface PublicCouponSlip {
+  slip_no: string;
+  coupon_range: string;
+  coupon_count: number;
+  fuel_type: "PETROL" | "DIESEL";
+  amount: number;
+  litres: number | null;
+  rate_per_litre: number | null;
+  created_at: string;
+}
+
+export interface PublicLookupResponse {
+  campaign_name: string;
+  masked_phone?: string;
+  status: string;
+  draw_at: string | null;
+  total_coupons: number;
+  ranges: string[];
+  excluded: boolean;
+  won_prize: {
+    rank: number | null;
+    title: string;
+    winning_coupon: string;
+  } | null;
+  entries?: PublicCouponSlip[];
+}
+
+export interface DrawCampaign {
+  uuid: string;
+  name: string;
+  slug: string;
+  status: "active" | "frozen" | "completed";
+  start_at: string | null;
+  entry_cutoff_at: string | null;
+  draw_at: string | null;
+  drawn_at: string | null;
+  petrol_per_coupon: number;
+  diesel_per_coupon: number;
+  petrol_rate_per_litre: number;
+  diesel_rate_per_litre: number;
+  daily_fill_cap_per_phone: number;
+  whatsapp_channel_url: string | null;
+  rules_text: string | null;
+  pool_hash: string | null;
+  public_url: string;
+  total_entries?: number;
+  total_coupons?: number;
+}
+
+export interface CustomerSuggestion {
+  phone: string;
+  name: string;
+  total_coupons: number;
+}
+
+export interface DrawEntryRow {
+  uuid: string;
+  phone: string;
+  name: string | null;
+  fuel_type: "PETROL" | "DIESEL";
+  amount: number;
+  litres: number | null;
+  rate_per_litre?: number | null;
+  coupon_count: number;
+  coupon_range: string;
+  entered_by_name: string | null;
+  voided: boolean;
+  void_reason: string | null;
+  created_at: string;
+}
+
+export interface AdminWinner {
+  uuid: string;
+  rank: number | null;
+  prize_title: string;
+  prize_value: number;
+  winning_coupon: string;
+  phone: string;
+  name: string | null;
+  claim_status: "pending" | "verified" | "claimed";
+  claim_notes: string | null;
+  drawn_at: string;
+  claimed_at: string | null;
+}
+
+export interface CampaignStats {
+  campaign: DrawCampaign;
+  summary: {
+    eligible_entries: number;
+    voided_entries: number;
+    total_coupons: number;
+    unique_phones: number;
+    petrol_amount: number;
+    diesel_amount: number;
+    total_amount: number;
+    today_amount: number;
+    today_coupons: number;
+  };
+  top_phones: {
+    phone: string;
+    name: string;
+    fills: number;
+    coupons: number;
+    amount: number;
+  }[];
+  attendants: {
+    name: string;
+    fills: number;
+    coupons: number;
+    amount: number;
+  }[];
+  prizes: DrawPrize[];
+  winners: AdminWinner[];
+  exclusions: { uuid: string; phone: string; label: string | null }[];
+  entries: DrawEntryRow[];
+}
+
+export async function fetchPublicCampaign(slug?: string): Promise<PublicCampaignPayload> {
+  const { data } = await publicApi.get<PublicCampaignPayload>("/v1/lucky-draw/public/current", {
+    params: slug ? { slug } : undefined,
+  });
+  return data;
+}
+
+export async function lookupPublicCoupons(
+  phone: string,
+  slug?: string
+): Promise<PublicLookupResponse> {
+  const { data } = await publicApi.post<PublicLookupResponse>("/v1/lucky-draw/public/lookup", {
+    phone,
+    slug: slug || null,
+  });
+  return data;
+}
+
+export async function fetchActiveCampaignStaff(): Promise<DrawCampaign | null> {
+  const { data } = await api.get<{ campaign: DrawCampaign | null }>("/v1/lucky-draw/active");
+  return data.campaign;
+}
+
+export async function fetchCustomerSuggestions(
+  q: string,
+  campaignUuid?: string
+): Promise<CustomerSuggestion[]> {
+  const { data } = await api.get<CustomerSuggestion[]>("/v1/lucky-draw/suggest", {
+    params: { q, campaign_uuid: campaignUuid },
+  });
+  return data;
+}
+
+export async function createDrawEntry(payload: {
+  phone: string;
+  name?: string;
+  fuel_type: "PETROL" | "DIESEL";
+  amount?: number;
+  litres?: number;
+  rate_per_litre?: number;
+  campaign_uuid?: string;
+}) {
+  const { data } = await api.post("/v1/lucky-draw/entries", payload);
+  return data as {
+    uuid: string;
+    phone: string;
+    name: string | null;
+    fuel_type: string;
+    amount: number;
+    coupon_count: number;
+    coupon_range: string;
+    total_coupons_for_phone: number;
+    all_ranges_for_phone: string[];
+    created_at: string;
+  };
+}
+
+export async function staffLookupPhone(phone: string, campaignUuid?: string) {
+  const { data } = await api.get("/v1/lucky-draw/lookup", {
+    params: { phone, campaign_uuid: campaignUuid },
+  });
+  return data as {
+    phone: string;
+    name: string | null;
+    total_coupons: number;
+    ranges: string[];
+  };
+}
+
+export async function fetchRecentEntries(campaignUuid?: string): Promise<DrawEntryRow[]> {
+  const { data } = await api.get<DrawEntryRow[]>("/v1/lucky-draw/entries/recent", {
+    params: { campaign_uuid: campaignUuid, limit: 20 },
+  });
+  return data;
+}
+
+export async function fetchCampaigns(): Promise<DrawCampaign[]> {
+  const { data } = await api.get<DrawCampaign[]>("/v1/lucky-draw/campaigns");
+  return data;
+}
+
+export async function createCampaign(payload: Partial<DrawCampaign> & { name: string }) {
+  const { data } = await api.post<DrawCampaign>("/v1/lucky-draw/campaigns", payload);
+  return data;
+}
+
+export async function updateCampaign(uuid: string, payload: Partial<DrawCampaign>) {
+  const { data } = await api.patch<DrawCampaign>(`/v1/lucky-draw/campaigns/${uuid}`, payload);
+  return data;
+}
+
+export async function fetchCampaignStats(uuid: string): Promise<CampaignStats> {
+  const { data } = await api.get<CampaignStats>(`/v1/lucky-draw/campaigns/${uuid}/stats`);
+  return data;
+}
+
+export async function voidDrawEntry(entryUuid: string, reason: string) {
+  const { data } = await api.post(`/v1/lucky-draw/entries/${entryUuid}/void`, { reason });
+  return data;
+}
+
+export async function addCampaignPrize(
+  campaignUuid: string,
+  payload: { rank: number; title: string; value: number; draw_order?: number }
+) {
+  const { data } = await api.post(`/v1/lucky-draw/campaigns/${campaignUuid}/prizes`, payload);
+  return data;
+}
+
+export async function deleteCampaignPrize(prizeUuid: string) {
+  await api.delete(`/v1/lucky-draw/prizes/${prizeUuid}`);
+}
+
+export async function addExcludedPhone(
+  campaignUuid: string,
+  payload: { phone: string; label?: string }
+) {
+  const { data } = await api.post(`/v1/lucky-draw/campaigns/${campaignUuid}/exclusions`, payload);
+  return data;
+}
+
+export async function deleteExcludedPhone(exclusionUuid: string) {
+  await api.delete(`/v1/lucky-draw/exclusions/${exclusionUuid}`);
+}
+
+export async function freezeCampaign(campaignUuid: string) {
+  const { data } = await api.post(`/v1/lucky-draw/campaigns/${campaignUuid}/freeze`);
+  return data;
+}
+
+export async function runCampaignDraw(campaignUuid: string) {
+  const { data } = await api.post(`/v1/lucky-draw/campaigns/${campaignUuid}/draw`);
+  return data;
+}
+
+export async function updateWinnerClaim(
+  winnerUuid: string,
+  payload: { claim_status: "pending" | "verified" | "claimed"; claim_notes?: string }
+) {
+  const { data } = await api.patch(`/v1/lucky-draw/winners/${winnerUuid}`, payload);
+  return data;
+}
+
+export function formatCouponDisplay(num: number): string {
+  return `C-${String(num).padStart(4, "0")}`;
+}

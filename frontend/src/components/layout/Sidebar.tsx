@@ -4,6 +4,7 @@ import {
   Camera,
   ClipboardCheck,
   Fuel,
+  Gift,
   Home,
   ReceiptText,
   Settings,
@@ -65,6 +66,12 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {
+    title: "Lucky Draw",
+    path: "/dashboard/lucky-draw",
+    icon: Gift,
+    allowedRoles: ["ADMIN", "MANAGER"],
+  },
+  {
     title: "Reports",
     path: "/dashboard/reports",
     icon: BarChart2,
@@ -83,6 +90,11 @@ const ATTENDANT_NAV_ITEMS: NavEntry[] = [
     title: "New Slip",
     path: "/dashboard/slips",
     icon: ReceiptText,
+  },
+  {
+    title: "Coupon Entry",
+    path: "/draw-entry",
+    icon: Gift,
   },
   {
     title: "My Shift",

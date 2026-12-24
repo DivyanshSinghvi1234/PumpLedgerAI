@@ -3,8 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import customerService from "@/features/customers/services/customerService";
 
 /**
- * Fetch a flat list of customers for use in selectors and name lookups.
- * Vehicles belong to a customer, so several vehicle screens need this.
+ * Fetch a flat list of customers for selectors and name lookups.
  */
 export function useCustomerOptions() {
   return useQuery({

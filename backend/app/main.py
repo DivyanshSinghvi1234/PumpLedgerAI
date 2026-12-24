@@ -52,6 +52,7 @@ from app.api.v1.routes.recurring_expense import router as recurring_expense_rout
 from app.api.v1.routes.command_center import router as command_center_router
 from app.api.v1.routes.pipeline import router as pipeline_router
 from app.api.v1.routes.compliance import router as compliance_router
+from app.api.v1.routes.lucky_draw import router as lucky_draw_router
 
 
 
@@ -357,6 +358,10 @@ app.include_router(
 
 app.include_router(
     nps_router,
+    prefix="/api/v1",
+)
+app.include_router(
+    lucky_draw_router,
     prefix="/api/v1",
 )
 import os
