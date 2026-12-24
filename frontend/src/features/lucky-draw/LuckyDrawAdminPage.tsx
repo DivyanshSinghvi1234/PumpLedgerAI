@@ -8,6 +8,7 @@ import {
   Gift,
   Lock,
   Plus,
+  QrCode,
   RefreshCw,
   Trash2,
   Trophy,
@@ -30,6 +31,7 @@ import {
   type CampaignStats,
   type DrawCampaign,
 } from "./luckyDrawApi";
+import LuckyDrawQrModal from "./LuckyDrawQrModal";
 
 type TabKey = "overview" | "entries" | "settings";
 
@@ -51,7 +53,8 @@ export default function LuckyDrawAdminPage() {
 
   // Create campaign modal-inline state
   const [showCreate, setShowCreate] = useState(false);
-  const [newName, setNewName] = useState("Monthly Lucky Draw");
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [newName, setNewName] = useState("Fuel & Win — Free Coupon Offer");
   const [newPetrolPer, setNewPetrolPer] = useState("200");
   const [newDieselPer, setNewDieselPer] = useState("1000");
   const [newDrawAt, setNewDrawAt] = useState("");
@@ -516,20 +519,29 @@ export default function LuckyDrawAdminPage() {
                       </button>
                     </div>
                   </div>
-                  <Link
-                    to={
-                      stats.campaign.status === "completed"
-                        ? `/public/draw/${stats.campaign.slug}?reveal=1`
-                        : `/public/draw/${stats.campaign.slug}`
-                    }
-                    target="_blank"
-                    className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl border border-[#D1D5DB] text-xs font-bold hover:bg-[#F9FAFB]"
-                  >
-                    {stats.campaign.status === "completed"
-                      ? "Play Live Reveal Stage"
-                      : "Open Public Live Draw Page"}{" "}
-                    <ExternalLink size={13} />
-                  </Link>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowQrModal(true)}
+                      className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl bg-[#0F2744] hover:bg-[#1E3A5F] text-white text-xs font-bold cursor-pointer"
+                    >
+                      <QrCode size={14} /> QR &amp; Print Poster
+                    </button>
+                    <Link
+                      to={
+                        stats.campaign.status === "completed"
+                          ? `/public/draw/${stats.campaign.slug}?reveal=1`
+                          : `/public/draw/${stats.campaign.slug}`
+                      }
+                      target="_blank"
+                      className="inline-flex h-10 items-center gap-1.5 px-3.5 rounded-xl border border-[#D1D5DB] text-xs font-bold hover:bg-[#F9FAFB]"
+                    >
+                      {stats.campaign.status === "completed"
+                        ? "Play Live Reveal Stage"
+                        : "Open Public Live Draw Page"}{" "}
+                      <ExternalLink size={13} />
+                    </Link>
+                  </div>
                 </div>
 
                 <div className="rounded-2xl border border-[#D1D5DB] bg-white p-4 space-y-3">
@@ -987,6 +999,15 @@ export default function LuckyDrawAdminPage() {
             </div>
           )}
         </>
+      )}
+
+      {showQrModal && stats && (
+        <LuckyDrawQrModal
+          campaign={stats.campaign}
+          prizes={stats.prizes}
+          defaultUrl={publicUrl}
+          onClose={() => setShowQrModal(false)}
+        />
       )}
     </div>
   );

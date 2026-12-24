@@ -15,7 +15,28 @@ export default function AppErrorPage() {
     const message = (error as any)?.message;
 
     const title = status ? `Error ${status}` : "Something went wrong";
-    const detail = statusText || message || "Please try again.";
+    const path = typeof window !== "undefined" ? window.location.pathname : "";
+    const detail =
+        statusText ||
+        message ||
+        (path ? `Could not load ${path}. If the app was just updated, tap Clear Cache & Reload.` : "Please try again.");
+
+    const handleClearCacheReload = async () => {
+        try {
+            if ("serviceWorker" in navigator) {
+                const regs = await navigator.serviceWorker.getRegistrations();
+                await Promise.all(regs.map((r) => r.unregister()));
+            }
+            if ("caches" in window) {
+                const keys = await caches.keys();
+                await Promise.all(keys.map((k) => caches.delete(k)));
+            }
+            sessionStorage.removeItem("chunk_retry_refreshed");
+        } catch {
+            // ignore
+        }
+        window.location.reload();
+    };
 
     return (
         <div
@@ -57,7 +78,7 @@ export default function AppErrorPage() {
                     </Link>
 
                     <button
-                        onClick={() => window.location.reload()}
+                        onClick={handleClearCacheReload}
                         style={{
                             display: "inline-flex",
                             padding: "10px 12px",
@@ -69,7 +90,7 @@ export default function AppErrorPage() {
                             fontWeight: 600,
                         }}
                     >
-                        Retry
+                        Clear Cache &amp; Reload
                     </button>
                 </div>
             </div>
