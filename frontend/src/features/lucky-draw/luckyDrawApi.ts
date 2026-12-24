@@ -311,6 +311,18 @@ export async function updateWinnerClaim(
   return data;
 }
 
+export async function downloadAllCustomersCsv(campaignUuid: string, slug: string): Promise<void> {
+  const { data } = await api.get(`/v1/lucky-draw/campaigns/${campaignUuid}/export-customers`, {
+    responseType: "blob",
+  });
+  const url = URL.createObjectURL(new Blob([data], { type: "text/csv;charset=utf-8;" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${slug}-all-customers.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function formatCouponDisplay(num: number): string {
   return `C-${String(num).padStart(4, "0")}`;
 }

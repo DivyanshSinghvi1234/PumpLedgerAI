@@ -21,6 +21,7 @@ import {
   createCampaign,
   deleteCampaignPrize,
   deleteExcludedPhone,
+  downloadAllCustomersCsv,
   fetchCampaigns,
   fetchCampaignStats,
   freezeCampaign,
@@ -129,26 +130,14 @@ export default function LuckyDrawAdminPage() {
     }
   }
 
-  function exportCustomersCsv() {
+  async function exportCustomersCsv() {
     if (!stats) return;
-    const rows = [
-      ["Phone", "Name", "Fills", "Coupons", "Amount_INR"],
-      ...stats.top_phones.map((p) => [
-        p.phone,
-        (p.name || "").replace(/"/g, '""'),
-        String(p.fills),
-        String(p.coupons),
-        String(p.amount),
-      ]),
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${stats.campaign.slug}-customers.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await downloadAllCustomersCsv(stats.campaign.uuid, stats.campaign.slug);
+      toast.success("All customers exported to CSV.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Could not export CSV.");
+    }
   }
 
   async function handleCreateCampaign(e: React.FormEvent) {

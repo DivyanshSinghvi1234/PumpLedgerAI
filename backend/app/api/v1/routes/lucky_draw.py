@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import re
 import secrets
 from collections import defaultdict
@@ -9,6 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -1004,6 +1007,68 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
             for e in all_entries[:200]
         ],
     }
+
+
+@router.get(
+    "/campaigns/{campaign_uuid}/export-customers",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def export_campaign_customers_csv(campaign_uuid: str, db: Session = Depends(get_db)):
+    _require_pump_id()
+    campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
+    eligible, _excluded, _entry_count, _total_coupons = _eligible_totals(db, campaign.id)
+
+    agg: dict[str, dict] = {}
+    for e in eligible:
+        created = (_as_utc(e.created_at) or e.created_at).astimezone(IST)
+        rec = agg.get(e.phone)
+        if rec is None:
+            rec = {
+                "phone": e.phone,
+                "name": e.name or "",
+                "fills": 0,
+                "coupons": 0,
+                "amount": Decimal("0.00"),
+                "first_at": created,
+                "last_at": created,
+            }
+            agg[e.phone] = rec
+        else:
+            if e.name:
+                rec["name"] = e.name
+            if created < rec["first_at"]:
+                rec["first_at"] = created
+            if created > rec["last_at"]:
+                rec["last_at"] = created
+        rec["fills"] += 1
+        rec["coupons"] += e.coupon_count
+        rec["amount"] += e.amount
+
+    def _safe_cell(val: str) -> str:
+        # Neutralize CSV formula injection in Excel/Sheets.
+        return f"'{val}" if val and val[0] in ("=", "+", "-", "@") else val
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Phone", "Name", "Fills", "Coupons", "Amount_INR", "First_Fill_IST", "Last_Fill_IST"])
+    for rec in sorted(agg.values(), key=lambda x: (-x["coupons"], x["phone"])):
+        writer.writerow([
+            rec["phone"],
+            _safe_cell(rec["name"]),
+            rec["fills"],
+            rec["coupons"],
+            f"{rec['amount']:.2f}",
+            rec["first_at"].strftime("%Y-%m-%d %H:%M"),
+            rec["last_at"].strftime("%Y-%m-%d %H:%M"),
+        ])
+
+    buf.seek(0)
+    filename = f"{campaign.slug}-all-customers.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post(

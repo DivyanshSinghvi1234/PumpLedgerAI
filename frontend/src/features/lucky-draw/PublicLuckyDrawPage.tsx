@@ -49,9 +49,9 @@ function formatCountdown(targetIso: string | null, nowMs: number): string {
   return `${d > 0 ? `${d}d ` : ""}${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
 }
 
-function couponDigits(code: string): string[] {
-  const num = code.replace(/\D/g, "").padStart(4, "0");
-  return num.slice(-4).split("");
+function couponDigits(code: string, minDigits = 4): string[] {
+  const num = code.replace(/\D/g, "").padStart(minDigits, "0");
+  return num.split("");
 }
 
 function rankMedal(rank: number | null): string {
@@ -232,31 +232,40 @@ export default function PublicLuckyDrawPage() {
     }
 
     const target = winners[revealedCount];
-    const targetDigits = couponDigits(target.winning_coupon);
+    const targetDigits = couponDigits(target.winning_coupon, 4);
+    const reelCount = targetDigits.length;
     let currentLocked = 0;
     setLockedReels(0);
     setIsCelebrating(false);
+    setReelDigits(Array(reelCount).fill("0"));
 
     const spinInterval = setInterval(() => {
-      setReelDigits((prev) =>
-        prev.map((_d, idx) =>
+      setReelDigits(() =>
+        Array.from({ length: reelCount }, (_v, idx) =>
           idx < currentLocked ? targetDigits[idx] : String(Math.floor(Math.random() * 10))
         )
       );
       if (soundOn) playTone(audioCtxRef, 260 + currentLocked * 55, 35, 0.025, "square");
     }, 65);
 
-    const lockTimers = [1, 2, 3, 4].map((count) =>
-      setTimeout(() => {
+    const stepMs = 650;
+    const lockTimers = targetDigits.map((_digit, i) => {
+      const count = i + 1;
+      return setTimeout(() => {
         currentLocked = count;
         setLockedReels(count);
         setReelDigits((prev) =>
           prev.map((d, idx) => (idx < count ? targetDigits[idx] : d))
         );
         if (soundOn) {
-          playTone(audioCtxRef, count === 4 ? 880 : 520 + count * 70, count === 4 ? 260 : 90, 0.07);
+          playTone(
+            audioCtxRef,
+            count === reelCount ? 880 : 520 + count * 60,
+            count === reelCount ? 260 : 90,
+            0.07
+          );
         }
-        if (count === 4) {
+        if (count === reelCount) {
           clearInterval(spinInterval);
           setIsCelebrating(true);
           if (soundOn) {
@@ -264,15 +273,15 @@ export default function PublicLuckyDrawPage() {
             setTimeout(() => playTone(audioCtxRef, 1318, 420, 0.08), 230);
           }
         }
-      }, 900 + count * 700)
-    );
+      }, 900 + count * stepMs);
+    });
 
     // Pause to let the crowd celebrate before moving to next prize.
     const nextTimer = setTimeout(() => {
       setRevealedCount((prev) => prev + 1);
       setIsCelebrating(false);
       setLockedReels(0);
-    }, 5200);
+    }, 900 + reelCount * stepMs + 1600);
 
     return () => {
       clearInterval(spinInterval);

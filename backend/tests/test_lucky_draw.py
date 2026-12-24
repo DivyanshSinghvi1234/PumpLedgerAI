@@ -363,3 +363,31 @@ def test_public_lookup_rate_limit_uses_forwarded_ip(client, admin_headers):
     )
     assert other_ip.status_code == 200
     ld._lookup_hits.clear()
+
+
+def test_export_all_customers_csv_exceeds_top_15(client, admin_headers):
+    camp = _create_campaign(client, admin_headers, daily_fill_cap_per_phone=0)
+    for i in range(18):
+        phone = f"98291000{i:02d}"
+        name = "=CMD()" if i == 0 else f"Customer {i}"
+        r = client.post(
+            f"{P}/entries",
+            headers=admin_headers,
+            json={
+                "phone": phone,
+                "name": name,
+                "fuel_type": "PETROL",
+                "amount": 200,
+                "campaign_uuid": camp["uuid"],
+            },
+        )
+        assert r.status_code == 201, r.text
+
+    res = client.get(f"{P}/campaigns/{camp['uuid']}/export-customers", headers=admin_headers)
+    assert res.status_code == 200
+    assert "text/csv" in res.headers["content-type"]
+    lines = [ln for ln in res.text.strip().splitlines() if ln]
+    # 1 header + all 18 unique customers (not capped at top 15!)
+    assert len(lines) == 19
+    # Formula-injection neutralized
+    assert "'=CMD()" in res.text
