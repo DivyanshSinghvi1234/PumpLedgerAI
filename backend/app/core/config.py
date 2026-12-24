@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     APP_DESCRIPTION: str = "AI Powered Petrol Pump Management System"
     
-    DEBUG: bool = True
+    DEBUG: bool = False
     AI_PROVIDER: str = "gemini"
     GEMINI_MODEL: str = "gemini-2.5-flash"
     # -------------------------------

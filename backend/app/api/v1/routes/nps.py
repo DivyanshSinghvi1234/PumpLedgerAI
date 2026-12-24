@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import secrets
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from app.core.dependencies import get_db, require_roles
 from app.core.enums import UserRole
+from app.core.rate_limit import InMemoryRateLimiter, client_ip
 from app.models.nps_rating import NPSRating
 from app.models.voucher import Voucher
 from app.models.user import User
 
 router = APIRouter(prefix="/nps", tags=["Net Promoter Score (NPS)"])
+_nps_rate_limiter = InMemoryRateLimiter(max_hits=20, window_sec=60.0)
 
 
 class NPSRateInput(BaseModel):
@@ -48,7 +50,8 @@ class NPSAnalyticsResponse(BaseModel):
 
 # 1. PUBLIC route: submit rating via token
 @router.post("/rate/{token}", status_code=status.HTTP_200_OK)
-def rate_nps(token: str, data: NPSRateInput, db: Session = Depends(get_db)):
+def rate_nps(token: str, data: NPSRateInput, request: Request, db: Session = Depends(get_db)):
+    _nps_rate_limiter.check(client_ip(request))
     nps_entry = db.scalar(
         select(NPSRating).where(NPSRating.token == token)
     )

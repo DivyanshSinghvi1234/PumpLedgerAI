@@ -1,3 +1,5 @@
+import { getApiOrigin } from "@/api/baseUrl";
+
 /**
  * Build an absolute browser URL for a voucher's stored invoice image.
  *
@@ -6,18 +8,6 @@
  * serves the `storage/` directory at `/storage`. We normalize slashes,
  * ensure the path is rooted at `/storage`, and prefix the full origin.
  */
-function getViteApiBaseUrl(): string {
-  try {
-    // @ts-ignore
-    if (typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL) {
-      // @ts-ignore
-      return import.meta.env.VITE_API_BASE_URL;
-    }
-  } catch {
-    // ignore
-  }
-  return "";
-}
 
 export function invoiceImageUrl(
   imagePath: string | null | undefined
@@ -43,10 +33,7 @@ export function invoiceImageUrl(
     p = `storage/invoices/${p}`;
   }
 
-  // VITE_API_BASE_URL typically ends with /api/v1. Strip it to get origin server root,
-  // because static storage is mounted at /storage at the root of the API server.
-  const rawBase = getViteApiBaseUrl();
-  const baseUrl = rawBase.replace(/\/api\/v1\/?$/i, "").replace(/\/+$/, "");
+  const baseUrl = getApiOrigin();
 
   const origin = baseUrl || (typeof window !== "undefined" ? window.location.origin : "");
   return origin ? `${origin}/${p.replace(/^\//, "")}` : `/${p.replace(/^\//, "")}`;

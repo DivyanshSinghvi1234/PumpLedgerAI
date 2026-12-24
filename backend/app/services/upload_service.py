@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import io
-import shutil
 from pathlib import Path
 from uuid import uuid4
 
@@ -47,16 +46,37 @@ class UploadService:
                 detail="Only JPG and PNG images are supported.",
             )
 
-        extension = Path(file.filename).suffix.lower()
-        filename = f"{uuid4()}{extension}"
+        extension = Path(file.filename or "").suffix.lower()
+        if extension not in {".jpg", ".jpeg", ".png"}:
+            raise HTTPException(
+                status_code=400,
+                detail="Only .jpg, .jpeg, and .png files are supported.",
+            )
+
+        # Read with size cap (+1 byte) so MAX_FILE_SIZE is actually enforced before writing.
+        raw_bytes = await file.read(self.MAX_FILE_SIZE + 1)
+        if len(raw_bytes) == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+        if len(raw_bytes) > self.MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="File too large. Maximum allowed size is 10 MB.",
+            )
+        is_jpeg = raw_bytes.startswith(b"\xff\xd8\xff")
+        is_png = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        if not (is_jpeg or is_png):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid image file content. Only real JPG and PNG images are allowed.",
+            )
+
+        safe_ext = ".png" if is_png else ".jpg"
+        filename = f"{uuid4()}{safe_ext}"
         filepath = self.upload_dir / filename
 
-        # 1. Save uploaded file temporarily to disk so preprocessor can read it
+        # 1. Save validated uploaded file temporarily to disk so preprocessor can read it
         with filepath.open("wb") as buffer:
-            shutil.copyfileobj(
-                file.file,
-                buffer,
-            )
+            buffer.write(raw_bytes)
 
         # 2. Extract OCR data (triggers in-memory preprocessing & Gemini call)
         ocr = await self.vision_service.extract(

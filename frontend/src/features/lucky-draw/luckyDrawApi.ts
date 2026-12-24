@@ -1,22 +1,10 @@
 import axios from "axios";
 import api from "@/api/client";
-
-function getPublicBaseUrl(): string {
-  try {
-    // @ts-ignore
-    if (typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL) {
-      // @ts-ignore
-      return `${import.meta.env.VITE_API_BASE_URL}/api`;
-    }
-  } catch {
-    // ignore
-  }
-  return "/api";
-}
+import { getApiBaseUrl } from "@/api/baseUrl";
 
 // Separate axios instance so public pages never trigger auth/401 redirects.
 const publicApi = axios.create({
-  baseURL: getPublicBaseUrl(),
+  baseURL: getApiBaseUrl(),
   headers: { "Content-Type": "application/json" },
 });
 
@@ -41,6 +29,7 @@ export interface PublicWinner {
 export interface PublicCampaignPayload {
   campaign: {
     name: string;
+    pump_name?: string | null;
     slug: string;
     status: "active" | "frozen" | "completed";
     start_at: string | null;

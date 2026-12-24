@@ -2,12 +2,14 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
     status,
 )
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, get_db
 from app.core.exceptions import InvalidPasswordError
+from app.core.rate_limit import InMemoryRateLimiter, client_ip
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
@@ -24,6 +26,8 @@ router = APIRouter(
 
 service = AuthService()
 user_service = UserService()
+# Limit failed login attempts (blocks brute force without locking out shared Wi-Fi).
+_failed_login_limiter = InMemoryRateLimiter(max_hits=10, window_sec=300.0)
 
 
 @router.post(
@@ -32,8 +36,15 @@ user_service = UserService()
 )
 def login(
     credentials: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    limit_key = f"{client_ip(request)}:{credentials.username.strip().lower()}"
+    if _failed_login_limiter.is_limited(limit_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please wait 5 minutes and try again.",
+        )
 
     token = service.login(
         db=db,
@@ -42,11 +53,13 @@ def login(
     )
 
     if token is None:
+        _failed_login_limiter.record(limit_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password.",
         )
 
+    _failed_login_limiter.reset(limit_key)
     return TokenResponse(
         access_token=token,
     )

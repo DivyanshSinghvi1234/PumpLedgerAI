@@ -18,9 +18,14 @@ manager_protected = [Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))]
 
 @router.get("/backup/download", dependencies=manager_protected)
 def download_database_backup():
-    """Stream a password-protected/safe point-in-time backup of the SQLite database."""
+    """Stream a point-in-time backup of the SQLite database (dev/local only)."""
     db_url = os.getenv("DATABASE_URL", "sqlite:///pumpledger.db")
-    db_path = db_url.replace("sqlite:///", "")
+    if not db_url.startswith("sqlite:///"):
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Direct file backup is only available on SQLite. Use Neon Console snapshots or pg_dump for PostgreSQL.",
+        )
+    db_path = db_url.replace("sqlite:///", "", 1)
     if not os.path.exists(db_path):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

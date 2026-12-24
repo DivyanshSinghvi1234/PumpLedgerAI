@@ -64,9 +64,15 @@ def get_current_user(
         last_active = last_active.replace(tzinfo=None)
 
     if last_active is None or (now_naive - last_active) > timedelta(seconds=30):
-        user.last_active_at = datetime.now(timezone.utc)
-        db.add(user)
-        db.commit()
+        # Use a short-lived separate session so auth never commits caller transactions.
+        from sqlalchemy import update
+        with SessionLocal() as touch_db:
+            touch_db.execute(
+                update(User)
+                .where(User.id == user.id)
+                .values(last_active_at=datetime.now(timezone.utc))
+            )
+            touch_db.commit()
 
     return user
 

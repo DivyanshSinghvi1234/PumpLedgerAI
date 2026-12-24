@@ -101,10 +101,13 @@ class StorageService:
         # `filename` may carry a subdirectory prefix (e.g. "daily-sheets/x.jpg").
         # Route bare names into storage/invoices/ (back-compat); route prefixed
         # names under storage/<prefix>/ so the /storage mount can serve them.
+        storage_root = Path("storage").resolve()
         if "/" in filename or "\\" in filename:
-            filepath = Path("storage") / filename
+            filepath = (storage_root / filename).resolve()
         else:
-            filepath = self._local_dir / filename
+            filepath = (self._local_dir / filename).resolve()
+        if not filepath.is_relative_to(storage_root):
+            raise ValueError("Invalid storage filename path.")
         filepath.parent.mkdir(parents=True, exist_ok=True)
         with filepath.open("wb") as buffer:
             shutil.copyfileobj(file_obj, buffer)

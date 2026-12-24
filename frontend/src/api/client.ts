@@ -1,20 +1,7 @@
 import axios from "axios";
+import { getApiBaseUrl } from "./baseUrl";
 
-function getViteApiBaseUrl(): string {
-  try {
-    // @ts-ignore
-    if (typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL) {
-      // @ts-ignore
-      return import.meta.env.VITE_API_BASE_URL;
-    }
-  } catch {
-    // ignore
-  }
-  return "";
-}
-
-const apiBase = getViteApiBaseUrl();
-const BASE_URL = apiBase ? `${apiBase}/api` : "/api";
+const BASE_URL = getApiBaseUrl();
 
 const api = axios.create({
   baseURL: BASE_URL,

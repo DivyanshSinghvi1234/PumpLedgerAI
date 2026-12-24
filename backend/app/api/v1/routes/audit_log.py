@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
@@ -21,6 +21,8 @@ router = APIRouter(prefix="/audit-logs", tags=["Audit Trails"])
 def list_audit_logs(
     target_table: str | None = None,
     target_id: str | None = None,
+    limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
     # Join with users to resolve actor username
@@ -33,7 +35,7 @@ def list_audit_logs(
     if target_id:
         stmt = stmt.where(AuditLog.target_id == str(target_id))
 
-    stmt = stmt.order_by(AuditLog.created_at.desc())
+    stmt = stmt.order_by(AuditLog.created_at.desc()).offset(offset).limit(limit)
     rows = db.execute(stmt).all()
 
     results = []

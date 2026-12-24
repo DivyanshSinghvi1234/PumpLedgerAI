@@ -381,6 +381,11 @@ export default function PublicLuckyDrawPage() {
           </div>
 
           <div>
+            {campaign.pump_name && (
+              <p className="text-xs font-semibold uppercase tracking-wider text-sky-300 mb-1">
+                {campaign.pump_name}
+              </p>
+            )}
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
               {campaign.name}
             </h1>

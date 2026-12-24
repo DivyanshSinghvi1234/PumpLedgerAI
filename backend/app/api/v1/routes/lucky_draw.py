@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -16,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, get_db, require_roles
 from app.core.enums import UserRole
+from app.core.rate_limit import InMemoryRateLimiter, client_ip
 from app.database.scoping import active_pump_id
 from app.models.lucky_draw import (
     DrawCampaign,
@@ -24,45 +24,22 @@ from app.models.lucky_draw import (
     DrawPrize,
     DrawWinner,
 )
+from app.models.pump import Pump
 from app.models.user import User
 
 router = APIRouter(prefix="/lucky-draw", tags=["Lucky Draw"])
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
-# ponytail: single-process in-memory rate limiter for /public/lookup (resets on restart,
-# per-worker ceiling). Upgrade to Redis or reverse-proxy limit_req if running multi-worker.
-_lookup_hits: dict[str, list[float]] = defaultdict(list)
-_LOOKUP_WINDOW_SEC = 60.0
-_LOOKUP_MAX_HITS = 20
-
-
-def _client_ip(request: Request) -> str:
-    # Behind Render/Cloudflare proxies, request.client.host is the shared proxy IP.
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
-    return request.client.host if request.client else "unknown"
+_lookup_limiter = InMemoryRateLimiter(max_hits=20, window_sec=60.0)
+_lookup_hits = _lookup_limiter._hits  # alias for existing test cleanup
 
 
 def _check_lookup_rate_limit(request: Request) -> None:
-    ip = _client_ip(request)
-    now = time.monotonic()
-    # Periodically drop expired keys so the dict stays bounded over long uptimes.
-    if len(_lookup_hits) > 500:
-        stale = [k for k, v in _lookup_hits.items() if not v or now - v[-1] >= _LOOKUP_WINDOW_SEC]
-        for k in stale:
-            _lookup_hits.pop(k, None)
-    hits = [t for t in _lookup_hits[ip] if now - t < _LOOKUP_WINDOW_SEC]
-    if len(hits) >= _LOOKUP_MAX_HITS:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many requests. Please wait a minute and try again.",
-        )
-    hits.append(now)
-    _lookup_hits[ip] = hits
+    _lookup_limiter.check(
+        client_ip(request),
+        detail="Too many requests. Please wait a minute and try again.",
+    )
 
 
 def normalize_phone(raw: str) -> str:
@@ -311,6 +288,7 @@ def get_public_campaign(
         return {"campaign": None}
 
     _eligible, _excluded, total_entries, total_coupons = _eligible_totals(db, campaign.id)
+    pump = db.scalar(select(Pump).where(Pump.id == campaign.pump_id))
     prizes = list(
         db.scalars(
             select(DrawPrize)
@@ -330,6 +308,7 @@ def get_public_campaign(
     return {
         "campaign": {
             "name": campaign.name,
+            "pump_name": pump.name if pump else None,
             "slug": campaign.slug,
             "status": campaign.status,
             "start_at": campaign.start_at.isoformat() if campaign.start_at else None,
@@ -487,36 +466,63 @@ def suggest_customers(
     )
     term = q.strip().lower()
 
-    # Search across ALL campaigns for this pump so saved phone + name carry over
-    # automatically whenever the owner starts a new campaign.
-    entries = list(
-        db.scalars(
-            select(DrawEntry)
-            .where(DrawEntry.voided.is_(False))
-            .order_by(DrawEntry.id.desc())
-        ).all()
+    # Filter & cap in SQL so autocomplete stays fast even with 10,000+ entries.
+    from sqlalchemy import case, or_
+
+    phone_stmt = (
+        select(
+            DrawEntry.phone,
+            func.max(DrawEntry.id).label("last_id"),
+        )
+        .where(DrawEntry.voided.is_(False))
     )
+    if term:
+        pattern = f"%{term}%"
+        phone_stmt = phone_stmt.where(
+            or_(
+                DrawEntry.phone.ilike(pattern),
+                func.coalesce(DrawEntry.name, "").ilike(pattern),
+            )
+        )
+    matched_phones = [
+        row.phone
+        for row in db.execute(
+            phone_stmt.group_by(DrawEntry.phone)
+            .order_by(func.max(DrawEntry.id).desc())
+            .limit(15)
+        ).all()
+    ]
+    if not matched_phones:
+        return []
 
     active_campaign_id = campaign.id if campaign else None
-    seen: dict[str, dict] = {}
-    for e in entries:
-        rec = seen.get(e.phone)
-        if rec is None:
-            rec = {"phone": e.phone, "name": e.name or "", "total_coupons": 0}
-            seen[e.phone] = rec
-        elif not rec["name"] and e.name:
-            rec["name"] = e.name
-        if active_campaign_id is not None and e.campaign_id == active_campaign_id:
-            rec["total_coupons"] += e.coupon_count
+    rows = db.execute(
+        select(
+            DrawEntry.phone,
+            DrawEntry.name,
+            case(
+                (DrawEntry.campaign_id == active_campaign_id, DrawEntry.coupon_count),
+                else_=0,
+            ).label("active_coupons"),
+            DrawEntry.id,
+        )
+        .where(
+            DrawEntry.voided.is_(False),
+            DrawEntry.phone.in_(matched_phones),
+        )
+        .order_by(DrawEntry.id.desc())
+    ).all()
 
-    items = list(seen.values())
-    if term:
-        items = [
-            it
-            for it in items
-            if term in it["phone"] or term in (it["name"] or "").lower()
-        ]
-    return items[:15]
+    seen: dict[str, dict] = {
+        p: {"phone": p, "name": "", "total_coupons": 0} for p in matched_phones
+    }
+    for phone, name, active_coupons, _eid in rows:
+        rec = seen[phone]
+        if not rec["name"] and name:
+            rec["name"] = name
+        rec["total_coupons"] += active_coupons or 0
+
+    return [seen[p] for p in matched_phones]
 
 
 @router.get("/lookup", dependencies=[Depends(get_current_user)])

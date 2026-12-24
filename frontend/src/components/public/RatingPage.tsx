@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import axios from "axios";
 import { Star, CheckCircle, AlertCircle, Sparkles } from "lucide-react";
+import { getApiBaseUrl } from "@/api/baseUrl";
 
 export default function RatingPage() {
   const { token } = useParams<{ token: string }>();
@@ -22,12 +23,8 @@ export default function RatingPage() {
     setIsSubmitting(true);
     setErrorMessage(null);
 
-    const baseUrl = import.meta.env.VITE_API_BASE_URL
-      ? `${import.meta.env.VITE_API_BASE_URL}/api`
-      : "/api";
-
     try {
-      await axios.post(`${baseUrl}/v1/nps/rate/${token}`, {
+      await axios.post(`${getApiBaseUrl()}/v1/nps/rate/${token}`, {
         rating,
         feedback: feedback.trim() || null,
       });

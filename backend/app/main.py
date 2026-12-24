@@ -73,6 +73,11 @@ from app.middleware.scoping import PumpScopingMiddleware
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if not settings.DEBUG and settings.SECRET_KEY == "CHANGE_THIS_IN_PRODUCTION":
+        raise RuntimeError(
+            "Refusing to start in production mode with default SECRET_KEY. "
+            "Set a strong SECRET_KEY environment variable."
+        )
     logger.info("Starting PumpLedger API...")
     init_db()
     logger.info("Database initialized")
@@ -95,10 +100,11 @@ from app.core.exceptions import AppException
 from fastapi import Request
 
 def _attach_cors_headers(request: Request, response: JSONResponse) -> JSONResponse:
-    origin = request.headers.get("origin") or "*"
-    response.headers["Access-Control-Allow-Origin"] = origin
-    response.headers["Access-Control-Allow-Credentials"] = "true"
-    response.headers["Vary"] = "Origin"
+    origin = request.headers.get("origin")
+    if origin and origin in _allowed_origins:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
     return response
 
 
@@ -120,9 +126,10 @@ async def app_exception_handler(request: Request, exc: AppException):
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     logger.error(f"Unhandled exception on {request.url.path}: {exc}", exc_info=True)
+    detail = f"Internal Server Error: {str(exc)}" if settings.DEBUG else "Internal Server Error"
     res = JSONResponse(
         status_code=500,
-        content={"detail": f"Internal Server Error: {str(exc)}"},
+        content={"detail": detail},
     )
     return _attach_cors_headers(request, res)
 
@@ -158,7 +165,6 @@ _allowed_origins = (
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
-    allow_origin_regex=r"https?://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -6,7 +6,10 @@ from starlette.responses import JSONResponse, Response
 
 from app.core.config import settings
 from app.core.enums import UserRole
+from app.core.logging import get_logger
 from app.core.security import ALGORITHM
+
+logger = get_logger(__name__)
 from app.database.scoping import active_pump_id, in_request_scope
 from app.database.session import SessionLocal
 from app.models.pump import Pump
@@ -63,8 +66,8 @@ class PumpScopingMiddleware(BaseHTTPMiddleware):
                                     )
 
                     active_pump_id.set(pump.id)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Pump scoping lookup failed for X-Pump-UUID=%s: %s", x_pump_uuid, exc)
             finally:
                 db.close()
 

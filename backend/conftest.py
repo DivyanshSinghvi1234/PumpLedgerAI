@@ -10,6 +10,7 @@ _db_fd, _db_path = tempfile.mkstemp(suffix=".db")
 os.close(_db_fd)
 os.environ["DATABASE_URL"] = f"sqlite:///{_db_path}"
 os.environ["DEBUG"] = "False"
+os.environ["SECRET_KEY"] = "pytest-local-test-secret-key-not-for-prod"
 os.environ["GOOGLE_API_KEY"] = "test-key"
 os.environ["AI_PROVIDER"] = "GEMINI"
 
