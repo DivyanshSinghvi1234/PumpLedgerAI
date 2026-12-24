@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   CheckCircle2,
   ExternalLink,
   Fuel,
@@ -203,6 +204,13 @@ export default function DrawEntryPage() {
       {/* Standalone clean header (no ERP sidebar clutter) */}
       <header className="sticky top-0 z-20 bg-[#0F2744] text-white px-4 h-14 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
+          <Link
+            to="/dashboard"
+            className="text-[11px] font-semibold bg-white/10 hover:bg-white/20 px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 shrink-0"
+            title="Back to Dashboard"
+          >
+            <ArrowLeft size={14} /> Back
+          </Link>
           <Ticket size={18} className="text-amber-300 shrink-0" />
           <span className="font-bold text-sm truncate">
             {campaign ? campaign.name : "Lucky Draw Entry"}

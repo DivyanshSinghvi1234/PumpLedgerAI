@@ -56,7 +56,7 @@ export function useDealerLiveMetrics(): LiveDealerMetrics {
   const isAdminOrManager = hasRole("ADMIN", "MANAGER");
   const todayStr = getTodayDateString();
 
-  const dashboardQuery = useDashboard();
+  const dashboardQuery = useDashboard(isAdminOrManager);
 
   const snapshotQuery = useQuery({
     queryKey: ["daily-snapshot", todayStr],

@@ -12,14 +12,12 @@ import {
   Lock,
   LogOut,
   Search,
-  Sun,
   User,
 } from "lucide-react";
 
 import { logout } from "@/features/auth/services/authService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLanguage } from "@/i18n/LanguageContext";
-import { usePreferences } from "@/lib/preferences";
 import { confirmLeaveWithUnsavedDraft } from "@/lib/draftGuard";
 import {
   formatCurrency,
@@ -72,7 +70,6 @@ export default function Navbar({
   const { user, activePump, hasRole } = useCurrentUser();
   const isAdminOrManager = hasRole("ADMIN", "MANAGER");
   const { t } = useLanguage();
-  const { sunlightMode, setSunlightMode } = usePreferences();
 
   const todayIso = getTodayDateString();
   const [workingDateIso, setWorkingDateIso] = useState(todayIso);
@@ -144,20 +141,6 @@ export default function Navbar({
         </Link>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSunlightMode(!sunlightMode)}
-            aria-pressed={sunlightMode}
-            title="High-contrast Sunlight Mode"
-            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold border transition cursor-pointer ${sunlightMode
-              ? "bg-[#111827] text-white border-[#111827]"
-              : "bg-white text-[#111827] border-[#D1D5DB] hover:bg-[#F5F6F8]"
-              }`}
-          >
-            <Sun size={15} />
-            <span>Sunlight</span>
-          </button>
-
           <button
             type="button"
             onClick={() => toggleMenu("profile")}
@@ -233,21 +216,6 @@ export default function Navbar({
               </div>
             )}
           </div>
-
-          {/* Sunlight High-Contrast Mode Toggle */}
-          <button
-            type="button"
-            onClick={() => setSunlightMode(!sunlightMode)}
-            aria-pressed={sunlightMode}
-            title="High-contrast Sunlight Mode"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 h-10 text-[13px] font-semibold transition cursor-pointer ${sunlightMode
-              ? "border-[#111827] bg-[#111827] text-white"
-              : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
-              }`}
-          >
-            <Sun size={16} />
-            <span>Sunlight</span>
-          </button>
 
           {/* Search Icon */}
           {onOpenCmdK && (
@@ -368,18 +336,8 @@ export default function Navbar({
           <div className="border-t border-[#F3F4F6] pt-2 flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setSunlightMode(!sunlightMode)}
-              className={`flex-1 inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${sunlightMode
-                ? "bg-[#111827] text-white border-[#111827]"
-                : "border-[#D1D5DB] bg-[#F9FAFB] text-[#111827]"
-                }`}
-            >
-              <Sun size={12} /> Sunlight Mode
-            </button>
-            <button
-              type="button"
               onClick={() => toggleMenu("cash")}
-              className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
             >
               <Calculator size={12} /> Cash
             </button>
