@@ -458,7 +458,13 @@ export default function LuckyDrawAdminPage() {
                     {stats.summary.unique_phones.toLocaleString("en-IN")}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[#D1D5DB] bg-white p-4">
+                <div
+                  className={`rounded-2xl border p-4 ${
+                    stats.summary.today_coupon_exceeds_sales
+                      ? "border-red-400 bg-red-50"
+                      : "border-[#D1D5DB] bg-white"
+                  }`}
+                >
                   <p className="text-xs font-semibold text-[#4B5563]">Fuel ₹ Entered</p>
                   <p className="mt-1 text-2xl font-bold font-mono text-[#111827]">
                     ₹{stats.summary.total_amount.toLocaleString("en-IN")}
@@ -467,8 +473,34 @@ export default function LuckyDrawAdminPage() {
                     P: ₹{stats.summary.petrol_amount.toLocaleString("en-IN")} · D: ₹
                     {stats.summary.diesel_amount.toLocaleString("en-IN")}
                   </p>
+                  {stats.summary.today_closing_sales != null && (
+                    <p
+                      className={`text-[11px] font-semibold mt-1 ${
+                        stats.summary.today_coupon_exceeds_sales
+                          ? "text-red-700"
+                          : "text-emerald-700"
+                      }`}
+                    >
+                      {stats.summary.today_coupon_exceeds_sales ? "⚠ " : "✓ "}
+                      Today: ₹{stats.summary.today_amount.toLocaleString("en-IN")} / ₹
+                      {stats.summary.today_closing_sales.toLocaleString("en-IN")} closing
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {stats.summary.today_coupon_exceeds_sales && (
+                <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 flex items-center gap-2 text-xs font-bold text-red-800">
+                  <AlertTriangle size={16} className="shrink-0" />
+                  <span>
+                    Warning: Today&apos;s Coupon ₹ (₹
+                    {stats.summary.today_amount.toLocaleString("en-IN")}) exceeds Today&apos;s
+                    Closing fuel sales (₹
+                    {stats.summary.today_closing_sales?.toLocaleString("en-IN")}). Check Entries
+                    tab for wrong or fake amounts.
+                  </span>
+                </div>
+              )}
 
               {/* Share links + Draw Controls */}
               <div className="grid md:grid-cols-2 gap-4">
@@ -586,6 +618,7 @@ export default function LuckyDrawAdminPage() {
                           <th className="py-2 pr-3">Prize</th>
                           <th className="py-2 pr-3">Coupon</th>
                           <th className="py-2 pr-3">Phone / Name</th>
+                          <th className="py-2 pr-3">CCTV Check (Entered By / Time IST)</th>
                           <th className="py-2 pr-3">Claim Status</th>
                           <th className="py-2">Contact</th>
                         </tr>
@@ -602,6 +635,35 @@ export default function LuckyDrawAdminPage() {
                             <td className="py-2.5 pr-3 font-mono">
                               {w.phone}
                               {w.name && <span className="block font-sans text-[#4B5563]">{w.name}</span>}
+                            </td>
+                            <td className="py-2.5 pr-3 text-[11px] leading-snug">
+                              <span className="font-semibold text-[#111827]">
+                                {w.entered_by_name || "Unknown"}
+                              </span>
+                              {w.entry_slip_no && (
+                                <span className="ml-1 font-mono text-[#4B5563]">
+                                  ({w.entry_slip_no})
+                                </span>
+                              )}
+                              {w.entry_created_at && (
+                                <span className="block font-mono text-[#4B5563]">
+                                  {new Date(w.entry_created_at).toLocaleString("en-IN", {
+                                    timeZone: "Asia/Kolkata",
+                                    day: "2-digit",
+                                    month: "short",
+                                    year: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                    hour12: true,
+                                  })}{" "}
+                                  IST
+                                </span>
+                              )}
+                              {w.entry_fuel_type && w.entry_amount != null && (
+                                <span className="block text-[#6B7280]">
+                                  {w.entry_fuel_type} · ₹{w.entry_amount.toLocaleString("en-IN")}
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 pr-3">
                               <select

@@ -315,6 +315,14 @@ def test_one_person_max_one_prize_and_no_reroll(client, admin_headers):
     assert "Big Buyer" not in str(pub_winners)
     assert "9829066661" not in str(pub_winners)
 
+    # Admin stats include CCTV verification fields on each winner
+    stats = client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=admin_headers)
+    assert stats.status_code == 200
+    admin_winners = stats.json()["winners"]
+    assert all(w["entered_by_name"] and w["entry_created_at"] and w["entry_slip_no"] for w in admin_winners)
+    assert "today_closing_sales" in stats.json()["summary"]
+    assert "today_coupon_exceeds_sales" in stats.json()["summary"]
+
 
 def test_operator_cannot_access_admin_draw_controls(client, admin_headers, operator_headers):
     camp = _create_campaign(client, admin_headers)

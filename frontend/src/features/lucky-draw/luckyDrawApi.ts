@@ -134,6 +134,11 @@ export interface AdminWinner {
   claim_notes: string | null;
   drawn_at: string;
   claimed_at: string | null;
+  entered_by_name?: string | null;
+  entry_created_at?: string | null;
+  entry_fuel_type?: string | null;
+  entry_amount?: number | null;
+  entry_slip_no?: string | null;
 }
 
 export interface CampaignStats {
@@ -148,6 +153,8 @@ export interface CampaignStats {
     total_amount: number;
     today_amount: number;
     today_coupons: number;
+    today_closing_sales?: number | null;
+    today_coupon_exceeds_sales?: boolean;
   };
   top_phones: {
     phone: string;

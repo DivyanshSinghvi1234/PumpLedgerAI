@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Save } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Save } from "lucide-react";
+
+import api from "@/api/client";
 
 import LoadingState from "@/components/common/LoadingState";
 import { HubHeader } from "@/components/common/HubHeader";
@@ -49,6 +51,25 @@ export default function MoneyProfitHubPage() {
   const { data: savedCommission } = useQuery({
     queryKey: ["setting", "fuel_commission_rates"],
     queryFn: () => settingService.getSetting<Record<string, number>>("fuel_commission_rates"),
+  });
+
+  const { data: unsettledDigital } = useQuery({
+    queryKey: ["unsettled-digital", 14],
+    queryFn: async () => {
+      const res = await api.get("/v1/bank-accounts/unsettled-digital", {
+        params: { days: 14 },
+      });
+      return res.data as {
+        days: number;
+        closings_count: number;
+        expected_upi: number;
+        expected_card: number;
+        expected_bank: number;
+        expected_total: number;
+        estimated_digital_settled: number;
+        unsettled_gap: number;
+      };
+    },
   });
 
   useEffect(() => {
@@ -98,7 +119,54 @@ export default function MoneyProfitHubPage() {
 
       <div data-tour="money-content">
         <Suspense fallback={<LoadingState />}>
-          {activeTab === "bank" && <BankAccountsPage />}
+          {activeTab === "bank" && (
+            <div className="space-y-4">
+              {unsettledDigital && unsettledDigital.expected_total > 0 && (
+                <div
+                  className={`rounded-[14px] border p-4 space-y-2 ${
+                    unsettledDigital.unsettled_gap > 100
+                      ? "border-amber-400 bg-amber-50"
+                      : "border-emerald-200 bg-emerald-50/70"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-bold text-[#111827] flex items-center gap-1.5">
+                      {unsettledDigital.unsettled_gap > 100 ? (
+                        <AlertTriangle size={16} className="text-amber-700" />
+                      ) : (
+                        <CheckCircle2 size={16} className="text-emerald-700" />
+                      )}
+                      Unsettled Card / UPI / Bank (Last {unsettledDigital.days} Days)
+                    </p>
+                    <span
+                      className={`text-sm font-bold font-mono ${
+                        unsettledDigital.unsettled_gap > 100
+                          ? "text-amber-900"
+                          : "text-emerald-800"
+                      }`}
+                    >
+                      {unsettledDigital.unsettled_gap > 0
+                        ? `Gap: ₹${unsettledDigital.unsettled_gap.toLocaleString("en-IN")}`
+                        : "All Settled"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#4B5563] font-mono">
+                    <span>UPI: ₹{unsettledDigital.expected_upi.toLocaleString("en-IN")}</span>
+                    <span>Card: ₹{unsettledDigital.expected_card.toLocaleString("en-IN")}</span>
+                    <span>Bank: ₹{unsettledDigital.expected_bank.toLocaleString("en-IN")}</span>
+                    <span>
+                      Expected: ₹{unsettledDigital.expected_total.toLocaleString("en-IN")}
+                    </span>
+                    <span>
+                      Settled: ₹
+                      {unsettledDigital.estimated_digital_settled.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </div>
+              )}
+              <BankAccountsPage />
+            </div>
+          )}
 
           {activeTab === "profit" && (
             <div className="space-y-5">

@@ -27,6 +27,7 @@ from app.models.lucky_draw import (
     DrawPrize,
     DrawWinner,
 )
+from app.models.day_closing import DayClosing
 from app.models.pump import Pump
 from app.models.user import User
 
@@ -926,6 +927,50 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
     top_phones = sorted(by_phone.values(), key=lambda x: x["coupons"], reverse=True)[:15]
     attendants = sorted(by_attendant.values(), key=lambda x: x["fills"], reverse=True)
 
+    # Read-only cross-check against Today's Closing (IST date) for this pump.
+    today_ist = datetime.now(IST).date()
+    today_closing = db.scalar(
+        select(DayClosing).where(DayClosing.closing_date == today_ist)
+    )
+    today_closing_sales = (
+        Decimal(str(today_closing.gross_meter_sales))
+        if today_closing is not None
+        else None
+    )
+    today_coupon_exceeds_sales = (
+        today_closing_sales is not None and today_amount > today_closing_sales
+    )
+
+    def _find_entry_for_coupon(coupon_no: int) -> DrawEntry | None:
+        return next(
+            (e for e in all_entries if e.start_no <= coupon_no <= e.end_no),
+            None,
+        )
+
+    winner_rows = []
+    for w in winners:
+        src = _find_entry_for_coupon(w.winning_coupon_no)
+        winner_rows.append(
+            {
+                "uuid": w.uuid,
+                "rank": prize_map[w.prize_id].rank if w.prize_id in prize_map else None,
+                "prize_title": prize_map[w.prize_id].title if w.prize_id in prize_map else "Prize",
+                "prize_value": float(prize_map[w.prize_id].value) if w.prize_id in prize_map else 0,
+                "winning_coupon": format_coupon(w.winning_coupon_no),
+                "phone": w.phone,
+                "name": w.name,
+                "claim_status": w.claim_status,
+                "claim_notes": w.claim_notes,
+                "drawn_at": w.drawn_at.isoformat(),
+                "claimed_at": w.claimed_at.isoformat() if w.claimed_at else None,
+                "entered_by_name": src.entered_by_name if src else None,
+                "entry_created_at": (_as_utc(src.created_at) or src.created_at).isoformat() if src else None,
+                "entry_fuel_type": src.fuel_type if src else None,
+                "entry_amount": float(src.amount) if src else None,
+                "entry_slip_no": f"SLIP-{src.id:04d}" if src else None,
+            }
+        )
+
     return {
         "campaign": _campaign_to_dict(campaign),
         "summary": {
@@ -938,6 +983,8 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
             "total_amount": float(petrol_amount + diesel_amount),
             "today_amount": float(today_amount),
             "today_coupons": today_coupons,
+            "today_closing_sales": float(today_closing_sales) if today_closing_sales is not None else None,
+            "today_coupon_exceeds_sales": today_coupon_exceeds_sales,
         },
         "top_phones": [
             {
@@ -969,22 +1016,7 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
             }
             for p in prizes
         ],
-        "winners": [
-            {
-                "uuid": w.uuid,
-                "rank": prize_map[w.prize_id].rank if w.prize_id in prize_map else None,
-                "prize_title": prize_map[w.prize_id].title if w.prize_id in prize_map else "Prize",
-                "prize_value": float(prize_map[w.prize_id].value) if w.prize_id in prize_map else 0,
-                "winning_coupon": format_coupon(w.winning_coupon_no),
-                "phone": w.phone,
-                "name": w.name,
-                "claim_status": w.claim_status,
-                "claim_notes": w.claim_notes,
-                "drawn_at": w.drawn_at.isoformat(),
-                "claimed_at": w.claimed_at.isoformat() if w.claimed_at else None,
-            }
-            for w in winners
-        ],
+        "winners": winner_rows,
         "exclusions": [
             {"uuid": x.uuid, "phone": x.phone, "label": x.label}
             for x in exclusions

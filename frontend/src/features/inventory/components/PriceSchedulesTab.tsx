@@ -60,7 +60,7 @@ export default function PriceSchedulesTab({ isAdminOrManager }: { isAdminOrManag
   const { data: sixAmAlert } = useQuery({
     queryKey: ["sixAmPriceAlert", activeDate],
     queryFn: async () => {
-      const res = await api.get("/price-schedules/6am-alert", {
+      const res = await api.get("/v1/price-schedules/6am-alert", {
         params: { target_date: activeDate },
       });
       return res.data as {
@@ -77,6 +77,22 @@ export default function PriceSchedulesTab({ isAdminOrManager }: { isAdminOrManag
       };
     },
   });
+
+  // Check whether meter readings are saved for this date before changing fuel rates.
+  const { data: meterSnapshot } = useQuery({
+    queryKey: ["daily-snapshot-rate-check", activeDate],
+    queryFn: async () => {
+      const res = await api.get("/v1/pipeline/daily-snapshot", {
+        params: { target_date: activeDate },
+      });
+      return res.data as {
+        meters?: { missing_count?: number; gross_meter_sales?: number };
+      };
+    },
+  });
+  const missingMeters = Number(meterSnapshot?.meters?.missing_count ?? 0);
+  const meterSalesZero = Number(meterSnapshot?.meters?.gross_meter_sales ?? 0) === 0;
+  const showMeterWarning = Boolean(meterSnapshot && (missingMeters > 0 || meterSalesZero));
 
   // Fetch rates for active date (at 6:00 AM)
   const { data: currentRatesData, refetch: refetchCurrent } = useQuery({
@@ -162,6 +178,17 @@ export default function PriceSchedulesTab({ isAdminOrManager }: { isAdminOrManag
       return;
     }
 
+    if (
+      showMeterWarning &&
+      !window.confirm(
+        missingMeters > 0
+          ? `${missingMeters} nozzle meter reading(s) for ${activeDate} are still missing. Save the new rate anyway?`
+          : `No meter readings are saved yet for ${activeDate}. Save the new rate anyway?`
+      )
+    ) {
+      return;
+    }
+
     try {
       // Rates are effective at 6:00 AM on the selected date
       const local6Am = new Date(`${activeDate}T06:00:00`);
@@ -239,6 +266,16 @@ export default function PriceSchedulesTab({ isAdminOrManager }: { isAdminOrManag
           Fuel Price Mapping & Variation Console
         </p>
       </div>
+
+      {showMeterWarning && (
+        <div className="rounded-xl border border-amber-400 bg-amber-50 p-3.5 text-xs text-amber-900">
+          <strong>Meter Reading Warning:</strong>{" "}
+          {missingMeters > 0
+            ? `${missingMeters} nozzle meter reading(s) for ${activeDate} are missing.`
+            : `Nozzle meter readings for ${activeDate} are not saved yet.`}{" "}
+          Save the old-rate meter reading before updating fuel prices so old-rate and new-rate litres don&apos;t mix.
+        </div>
+      )}
 
       {sixAmAlert?.has_price_change && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs space-y-1.5">

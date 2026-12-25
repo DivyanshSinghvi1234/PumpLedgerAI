@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Sequence
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -69,6 +69,69 @@ def get_liquid_funds_summary(
 ):
     pump_id = _get_active_pump_id(db)
     return service.get_liquid_funds_summary(db, pump_id)
+
+
+@router.get(
+    "/unsettled-digital",
+    dependencies=manager_required,
+)
+def get_unsettled_digital(
+    days: int = Query(14, ge=1, le=90),
+    db: Session = Depends(get_db),
+):
+    """Compare expected digital sales (UPI/Card/Bank from DayClosing) vs bank inflows."""
+    from app.models.bank_account import BankTransaction
+    from app.models.day_closing import DayClosing
+
+    pump_id = _get_active_pump_id(db)
+    start_date = date.today() - timedelta(days=days - 1)
+
+    closings = list(
+        db.scalars(
+            select(DayClosing)
+            .where(
+                DayClosing.pump_id == pump_id,
+                DayClosing.closing_date >= start_date,
+            )
+            .order_by(DayClosing.closing_date.desc())
+        ).all()
+    )
+    txns = list(
+        db.scalars(
+            select(BankTransaction).where(
+                BankTransaction.pump_id == pump_id,
+                BankTransaction.transaction_date >= start_date,
+                BankTransaction.transaction_type.in_(["DEPOSIT", "INCOME"]),
+            )
+        ).all()
+    )
+
+    expected_upi = sum((Decimal(str(c.upi_sales or 0)) for c in closings), Decimal("0.00"))
+    expected_card = sum((Decimal(str(c.card_sales or 0)) for c in closings), Decimal("0.00"))
+    expected_bank = sum((Decimal(str(c.bank_sales or 0)) for c in closings), Decimal("0.00"))
+    expected_total = expected_upi + expected_card + expected_bank
+
+    # Subtract cash deposited directly to bank so the comparison reflects digital inflows.
+    cash_deposited = sum(
+        (Decimal(str(c.cash_deposited_to_bank or 0)) for c in closings), Decimal("0.00")
+    )
+    total_bank_credits = sum((Decimal(str(t.amount or 0)) for t in txns), Decimal("0.00"))
+    estimated_digital_settled = max(total_bank_credits - cash_deposited, Decimal("0.00"))
+    gap = expected_total - estimated_digital_settled
+
+    return {
+        "days": days,
+        "start_date": start_date.isoformat(),
+        "closings_count": len(closings),
+        "expected_upi": float(expected_upi),
+        "expected_card": float(expected_card),
+        "expected_bank": float(expected_bank),
+        "expected_total": float(expected_total),
+        "bank_credits_logged": float(total_bank_credits),
+        "cash_deposited": float(cash_deposited),
+        "estimated_digital_settled": float(estimated_digital_settled),
+        "unsettled_gap": float(gap if gap > 0 else Decimal("0.00")),
+    }
 
 
 @router.post(
