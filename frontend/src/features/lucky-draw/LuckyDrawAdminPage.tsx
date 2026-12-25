@@ -758,6 +758,7 @@ export default function LuckyDrawAdminPage() {
                     <th className="py-2 pr-3">Fuel</th>
                     <th className="py-2 pr-3">Amount</th>
                     <th className="py-2 pr-3">Coupons</th>
+                    <th className="py-2 pr-3">Date &amp; Time (IST)</th>
                     <th className="py-2 pr-3">Added By</th>
                     <th className="py-2">Action</th>
                   </tr>
@@ -773,6 +774,17 @@ export default function LuckyDrawAdminPage() {
                       <td className="py-2 pr-3 font-mono">₹{e.amount.toFixed(0)}</td>
                       <td className="py-2 pr-3 font-mono font-semibold">
                         +{e.coupon_count} ({e.coupon_range})
+                      </td>
+                      <td className="py-2 pr-3 font-mono whitespace-nowrap text-[#4B5563]">
+                        {new Date(e.created_at).toLocaleString("en-IN", {
+                          timeZone: "Asia/Kolkata",
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: true,
+                        })}
                       </td>
                       <td className="py-2 pr-3">{e.entered_by_name || "-"}</td>
                       <td className="py-2">
