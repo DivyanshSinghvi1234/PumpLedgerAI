@@ -22,7 +22,6 @@ import Navbar from "../components/layout/Navbar";
 import OfflineBanner from "../components/layout/OfflineBanner";
 import { CommandPalette } from "../components/layout/CommandPalette";
 import { PinLockOverlay } from "../components/layout/PinLockOverlay";
-import { OnboardingTourWizard } from "../features/guide/OnboardingTourWizard";
 import { isAuthenticated } from "../features/auth/services/authService";
 import { useCurrentUser } from "../features/auth/hooks/useCurrentUser";
 import { usePreferences } from "@/lib/preferences";
@@ -321,7 +320,6 @@ export default function AppLayout() {
 
       <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
       <PinLockOverlay locked={pinLocked} onUnlock={() => setPinLocked(false)} />
-      <OnboardingTourWizard />
     </div>
   );
 }

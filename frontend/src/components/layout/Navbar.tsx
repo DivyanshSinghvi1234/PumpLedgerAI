@@ -8,7 +8,6 @@ import {
   Camera,
   ChevronDown,
   ClipboardCheck,
-  HelpCircle,
   Lock,
   LogOut,
   Search,
@@ -247,16 +246,6 @@ export default function Navbar({
               <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#D1D5DB] bg-white p-3 shadow-lg z-50 space-y-2 text-xs">
                 <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-2">
                   <span className="font-semibold text-[#111827]">Station Alerts</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenMenu(null);
-                      window.dispatchEvent(new CustomEvent("pumpledger:start-tour"));
-                    }}
-                    className="inline-flex items-center gap-1 text-[#C2410C] font-medium hover:underline cursor-pointer"
-                  >
-                    <HelpCircle size={12} /> Guided Tour
-                  </button>
                 </div>
                 <Link
                   to="/dashboard/slips"

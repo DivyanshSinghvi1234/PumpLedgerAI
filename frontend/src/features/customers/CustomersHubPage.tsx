@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 const CustomerListPage = lazy(() => import("@/features/customers/CustomerListPage"));
+const VehicleListPage = lazy(() => import("@/features/vehicles/VehicleListPage"));
 const PaymentListPage = lazy(() => import("@/features/payments/PaymentListPage"));
 
-type CreditTab = "parties" | "payments";
+type CreditTab = "parties" | "vehicles" | "payments";
 
 const TABS: { key: CreditTab; label: string }[] = [
   { key: "parties", label: "Parties" },
+  { key: "vehicles", label: "Vehicles" },
   { key: "payments", label: "Payments" },
 ];
 
@@ -23,10 +25,12 @@ export default function CustomersHubPage() {
   const canManage = hasRole("ADMIN", "MANAGER");
 
   const [addPartyTrigger, setAddPartyTrigger] = useState(0);
+  const [addVehicleTrigger, setAddVehicleTrigger] = useState(0);
   const [addPaymentTrigger, setAddPaymentTrigger] = useState(0);
 
   const rawTab = searchParams.get("tab");
-  const activeTab: CreditTab = rawTab === "payments" ? "payments" : "parties";
+  const activeTab: CreditTab =
+    rawTab === "payments" ? "payments" : rawTab === "vehicles" ? "vehicles" : "parties";
 
   const setTab = (tab: CreditTab) => {
     setSearchParams(tab === "parties" ? {} : { tab }, { replace: true });
@@ -48,6 +52,16 @@ export default function CustomersHubPage() {
               >
                 <Plus size={16} />
                 Add Party
+              </Button>
+            ) : activeTab === "vehicles" ? (
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => setAddVehicleTrigger((n) => n + 1)}
+                className="h-10 rounded-[10px] px-4 font-semibold"
+              >
+                <Plus size={16} />
+                Add Vehicle
               </Button>
             ) : (
               <Button
@@ -71,6 +85,9 @@ export default function CustomersHubPage() {
         <Suspense fallback={<LoadingState />}>
           {activeTab === "parties" && (
             <CustomerListPage openAddTrigger={addPartyTrigger} />
+          )}
+          {activeTab === "vehicles" && (
+            <VehicleListPage embedded openAddTrigger={addVehicleTrigger} />
           )}
           {activeTab === "payments" && (
             <PaymentListPage openAddTrigger={addPaymentTrigger} />
