@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight, Package, ShieldCheck } from "lucide-react";
 
+import LoadingState from "@/components/common/LoadingState";
 import { HubHeader } from "@/components/common/HubHeader";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import StockReconciliationTab from "./components/StockReconciliationTab";
@@ -10,11 +11,15 @@ import LubricantsTab from "./components/LubricantsTab";
 import PurchaseIndentsTab from "./components/PurchaseIndentsTab";
 import MorningCheckTab from "./components/MorningCheckTab";
 
-type TanksTab = "stock" | "deliveries";
+const PriceSchedulesTab = lazy(() => import("./components/PriceSchedulesTab"));
+const DispenserTab = lazy(() => import("./components/DispenserTab"));
+
+type TanksTab = "stock" | "deliveries" | "setup";
 
 const TABS: { key: TanksTab; label: string }[] = [
   { key: "stock", label: "Stock" },
   { key: "deliveries", label: "Deliveries" },
+  { key: "setup", label: "Prices & Nozzles" },
 ];
 
 export default function InventoryPage() {
@@ -26,12 +31,8 @@ export default function InventoryPage() {
   const [showMorningCheck, setShowMorningCheck] = useState(rawTab === "morning");
   const [showLubricants, setShowLubricants] = useState(false);
 
-  // Prices and Nozzles moved to Settings
-  if (rawTab === "setup") {
-    return <Navigate to="/dashboard/settings?section=prices" replace />;
-  }
-
-  const activeTab: TanksTab = rawTab === "deliveries" ? "deliveries" : "stock";
+  const activeTab: TanksTab =
+    rawTab === "deliveries" ? "deliveries" : rawTab === "setup" ? "setup" : "stock";
 
   const setActiveTab = (tab: TanksTab) => {
     setShowMorningCheck(false);
@@ -116,6 +117,15 @@ export default function InventoryPage() {
 
         {activeTab === "deliveries" && (
           <PurchaseIndentsTab isAdminOrManager={isAdminOrManager} />
+        )}
+
+        {activeTab === "setup" && (
+          <Suspense fallback={<LoadingState />}>
+            <div className="space-y-6">
+              <PriceSchedulesTab isAdminOrManager={isAdminOrManager} />
+              <DispenserTab isAdminOrManager={isAdminOrManager} />
+            </div>
+          </Suspense>
         )}
       </div>
     </div>

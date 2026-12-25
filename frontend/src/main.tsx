@@ -10,6 +10,18 @@ import router from "./routes";
 import { queryClient } from "./lib/queryClient";
 import "./index.css";
 
+// Auto-reload once when a deployed Service Worker replaces an older one on mobile.
+if ("serviceWorker" in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController && !reloaded) {
+      reloaded = true;
+      window.location.reload();
+    }
+  });
+}
+
 ReactDOM.createRoot(
   document.getElementById("root")!,
 ).render(
