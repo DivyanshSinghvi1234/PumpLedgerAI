@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { Fuel, Eye, EyeOff, ArrowRight, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Fuel, Eye, EyeOff, ArrowRight, Download, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { login } from "./services/authService";
 
 export default function LoginPage() {
@@ -15,6 +15,30 @@ export default function LoginPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [showIosHint, setShowIosHint] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(display-mode: standalone)").matches
+      : false
+  );
+
+  useEffect(() => {
+    const onInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", onInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     if (location.search.includes("expired=true")) {
@@ -244,6 +268,32 @@ export default function LoginPage() {
               Attendant Mode
             </button>
           </div>
+
+          {!isInstalled && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (installPrompt) {
+                    await installPrompt.prompt();
+                    setInstallPrompt(null);
+                  } else {
+                    setShowIosHint((v) => !v);
+                  }
+                }}
+                className="w-full h-11 rounded-xl border border-hairline-strong bg-surface-1 hover:bg-surface-2 text-ink text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <Download size={15} className="text-primary" />
+                Install PumpLedger App
+              </button>
+              {showIosHint && (
+                <p className="text-center text-[11px] text-ink-muted rounded-lg bg-surface-2 border border-hairline px-3 py-2">
+                  On <strong>Android Chrome</strong>: tap <strong>⋮ → Install app</strong>. On{" "}
+                  <strong>iPhone Safari</strong>: tap <strong>Share → Add to Home Screen</strong>.
+                </p>
+              )}
+            </div>
+          )}
 
           <p className="text-center text-xs text-ink-subtle">
             Pump-scoped multi-station workspace · Encrypted JWT session
