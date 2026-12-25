@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Command, Search, ArrowRight, Sun, Maximize2, Zap, BookOpen, Landmark } from "lucide-react";
+import { Command, Search, ArrowRight, Maximize2, Zap, BookOpen, Landmark } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { usePreferences } from "@/lib/preferences";
 import { useLanguage } from "@/i18n/LanguageContext";
@@ -33,7 +33,7 @@ interface Props {
 export function CommandPalette({ open, onOpenChange }: Props) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const { sunlightMode, setSunlightMode, focusMode, setFocusMode } = usePreferences();
+  const { focusMode, setFocusMode } = usePreferences();
   const { t } = useLanguage();
 
   useEffect(() => {
@@ -122,21 +122,10 @@ export function CommandPalette({ open, onOpenChange }: Props) {
               <button
                 type="button"
                 onClick={() => {
-                  setSunlightMode(!sunlightMode);
-                  onOpenChange(false);
-                }}
-                className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-left cursor-pointer"
-              >
-                <Sun size={14} className="text-amber-500" />
-                {sunlightMode ? "Disable Sunlight Mode" : "Enable Sunlight Mode"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
                   setFocusMode(!focusMode);
                   onOpenChange(false);
                 }}
-                className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-left cursor-pointer col-span-2"
+                className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted text-left cursor-pointer"
               >
                 <Maximize2 size={14} className="text-blue-400" />
                 {focusMode ? "Exit Focus Fullscreen" : "Enter Focus Fullscreen"}
