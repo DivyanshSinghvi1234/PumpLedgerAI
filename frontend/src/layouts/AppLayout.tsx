@@ -5,6 +5,7 @@ import {
   Download,
   FlaskConical,
   Fuel,
+  Gift,
   Home,
   Loader2,
   Maximize2,
@@ -198,7 +199,7 @@ export default function AppLayout() {
                 to="/dashboard/slips"
                 data-tour="nav-slips"
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[84px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -207,10 +208,21 @@ export default function AppLayout() {
               </NavLink>
 
               <NavLink
+                to="/draw-entry"
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 min-w-[84px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  }`
+                }
+              >
+                <Gift size={20} />
+                <span>Coupons</span>
+              </NavLink>
+
+              <NavLink
                 to="/dashboard"
                 end
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 min-w-[110px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
+                  `flex flex-col items-center justify-center gap-1 min-w-[84px] min-h-[48px] py-1 text-[12px] font-semibold transition-colors ${isActive ? "text-[#C2410C]" : "text-[#4B5563]"
                   }`
                 }
               >
@@ -282,6 +294,7 @@ export default function AppLayout() {
             {[
               { label: "Take photo", sub: "Scan slip with camera", to: "/dashboard/slips", icon: Camera },
               { label: "Type slip", sub: "Add slip manually", to: "/dashboard/slips?tab=quick", icon: ReceiptText },
+              { label: "Coupon Entry", sub: "Add Lucky Draw coupon", to: "/draw-entry", icon: Gift },
               { label: "Receive Payment", sub: "Record party payment", to: "/dashboard/customers?tab=payments", icon: Wallet },
               { label: "Expense", sub: "Add entry in Register Book", to: "/dashboard/register", icon: Plus },
               { label: "Tanker delivery", sub: "Record tanker receipt", to: "/dashboard/inventory?tab=deliveries", icon: Truck },
