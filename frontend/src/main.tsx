@@ -22,6 +22,29 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// Prevent mouse-wheel scrolling from silently changing focused number inputs (₹ amounts, litres, rates).
+document.addEventListener(
+  "wheel",
+  () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement && el.type === "number") {
+      el.blur();
+    }
+  },
+  { passive: true }
+);
+
+// Block scientific notation and sign characters (e, E, +, -) in non-negative number inputs.
+document.addEventListener("keydown", (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || el.type !== "number") return;
+  const minVal = el.min === "" ? null : Number(el.min);
+  const allowNegative = minVal !== null && !Number.isNaN(minVal) && minVal < 0;
+  if (e.key === "e" || e.key === "E" || e.key === "+" || (!allowNegative && e.key === "-")) {
+    e.preventDefault();
+  }
+});
+
 ReactDOM.createRoot(
   document.getElementById("root")!,
 ).render(
