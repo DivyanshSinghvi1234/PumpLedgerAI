@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   Gift,
+  History,
   Lock,
   Play,
   Printer,
@@ -17,16 +20,25 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { invoiceImageUrl } from "@/features/vouchers/utils/invoiceImage";
 import {
   fetchPublicCampaign,
+  fetchPublicHistory,
   lookupPublicCoupons,
   type PublicCampaignPayload,
   type PublicCouponSlip,
   type PublicLookupResponse,
+  type PublicPastDraw,
 } from "./luckyDrawApi";
 
+function parseUtcDate(iso: string): Date {
+  // Guard against naive UTC timestamps from older backends/SQLite (append Z if no offset).
+  const hasTz = /[zZ]|[+-]\d{2}:\d{2}$/.test(iso);
+  return new Date(hasTz ? iso : `${iso}Z`);
+}
+
 function formatISTDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-IN", {
+  return parseUtcDate(iso).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
     day: "2-digit",
     month: "short",
@@ -39,7 +51,7 @@ function formatISTDateTime(iso: string): string {
 
 function formatCountdown(targetIso: string | null, nowMs: number): string {
   if (!targetIso) return "TBA";
-  const diff = new Date(targetIso).getTime() - nowMs;
+  const diff = parseUtcDate(targetIso).getTime() - nowMs;
   if (diff <= 0) return "Draw Time Reached!";
   const totalSec = Math.floor(diff / 1000);
   const d = Math.floor(totalSec / 86400);
@@ -101,14 +113,23 @@ const CONFETTI_PIECES = Array.from({ length: 24 }, (_, i) => ({
 
 export default function PublicLuckyDrawPage() {
   const { slug } = useParams<{ slug?: string }>();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const forceReplayParam =
+    searchParams.get("replay") === "1" || searchParams.get("reveal") === "1";
 
   const [data, setData] = useState<PublicCampaignPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Homepage tab navigation + digital slip modal
-  const [homeTab, setHomeTab] = useState<"home" | "coupons" | "rules">("home");
+  // Homepage tab navigation + digital slip modal + past draws archive
+  const [homeTab, setHomeTab] = useState<"home" | "coupons" | "past" | "rules">("home");
   const [activeSlip, setActiveSlip] = useState<PublicCouponSlip | null>(null);
+  const [pastDraws, setPastDraws] = useState<PublicPastDraw[]>([]);
+  const [expandedPastSlug, setExpandedPastSlug] = useState<string | null>(null);
+  const [pastQuery, setPastQuery] = useState("");
+  const [pastVisibleCount, setPastVisibleCount] = useState(5);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; caption: string } | null>(null);
 
   // Phone-only lookup (read-only).
   const [phone, setPhone] = useState("");
@@ -127,10 +148,18 @@ export default function PublicLuckyDrawPage() {
   const [replayKey, setReplayKey] = useState(0);
 
   const prevStatusRef = useRef<string | null>(null);
+  const prevSlugRef = useRef<string | undefined>(slug);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
 
   const load = useCallback(async () => {
+    if (prevSlugRef.current !== slug) {
+      prevSlugRef.current = slug;
+      prevStatusRef.current = null;
+      setIsReplaying(false);
+      setCountdownBeat(null);
+      setIsCelebrating(false);
+    }
     try {
       const payload = await fetchPublicCampaign(slug);
       setData(payload);
@@ -150,8 +179,8 @@ export default function PublicLuckyDrawPage() {
           alreadySeen = false;
         }
 
-        if (isLiveTransition || !alreadySeen) {
-          // Auto-play live reveal on live transition or viewer's first visit to results.
+        if (forceReplayParam || isLiveTransition || !alreadySeen) {
+          // Auto-play draw animation on explicit ?replay=1, live transition, or viewer's first visit.
           setRevealedCount(0);
           setLockedReels(0);
           setReelDigits(["0", "0", "0", "0"]);
@@ -165,7 +194,7 @@ export default function PublicLuckyDrawPage() {
             // ignore storage errors
           }
         } else {
-          // Repeat refresh after already watching: show results directly (Play Live Reveal stays available).
+          // Repeat refresh after already watching: show results directly (Replay Draw stays available).
           setRevealedCount(winnersLen);
         }
       }
@@ -176,11 +205,26 @@ export default function PublicLuckyDrawPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug]);
+  }, [slug, forceReplayParam]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const res = await fetchPublicHistory(slug);
+      const list = res.draws ?? [];
+      setPastDraws(list);
+      setExpandedPastSlug((prev) => prev ?? list[0]?.slug ?? null);
+    } catch {
+      // ignore brief network errors
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory, data?.campaign?.status]);
 
   // 1-second clock for countdown.
   useEffect(() => {
@@ -188,11 +232,11 @@ export default function PublicLuckyDrawPage() {
     return () => clearInterval(id);
   }, []);
 
-  // Poll every 2s when frozen or within 10 minutes of scheduled draw time.
+  // Poll every 2s when frozen, in review, or within 10 minutes of scheduled draw time.
   const shouldPoll = useMemo(() => {
     const c = data?.campaign;
     if (!c || c.status === "completed") return false;
-    if (c.status === "frozen") return true;
+    if (c.status === "frozen" || c.status === "review") return true;
     if (c.draw_at) {
       const diff = new Date(c.draw_at).getTime() - nowMs;
       return diff <= 10 * 60 * 1000;
@@ -380,9 +424,11 @@ export default function PublicLuckyDrawPage() {
               <Sparkles size={13} className="text-amber-300" />
               {campaign.status === "completed"
                 ? "Draw Complete"
-                : campaign.status === "frozen"
-                  ? "Entries Locked"
-                  : "Live Scheme"}
+                : campaign.status === "review"
+                  ? "Verifying Winners"
+                  : campaign.status === "frozen"
+                    ? "Entries Locked"
+                    : "Live Scheme"}
             </span>
             <Link to="/login" className="text-[11px] font-semibold text-sky-200 hover:text-white transition">
               Staff Login →
@@ -437,13 +483,15 @@ export default function PublicLuckyDrawPage() {
               <div className="col-span-2 sm:col-span-1 rounded-xl bg-white/10 border border-white/15 p-3">
                 <p className="text-[11px] text-slate-300">Draw Date &amp; Time</p>
                 <p className="mt-0.5 text-xs font-semibold leading-snug">
-                  {new Date(campaign.draw_at).toLocaleString("en-IN", {
+                  {parseUtcDate(campaign.draw_at).toLocaleString("en-IN", {
+                    timeZone: "Asia/Kolkata",
                     day: "2-digit",
                     month: "short",
                     hour: "2-digit",
                     minute: "2-digit",
                     hour12: true,
-                  })}
+                  })}{" "}
+                  IST
                 </p>
               </div>
             )}
@@ -452,12 +500,38 @@ export default function PublicLuckyDrawPage() {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 -mt-4 space-y-4">
+        {/* Banner to return to current active draw when viewing a past completed draw */}
+        {slug && campaign.status === "completed" && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-amber-900">
+              Viewing past draw results
+            </span>
+            <Link
+              to="/public/draw"
+              onClick={() => {
+                prevStatusRef.current = null;
+                setHomeTab("home");
+              }}
+              className="shrink-0 h-8 px-3 rounded-lg bg-[#0F2744] hover:bg-[#1E3A5F] text-white font-bold inline-flex items-center"
+            >
+              ← Current Draw &amp; Prizes
+            </Link>
+          </div>
+        )}
+
         {/* Coupon Homepage Tab Bar */}
-        <nav className="grid grid-cols-3 gap-1.5 rounded-2xl border border-[#D1D5DB] bg-white p-1.5 shadow-xs">
+        <nav className="grid grid-cols-4 gap-1 rounded-2xl border border-[#D1D5DB] bg-white p-1.5 shadow-xs">
           {(
             [
-              { key: "home", label: "Live Draw" },
+              {
+                key: "home",
+                label: campaign.status === "completed" ? "Results" : "Draw & Prizes",
+              },
               { key: "coupons", label: "My Coupons" },
+              {
+                key: "past",
+                label: pastDraws.length > 0 ? `Past (${pastDraws.length})` : "Past Draws",
+              },
               { key: "rules", label: "Rules" },
             ] as const
           ).map((t) => (
@@ -465,7 +539,7 @@ export default function PublicLuckyDrawPage() {
               key={t.key}
               type="button"
               onClick={() => setHomeTab(t.key)}
-              className={`h-10 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`h-10 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer px-1 truncate ${
                 homeTab === t.key
                   ? "bg-[#C2410C] text-white shadow-xs"
                   : "text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
@@ -485,7 +559,7 @@ export default function PublicLuckyDrawPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#111827] flex items-center gap-2">
               <Trophy size={18} className="text-[#C2410C]" />
-              {campaign.status === "completed" ? "Live Draw Stage & Results" : "Live Draw Stage"}
+              {campaign.status === "completed" ? "Draw Results" : "Current Draw & Prizes"}
             </h2>
             <div className="flex items-center gap-2">
               <button
@@ -502,7 +576,7 @@ export default function PublicLuckyDrawPage() {
                   onClick={startReplay}
                   className="h-8 px-3 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Play size={12} fill="currentColor" /> Play Live Reveal
+                  <Play size={12} fill="currentColor" /> Replay Draw
                 </button>
               )}
               {isReplaying && (
@@ -606,45 +680,80 @@ export default function PublicLuckyDrawPage() {
 
           {/* Winners List */}
           {campaign.status === "completed" && winners.length > 0 ? (
-            <div className="space-y-2">
-              {winners.slice(0, revealedCount).map((w) => (
-                <div
-                  key={`${w.prize_uuid}-${w.winning_coupon}`}
-                  className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-amber-900 uppercase tracking-wide">
-                      {rankMedal(w.rank)} #{w.rank} · {w.prize_title}
-                    </p>
-                    <p className="text-sm text-[#4B5563] font-mono mt-0.5">
-                      Phone: {w.masked_phone}
-                    </p>
+            <div className="space-y-3">
+              {winners.slice(0, revealedCount).map((w) => {
+                const photoSrc = invoiceImageUrl(w.photo_url);
+                return (
+                  <div
+                    key={`${w.prize_uuid}-${w.winning_coupon}`}
+                    className="rounded-xl border border-amber-200 bg-amber-50/50 overflow-hidden"
+                  >
+                    <div className="px-3.5 py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-amber-900 uppercase tracking-wide truncate">
+                          {rankMedal(w.rank)} #{w.rank} · {w.prize_title}
+                        </p>
+                        <p className="text-xs text-[#4B5563] font-mono mt-0.5">
+                          Phone: {w.masked_phone}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-[#0F2744] text-white px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold">
+                        {w.winning_coupon}
+                      </span>
+                    </div>
+                    {photoSrc && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxPhoto({
+                            url: photoSrc,
+                            caption: `${rankMedal(w.rank)} #${w.rank} ${w.prize_title} · ${w.winning_coupon}`,
+                          })
+                        }
+                        className="block w-full border-t border-amber-200 bg-[#F3F4F6] cursor-pointer overflow-hidden"
+                      >
+                        <img
+                          src={photoSrc}
+                          alt={`Winner #${w.rank} ${w.prize_title}`}
+                          className="w-full max-h-96 object-contain bg-black/5"
+                        />
+                      </button>
+                    )}
                   </div>
-                  <span className="shrink-0 rounded-lg bg-[#0F2744] text-white px-3 py-1.5 font-mono text-sm font-bold">
-                    {w.winning_coupon}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
+
               {!isReplaying && winners.length > 0 && (
                 <button
                   type="button"
                   onClick={startReplay}
                   className="w-full h-10 rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] hover:bg-[#F3F4F6] text-xs font-bold text-[#111827] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <RotateCcw size={13} /> Watch Spin Animation Again
+                  <RotateCcw size={13} /> Replay Draw Animation
                 </button>
               )}
             </div>
           ) : campaign.status !== "completed" ? (
-            <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-5 text-center space-y-1.5">
+            <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-5 text-center space-y-2">
               <p className="text-sm font-semibold text-[#111827]">
-                {campaign.status === "frozen"
-                  ? "Entries are locked! Waiting for the owner to start the live draw..."
-                  : "Winners will spin live right here at draw time."}
+                {campaign.status === "review"
+                  ? "Draw complete — verifying winners for fairness! Results going live shortly..."
+                  : campaign.status === "frozen"
+                    ? "Entries are locked! Waiting for the owner to start the live draw..."
+                    : "Winners will spin live right here at draw time."}
               </p>
               <p className="text-xs text-[#4B5563]">
                 Keep this page open at draw time—the spin starts automatically!
               </p>
+              {pastDraws.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHomeTab("past")}
+                  className="mt-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0F2744] hover:bg-[#1E3A5F] text-white px-3.5 text-xs font-bold cursor-pointer"
+                >
+                  <History size={13} /> View Previous Draw Winners ({pastDraws.length}) →
+                </button>
+              )}
             </div>
           ) : null}
 
@@ -823,6 +932,192 @@ export default function PublicLuckyDrawPage() {
         </section>
         )}
 
+        {/* Past Draws Archive Tab */}
+        {homeTab === "past" && (() => {
+          const q = pastQuery.trim().toLowerCase();
+          const filtered = q
+            ? pastDraws.filter(
+                (d) =>
+                  d.name.toLowerCase().includes(q) ||
+                  (d.drawn_at && formatISTDateTime(d.drawn_at).toLowerCase().includes(q)) ||
+                  d.winners.some((w) => w.winning_coupon.toLowerCase().includes(q))
+              )
+            : pastDraws;
+          const visible = filtered.slice(0, pastVisibleCount);
+          const remaining = filtered.length - visible.length;
+
+          return (
+            <section className="rounded-2xl border border-[#D1D5DB] bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+              <div>
+                <h2 className="text-base font-bold text-[#111827] flex items-center gap-2">
+                  <History size={18} className="text-[#C2410C]" />
+                  Previous Draws / पिछले ड्रॉ
+                </h2>
+                <p className="text-xs text-[#4B5563] mt-0.5">
+                  Tap any draw to see its winners and prize handover photos.
+                </p>
+              </div>
+
+              {pastDraws.length >= 2 && (
+                <div className="relative">
+                  <Search
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
+                  />
+                  <input
+                    value={pastQuery}
+                    onChange={(e) => {
+                      setPastQuery(e.target.value);
+                      setPastVisibleCount(5);
+                    }}
+                    placeholder="Search by draw name, date, or coupon (e.g. C-0010)"
+                    className="w-full h-10 rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] pl-9 pr-3 text-xs outline-none focus:border-[#C2410C]"
+                  />
+                </div>
+              )}
+
+              {filtered.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-6 text-center text-xs text-[#4B5563]">
+                  {pastDraws.length === 0
+                    ? "No completed previous draws yet. Results will appear here once a draw is finalized."
+                    : "No past draws match your search."}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {visible.map((draw) => {
+                    const isOpen = expandedPastSlug === draw.slug;
+                    const topWinner = draw.winners[0];
+                    return (
+                      <div
+                        key={draw.slug}
+                        className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setExpandedPastSlug(isOpen ? null : draw.slug)}
+                          className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F3F4F6] transition cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#111827] truncate">
+                              {draw.name}
+                            </p>
+                            <p className="text-[11px] text-[#4B5563] mt-0.5">
+                              {draw.drawn_at ? `${formatISTDateTime(draw.drawn_at)} IST` : "Completed"}
+                              {" · "}
+                              {draw.winners.length} winner{draw.winners.length === 1 ? "" : "s"}
+                              {" · "}
+                              {draw.total_coupons.toLocaleString("en-IN")} cpns
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {!isOpen && topWinner && (
+                              <span className="hidden sm:inline-flex rounded-md bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.5 text-[10px] font-mono font-bold">
+                                🥇 {topWinner.winning_coupon}
+                              </span>
+                            )}
+                            {isOpen ? (
+                              <ChevronUp size={16} className="text-[#4B5563]" />
+                            ) : (
+                              <ChevronDown size={16} className="text-[#4B5563]" />
+                            )}
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#E5E7EB] bg-white p-3.5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              {draw.pool_hash ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-mono text-slate-700">
+                                  <Lock size={9} /> Verified Pool #{draw.pool_hash.slice(0, 8)}
+                                </span>
+                              ) : (
+                                <span />
+                              )}
+                              {draw.winners.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    prevStatusRef.current = null;
+                                    setHomeTab("home");
+                                    if (campaign.slug === draw.slug) {
+                                      startReplay();
+                                    } else {
+                                      navigate(`${draw.public_url}?replay=1`);
+                                    }
+                                  }}
+                                  className="h-8 px-3 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Play size={11} fill="currentColor" /> Replay Draw
+                                </button>
+                              )}
+                            </div>
+
+                            {draw.winners.length > 0 && (
+                              <div className="space-y-3">
+                                {draw.winners.map((w) => {
+                                  const photoSrc = invoiceImageUrl(w.photo_url);
+                                  return (
+                                    <div
+                                      key={`${draw.slug}-${w.prize_uuid}-${w.winning_coupon}`}
+                                      className="rounded-xl border border-[#E5E7EB] bg-white overflow-hidden"
+                                    >
+                                      <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-bold text-[#111827] truncate">
+                                            {rankMedal(w.rank)} #{w.rank} · {w.prize_title}
+                                          </p>
+                                          <p className="text-[11px] font-mono text-[#4B5563]">
+                                            Phone: {w.masked_phone}
+                                          </p>
+                                        </div>
+                                        <span className="shrink-0 rounded-md bg-[#0F2744] text-white px-2.5 py-1 font-mono text-xs font-bold">
+                                          {w.winning_coupon}
+                                        </span>
+                                      </div>
+                                      {photoSrc && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setLightboxPhoto({
+                                              url: photoSrc,
+                                              caption: `${draw.name} · ${rankMedal(w.rank)} #${w.rank} ${w.prize_title} (${w.winning_coupon})`,
+                                            })
+                                          }
+                                          className="block w-full border-t border-[#E5E7EB] bg-[#F3F4F6] cursor-pointer overflow-hidden"
+                                        >
+                                          <img
+                                            src={photoSrc}
+                                            alt={`Winner #${w.rank} ${w.prize_title}`}
+                                            className="w-full max-h-96 object-contain bg-black/5"
+                                          />
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {remaining > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPastVisibleCount((n) => n + 5)}
+                      className="w-full h-10 rounded-xl border border-[#D1D5DB] bg-white hover:bg-[#F9FAFB] text-xs font-bold text-[#111827] cursor-pointer"
+                    >
+                      Show {Math.min(remaining, 5)} more ({remaining} remaining)
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
         {/* Rules + WhatsApp Channel */}
         {(homeTab === "home" || homeTab === "rules") && (
         <section className="rounded-2xl border border-[#D1D5DB] bg-white p-5 space-y-3">
@@ -956,6 +1251,36 @@ export default function PublicLuckyDrawPage() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Winner Photo Lightbox */}
+        {lightboxPhoto && (
+          <div
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setLightboxPhoto(null)}
+          >
+            <div
+              className="relative max-w-lg w-full rounded-2xl overflow-hidden bg-white shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                className="absolute top-2 right-2 z-10 h-9 w-9 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
+                aria-label="Close photo"
+              >
+                <X size={18} />
+              </button>
+              <img
+                src={lightboxPhoto.url}
+                alt={lightboxPhoto.caption}
+                className="w-full max-h-[75vh] object-contain bg-black"
+              />
+              <p className="px-4 py-3 text-xs font-bold text-[#111827] text-center">
+                {lightboxPhoto.caption}
+              </p>
             </div>
           </div>
         )}

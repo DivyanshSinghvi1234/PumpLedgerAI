@@ -215,6 +215,7 @@ def check_and_update_schema() -> None:
             ("day_closings", "settlement_bank_account_uuid", "VARCHAR(36)"),
             ("day_closings", "cash_deposited_to_bank", "NUMERIC(12,2) NOT NULL DEFAULT 0.00"),
             ("day_closings", "synced_bank_txn_ids", "JSON"),
+            ("draw_winners", "photo_url", "VARCHAR(1000)"),
         ):
             try:
                 db.execute(text(f"SELECT {column} FROM {table} LIMIT 1"))

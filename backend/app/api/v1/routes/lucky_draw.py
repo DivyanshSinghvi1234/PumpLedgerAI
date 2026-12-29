@@ -8,9 +8,11 @@ import secrets
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -30,10 +32,37 @@ from app.models.lucky_draw import (
 from app.models.day_closing import DayClosing
 from app.models.pump import Pump
 from app.models.user import User
+from app.services.pump_setting_service import PumpSettingService
+from app.services.storage_service import StorageService
 
 router = APIRouter(prefix="/lucky-draw", tags=["Lucky Draw"])
 
 IST = timezone(timedelta(hours=5, minutes=30))
+storage_service = StorageService()
+_setting_service = PumpSettingService()
+_PRIZE_PRESETS_KEY = "lucky_draw_prize_presets"
+
+_ALLOWED_PHOTO_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
+_ALLOWED_PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+_MAX_WINNER_PHOTO_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+def _winner_photo_url(raw: str | None) -> str | None:
+    return storage_service.get_presigned_url(raw) if raw else None
+
+
+def _delete_local_storage_file(raw: str | None) -> None:
+    if not raw or raw.startswith("http://") or raw.startswith("https://"):
+        return
+    if "/" not in raw and "\\" not in raw:
+        return  # R2 object key, not a local path
+    try:
+        storage_root = Path("storage").resolve()
+        candidate = Path(raw).resolve()
+        if candidate.is_relative_to(storage_root) and candidate.is_file():
+            candidate.unlink(missing_ok=True)
+    except Exception:
+        pass
 
 _lookup_limiter = InMemoryRateLimiter(max_hits=20, window_sec=60.0)
 _lookup_hits = _lookup_limiter._hits  # alias for existing test cleanup
@@ -83,6 +112,11 @@ def _as_utc(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _iso_utc(dt: datetime | None) -> str | None:
+    utc = _as_utc(dt)
+    return utc.isoformat() if utc is not None else None
 
 
 def _ist_day_bounds_utc() -> tuple[datetime, datetime]:
@@ -142,10 +176,10 @@ def _campaign_to_dict(c: DrawCampaign) -> dict:
         "name": c.name,
         "slug": c.slug,
         "status": c.status,
-        "start_at": c.start_at.isoformat() if c.start_at else None,
-        "entry_cutoff_at": c.entry_cutoff_at.isoformat() if c.entry_cutoff_at else None,
-        "draw_at": c.draw_at.isoformat() if c.draw_at else None,
-        "drawn_at": c.drawn_at.isoformat() if c.drawn_at else None,
+        "start_at": _iso_utc(c.start_at),
+        "entry_cutoff_at": _iso_utc(c.entry_cutoff_at),
+        "draw_at": _iso_utc(c.draw_at),
+        "drawn_at": _iso_utc(c.drawn_at),
         "petrol_per_coupon": float(c.petrol_per_coupon),
         "diesel_per_coupon": float(c.diesel_per_coupon),
         "petrol_rate_per_litre": float(c.petrol_rate_per_litre),
@@ -155,6 +189,7 @@ def _campaign_to_dict(c: DrawCampaign) -> dict:
         "rules_text": c.rules_text,
         "pool_hash": c.pool_hash,
         "public_url": f"/public/draw/{c.slug}",
+        "created_at": _iso_utc(c.created_at),
     }
 
 
@@ -204,10 +239,24 @@ def _resolve_public_campaign(db: Session, slug: str | None) -> DrawCampaign | No
         return db.scalar(select(DrawCampaign).where(DrawCampaign.slug == slug))
     return db.scalar(
         select(DrawCampaign)
-        .where(DrawCampaign.status.in_(["active", "frozen"]))
+        .where(DrawCampaign.status.in_(["active", "frozen", "review"]))
         .order_by(DrawCampaign.id.desc())
         .limit(1)
     ) or db.scalar(select(DrawCampaign).order_by(DrawCampaign.id.desc()).limit(1))
+
+
+def _pick_weighted_coupon(entries: list[DrawEntry]) -> tuple[DrawEntry, int] | None:
+    """Pick 1 coupon uniformly at random across weighted fill-range entries."""
+    total = sum(e.coupon_count for e in entries)
+    if total <= 0:
+        return None
+    pick = secrets.randbelow(total)
+    acc = 0
+    for e in entries:
+        if pick < acc + e.coupon_count:
+            return e, e.start_no + (pick - acc)
+        acc += e.coupon_count
+    return None
 
 
 # ─── Schemas ──────────────────────────────────────────────────────────────────
@@ -265,6 +314,16 @@ class PrizeInput(BaseModel):
     draw_order: int | None = Field(None, ge=1, le=500)
 
 
+class PrizePresetInput(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    prizes: list[PrizeInput] = Field(..., min_length=1, max_length=200)
+
+
+class ApplyPrizesInput(BaseModel):
+    prizes: list[PrizeInput] = Field(..., min_length=1, max_length=200)
+    replace: bool = False
+
+
 class ExclusionInput(BaseModel):
     phone: str = Field(..., min_length=10, max_length=20)
     label: str | None = Field(None, max_length=100)
@@ -277,6 +336,10 @@ class VoidEntryInput(BaseModel):
 class WinnerClaimUpdateInput(BaseModel):
     claim_status: Literal["pending", "verified", "claimed"]
     claim_notes: str | None = Field(None, max_length=255)
+
+
+class WinnerRerollInput(BaseModel):
+    reason: str | None = Field(None, max_length=255)
 
 
 # ─── PUBLIC Endpoints (No auth, no pump header required) ─────────────────────
@@ -300,14 +363,21 @@ def get_public_campaign(
             .order_by(DrawPrize.draw_order.asc(), DrawPrize.rank.asc())
         ).all()
     )
-    winners = list(
-        db.scalars(
-            select(DrawWinner)
-            .where(DrawWinner.campaign_id == campaign.id)
-            .order_by(DrawWinner.drawn_at.asc(), DrawWinner.id.asc())
-        ).all()
+    # Only expose winners & final pool hash publicly once the owner finalizes.
+    is_published = campaign.status == "completed"
+    winners = (
+        list(
+            db.scalars(
+                select(DrawWinner)
+                .where(DrawWinner.campaign_id == campaign.id)
+                .order_by(DrawWinner.drawn_at.asc(), DrawWinner.id.asc())
+            ).all()
+        )
+        if is_published
+        else []
     )
     prize_map = {p.id: p for p in prizes}
+    winners.sort(key=lambda w: (prize_map[w.prize_id].rank if w.prize_id in prize_map else 9999, w.id))
 
     return {
         "campaign": {
@@ -315,16 +385,16 @@ def get_public_campaign(
             "pump_name": pump.name if pump else None,
             "slug": campaign.slug,
             "status": campaign.status,
-            "start_at": campaign.start_at.isoformat() if campaign.start_at else None,
-            "entry_cutoff_at": campaign.entry_cutoff_at.isoformat() if campaign.entry_cutoff_at else None,
-            "draw_at": campaign.draw_at.isoformat() if campaign.draw_at else None,
-            "drawn_at": campaign.drawn_at.isoformat() if campaign.drawn_at else None,
+            "start_at": _iso_utc(campaign.start_at),
+            "entry_cutoff_at": _iso_utc(campaign.entry_cutoff_at),
+            "draw_at": _iso_utc(campaign.draw_at),
+            "drawn_at": _iso_utc(campaign.drawn_at) if is_published else None,
             "petrol_per_coupon": float(campaign.petrol_per_coupon),
             "diesel_per_coupon": float(campaign.diesel_per_coupon),
             "daily_fill_cap_per_phone": campaign.daily_fill_cap_per_phone,
             "whatsapp_channel_url": campaign.whatsapp_channel_url,
             "rules_text": campaign.rules_text,
-            "pool_hash": campaign.pool_hash,
+            "pool_hash": campaign.pool_hash if campaign.status in ("frozen", "completed") else None,
             "total_entries": total_entries,
             "total_coupons": total_coupons,
             "coupon_min": min((e.start_no for e in _eligible), default=None),
@@ -348,11 +418,84 @@ def get_public_campaign(
                 "prize_title": prize_map[w.prize_id].title if w.prize_id in prize_map else "Prize",
                 "winning_coupon": format_coupon(w.winning_coupon_no),
                 "masked_phone": mask_phone(w.phone),
-                "drawn_at": w.drawn_at.isoformat(),
+                "photo_url": _winner_photo_url(w.photo_url),
+                "drawn_at": _iso_utc(w.drawn_at),
             }
             for w in winners
         ],
     }
+
+
+@router.get("/public/history")
+def get_public_history(
+    slug: str | None = Query(None),
+    limit: int = Query(20, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    current = _resolve_public_campaign(db, slug)
+    stmt = (
+        select(DrawCampaign)
+        .where(DrawCampaign.status == "completed")
+        .order_by(DrawCampaign.drawn_at.desc(), DrawCampaign.id.desc())
+        .limit(limit)
+    )
+    if current is not None:
+        stmt = stmt.where(DrawCampaign.pump_id == current.pump_id)
+
+    completed = list(db.scalars(stmt).all())
+    if not completed:
+        return {"draws": []}
+
+    pump_ids = {c.pump_id for c in completed}
+    pump_map = {
+        p.id: p.name
+        for p in db.scalars(select(Pump).where(Pump.id.in_(pump_ids))).all()
+    }
+    campaign_ids = [c.id for c in completed]
+    prizes_by_camp: dict[int, dict[int, DrawPrize]] = defaultdict(dict)
+    for p in db.scalars(select(DrawPrize).where(DrawPrize.campaign_id.in_(campaign_ids))).all():
+        prizes_by_camp[p.campaign_id][p.id] = p
+
+    winners_by_camp: dict[int, list[DrawWinner]] = defaultdict(list)
+    for w in db.scalars(
+        select(DrawWinner)
+        .where(DrawWinner.campaign_id.in_(campaign_ids))
+        .order_by(DrawWinner.drawn_at.asc(), DrawWinner.id.asc())
+    ).all():
+        winners_by_camp[w.campaign_id].append(w)
+
+    draws = []
+    for c in completed:
+        _elig, _excl, _entry_count, total_coupons = _eligible_totals(db, c.id)
+        p_map = prizes_by_camp.get(c.id, {})
+        camp_winners = sorted(
+            winners_by_camp.get(c.id, []),
+            key=lambda w: (p_map[w.prize_id].rank if w.prize_id in p_map else 9999, w.id),
+        )
+        draws.append(
+            {
+                "name": c.name,
+                "pump_name": pump_map.get(c.pump_id),
+                "slug": c.slug,
+                "drawn_at": _iso_utc(c.drawn_at),
+                "pool_hash": c.pool_hash,
+                "total_coupons": total_coupons,
+                "public_url": f"/public/draw/{c.slug}",
+                "winners": [
+                    {
+                        "prize_uuid": p_map[w.prize_id].uuid if w.prize_id in p_map else None,
+                        "rank": p_map[w.prize_id].rank if w.prize_id in p_map else None,
+                        "prize_title": p_map[w.prize_id].title if w.prize_id in p_map else "Prize",
+                        "winning_coupon": format_coupon(w.winning_coupon_no),
+                        "masked_phone": mask_phone(w.phone),
+                        "photo_url": _winner_photo_url(w.photo_url),
+                        "drawn_at": _iso_utc(w.drawn_at),
+                    }
+                    for w in camp_winners
+                ],
+            }
+        )
+    return {"draws": draws}
 
 
 @router.post("/public/lookup")
@@ -380,7 +523,7 @@ def public_lookup_coupons(
         return {
             "campaign_name": campaign.name,
             "status": campaign.status,
-            "draw_at": campaign.draw_at.isoformat() if campaign.draw_at else None,
+            "draw_at": _iso_utc(campaign.draw_at),
             "total_coupons": 0,
             "ranges": [],
             "excluded": True,
@@ -399,27 +542,28 @@ def public_lookup_coupons(
             .order_by(DrawEntry.id.desc())
         ).all()
     )
-    winner = db.scalar(
-        select(DrawWinner).where(
-            DrawWinner.campaign_id == campaign.id,
-            DrawWinner.phone == phone,
-        )
-    )
     won_prize = None
-    if winner:
-        prize = db.scalar(select(DrawPrize).where(DrawPrize.id == winner.prize_id))
-        won_prize = {
-            "rank": prize.rank if prize else None,
-            "title": prize.title if prize else "Prize",
-            "winning_coupon": format_coupon(winner.winning_coupon_no),
-        }
+    if campaign.status == "completed":
+        winner = db.scalar(
+            select(DrawWinner).where(
+                DrawWinner.campaign_id == campaign.id,
+                DrawWinner.phone == phone,
+            )
+        )
+        if winner:
+            prize = db.scalar(select(DrawPrize).where(DrawPrize.id == winner.prize_id))
+            won_prize = {
+                "rank": prize.rank if prize else None,
+                "title": prize.title if prize else "Prize",
+                "winning_coupon": format_coupon(winner.winning_coupon_no),
+            }
 
     # Returns coupon slips with date/time/fuel/amount (no name or full phone exposed).
     return {
         "campaign_name": campaign.name,
         "masked_phone": mask_phone(phone),
         "status": campaign.status,
-        "draw_at": campaign.draw_at.isoformat() if campaign.draw_at else None,
+        "draw_at": _iso_utc(campaign.draw_at),
         "total_coupons": total,
         "ranges": ranges,
         "excluded": False,
@@ -591,7 +735,7 @@ def list_recent_entries(
             "entered_by_name": r.entered_by_name,
             "voided": r.voided,
             "void_reason": r.void_reason,
-            "created_at": r.created_at.isoformat(),
+            "created_at": _iso_utc(r.created_at),
         }
         for r in rows
     ]
@@ -746,7 +890,7 @@ def create_entry(
         "coupon_range": format_range(entry.start_no, entry.end_no),
         "total_coupons_for_phone": total_for_phone,
         "all_ranges_for_phone": ranges,
-        "created_at": entry.created_at.isoformat(),
+        "created_at": _iso_utc(entry.created_at),
     }
 
 
@@ -765,9 +909,14 @@ def list_campaigns(db: Session = Depends(get_db)):
     result = []
     for c in campaigns:
         _eligible, _excl, entry_count, coupon_count = _eligible_totals(db, c.id)
+        prize_rows = list(
+            db.scalars(select(DrawPrize).where(DrawPrize.campaign_id == c.id)).all()
+        )
         item = _campaign_to_dict(c)
         item["total_entries"] = entry_count
         item["total_coupons"] = coupon_count
+        item["prize_count"] = len(prize_rows)
+        item["total_prize_value"] = sum(float(p.value) for p in prize_rows)
         result.append(item)
     return result
 
@@ -820,10 +969,10 @@ def update_campaign(
 ):
     _require_pump_id()
     campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
-    if campaign.status == "completed":
+    if campaign.status in ("review", "completed"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Completed campaigns cannot be modified.",
+            detail="Campaign is locked for review or already completed.",
         )
 
     updates = data.model_dump(exclude_unset=True)
@@ -835,6 +984,29 @@ def update_campaign(
     db.commit()
     db.refresh(campaign)
     return _campaign_to_dict(campaign)
+
+
+@router.delete(
+    "/campaigns/{campaign_uuid}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def delete_campaign(campaign_uuid: str, db: Session = Depends(get_db)):
+    _require_pump_id()
+    campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
+    photo_paths = [
+        p for p in db.scalars(
+            select(DrawWinner.photo_url).where(
+                DrawWinner.campaign_id == campaign.id,
+                DrawWinner.photo_url.is_not(None),
+            )
+        ).all()
+        if p
+    ]
+    db.delete(campaign)
+    db.commit()
+    for p in photo_paths:
+        _delete_local_storage_file(p)
 
 
 @router.get(
@@ -876,6 +1048,7 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
         ).all()
     )
     prize_map = {p.id: p for p in prizes}
+    winners.sort(key=lambda w: (prize_map[w.prize_id].rank if w.prize_id in prize_map else 9999, w.id))
 
     day_start, day_end = _ist_day_bounds_utc()
     petrol_amount = Decimal("0.00")
@@ -961,10 +1134,11 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
                 "name": w.name,
                 "claim_status": w.claim_status,
                 "claim_notes": w.claim_notes,
-                "drawn_at": w.drawn_at.isoformat(),
-                "claimed_at": w.claimed_at.isoformat() if w.claimed_at else None,
+                "photo_url": _winner_photo_url(w.photo_url),
+                "drawn_at": _iso_utc(w.drawn_at),
+                "claimed_at": _iso_utc(w.claimed_at),
                 "entered_by_name": src.entered_by_name if src else None,
-                "entry_created_at": (_as_utc(src.created_at) or src.created_at).isoformat() if src else None,
+                "entry_created_at": _iso_utc(src.created_at) if src else None,
                 "entry_fuel_type": src.fuel_type if src else None,
                 "entry_amount": float(src.amount) if src else None,
                 "entry_slip_no": f"SLIP-{src.id:04d}" if src else None,
@@ -1034,7 +1208,7 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
                 "entered_by_name": e.entered_by_name,
                 "voided": e.voided,
                 "void_reason": e.void_reason,
-                "created_at": e.created_at.isoformat(),
+                "created_at": _iso_utc(e.created_at),
             }
             for e in all_entries[:200]
         ],
@@ -1117,8 +1291,11 @@ def void_entry(
     if not entry:
         raise HTTPException(status_code=404, detail="Entry not found.")
     campaign = db.scalar(select(DrawCampaign).where(DrawCampaign.id == entry.campaign_id))
-    if campaign and campaign.status == "completed":
-        raise HTTPException(status_code=409, detail="Cannot void entries after draw is completed.")
+    if campaign and campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot void entries while draw is in review or completed.",
+        )
     entry.voided = True
     entry.void_reason = data.reason.strip()
     db.commit()
@@ -1133,8 +1310,8 @@ def void_entry(
 def add_prize(campaign_uuid: str, data: PrizeInput, db: Session = Depends(get_db)):
     pump_id = _require_pump_id()
     campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
-    if campaign.status == "completed":
-        raise HTTPException(status_code=409, detail="Cannot modify prizes after draw.")
+    if campaign.status in ("review", "completed"):
+        raise HTTPException(status_code=409, detail="Cannot modify prizes while draw is in review or completed.")
     prize = DrawPrize(
         pump_id=pump_id,
         campaign_id=campaign.id,
@@ -1155,6 +1332,37 @@ def add_prize(campaign_uuid: str, data: PrizeInput, db: Session = Depends(get_db
     }
 
 
+@router.patch(
+    "/prizes/{prize_uuid}",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def update_prize(prize_uuid: str, data: PrizeInput, db: Session = Depends(get_db)):
+    _require_pump_id()
+    prize = db.scalar(select(DrawPrize).where(DrawPrize.uuid == prize_uuid))
+    if not prize:
+        raise HTTPException(status_code=404, detail="Prize not found.")
+    campaign = db.scalar(select(DrawCampaign).where(DrawCampaign.id == prize.campaign_id))
+    if campaign and campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot edit prizes while draw is in review or completed.",
+        )
+    prize.rank = data.rank
+    prize.title = data.title.strip()
+    prize.value = data.value
+    prize.draw_order = data.draw_order or data.rank
+    db.commit()
+    db.refresh(prize)
+    return {
+        "uuid": prize.uuid,
+        "rank": prize.rank,
+        "title": prize.title,
+        "value": float(prize.value),
+        "draw_order": prize.draw_order,
+        "tds_warning": prize.value > Decimal("10000"),
+    }
+
+
 @router.delete(
     "/prizes/{prize_uuid}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -1166,9 +1374,174 @@ def delete_prize(prize_uuid: str, db: Session = Depends(get_db)):
     if not prize:
         raise HTTPException(status_code=404, detail="Prize not found.")
     campaign = db.scalar(select(DrawCampaign).where(DrawCampaign.id == prize.campaign_id))
-    if campaign and campaign.status == "completed":
-        raise HTTPException(status_code=409, detail="Cannot delete prizes after draw.")
+    if campaign and campaign.status in ("review", "completed"):
+        raise HTTPException(status_code=409, detail="Cannot delete prizes while draw is in review or completed.")
     db.delete(prize)
+    db.commit()
+
+
+def _serialize_preset(item: dict) -> dict:
+    prizes = item.get("prizes") or []
+    return {
+        "id": item["id"],
+        "name": item["name"],
+        "prizes": prizes,
+        "total_winners": len(prizes),
+        "total_value": sum(float(p.get("value", 0)) for p in prizes),
+    }
+
+
+@router.get(
+    "/prize-presets",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def list_prize_presets(db: Session = Depends(get_db)):
+    _require_pump_id()
+    saved = _setting_service.get_setting(db, _PRIZE_PRESETS_KEY) or []
+    return [_serialize_preset(p) for p in saved if isinstance(p, dict) and p.get("id")]
+
+
+@router.post(
+    "/prize-presets",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def create_prize_preset(data: PrizePresetInput, db: Session = Depends(get_db)):
+    _require_pump_id()
+    saved = list(_setting_service.get_setting(db, _PRIZE_PRESETS_KEY) or [])
+    if len(saved) >= 50:
+        raise HTTPException(status_code=400, detail="Maximum 50 prize presets allowed.")
+    preset = {
+        "id": uuid4().hex[:12],
+        "name": data.name.strip(),
+        "prizes": [
+            {
+                "rank": p.rank,
+                "title": p.title.strip(),
+                "value": float(p.value),
+                "draw_order": p.draw_order or p.rank,
+            }
+            for p in sorted(data.prizes, key=lambda x: (x.rank, x.draw_order or x.rank))
+        ],
+    }
+    saved.append(preset)
+    _setting_service.upsert_setting(db, _PRIZE_PRESETS_KEY, saved)
+    return _serialize_preset(preset)
+
+
+@router.patch(
+    "/prize-presets/{preset_id}",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def update_prize_preset(preset_id: str, data: PrizePresetInput, db: Session = Depends(get_db)):
+    _require_pump_id()
+    saved = list(_setting_service.get_setting(db, _PRIZE_PRESETS_KEY) or [])
+    idx = next((i for i, p in enumerate(saved) if p.get("id") == preset_id), None)
+    if idx is None:
+        raise HTTPException(status_code=404, detail="Prize preset not found.")
+    updated = {
+        "id": preset_id,
+        "name": data.name.strip(),
+        "prizes": [
+            {
+                "rank": p.rank,
+                "title": p.title.strip(),
+                "value": float(p.value),
+                "draw_order": p.draw_order or p.rank,
+            }
+            for p in sorted(data.prizes, key=lambda x: (x.rank, x.draw_order or x.rank))
+        ],
+    }
+    saved[idx] = updated
+    _setting_service.upsert_setting(db, _PRIZE_PRESETS_KEY, saved)
+    return _serialize_preset(updated)
+
+
+@router.delete(
+    "/prize-presets/{preset_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def delete_prize_preset(preset_id: str, db: Session = Depends(get_db)):
+    _require_pump_id()
+    saved = list(_setting_service.get_setting(db, _PRIZE_PRESETS_KEY) or [])
+    next_saved = [p for p in saved if p.get("id") != preset_id]
+    if len(next_saved) == len(saved):
+        raise HTTPException(status_code=404, detail="Prize preset not found.")
+    _setting_service.upsert_setting(db, _PRIZE_PRESETS_KEY, next_saved)
+
+
+@router.post(
+    "/campaigns/{campaign_uuid}/apply-prizes",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def apply_campaign_prizes(
+    campaign_uuid: str,
+    data: ApplyPrizesInput,
+    db: Session = Depends(get_db),
+):
+    pump_id = _require_pump_id()
+    campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
+    if campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot modify prizes while draw is in review or completed.",
+        )
+    if data.replace:
+        has_winners = db.scalar(
+            select(DrawWinner.id).where(DrawWinner.campaign_id == campaign.id).limit(1)
+        )
+        if has_winners:
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot replace prizes after winners have been drawn.",
+            )
+        for existing in db.scalars(
+            select(DrawPrize).where(DrawPrize.campaign_id == campaign.id)
+        ).all():
+            db.delete(existing)
+        db.flush()
+
+    created = []
+    for p in data.prizes:
+        row = DrawPrize(
+            pump_id=pump_id,
+            campaign_id=campaign.id,
+            rank=p.rank,
+            title=p.title.strip(),
+            value=p.value,
+            draw_order=p.draw_order or p.rank,
+        )
+        db.add(row)
+        created.append(row)
+    db.commit()
+    return {"added": len(created), "replaced": data.replace}
+
+
+@router.delete(
+    "/campaigns/{campaign_uuid}/prizes",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def clear_campaign_prizes(campaign_uuid: str, db: Session = Depends(get_db)):
+    _require_pump_id()
+    campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
+    if campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot clear prizes while draw is in review or completed.",
+        )
+    has_winners = db.scalar(
+        select(DrawWinner.id).where(DrawWinner.campaign_id == campaign.id).limit(1)
+    )
+    if has_winners:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot clear prizes after winners have been drawn.",
+        )
+    for p in db.scalars(select(DrawPrize).where(DrawPrize.campaign_id == campaign.id)).all():
+        db.delete(p)
     db.commit()
 
 
@@ -1228,8 +1601,11 @@ def delete_exclusion(exclusion_uuid: str, db: Session = Depends(get_db)):
 def freeze_campaign(campaign_uuid: str, db: Session = Depends(get_db)):
     _require_pump_id()
     campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
-    if campaign.status == "completed":
-        raise HTTPException(status_code=409, detail="Campaign is already completed.")
+    if campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=409,
+            detail="Campaign is already drawn or completed.",
+        )
     eligible, excluded, entry_count, total_coupons = _eligible_totals(db, campaign.id)
     campaign.status = "frozen"
     campaign.pool_hash = _compute_pool_hash(eligible, excluded)
@@ -1255,10 +1631,10 @@ def run_lucky_draw(campaign_uuid: str, db: Session = Depends(get_db)):
     )
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found.")
-    if campaign.status == "completed":
+    if campaign.status in ("review", "completed"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Draw has already been completed and locked.",
+            detail="Draw has already been run. Re-roll individual winners or finalize in review.",
         )
 
     prizes = list(
@@ -1303,23 +1679,10 @@ def run_lucky_draw(campaign_uuid: str, db: Session = Depends(get_db)):
         remaining_entries = [
             e for p, rows in phone_entries.items() if p not in won_phones for e in rows
         ]
-        remaining_total = sum(e.coupon_count for e in remaining_entries)
-        if remaining_total <= 0:
+        chosen = _pick_weighted_coupon(remaining_entries)
+        if chosen is None:
             break
-
-        pick = secrets.randbelow(remaining_total)
-        acc = 0
-        chosen_entry: DrawEntry | None = None
-        winning_coupon_no = 0
-        for e in remaining_entries:
-            if pick < acc + e.coupon_count:
-                chosen_entry = e
-                winning_coupon_no = e.start_no + (pick - acc)
-                break
-            acc += e.coupon_count
-
-        if chosen_entry is None:
-            break
+        chosen_entry, winning_coupon_no = chosen
 
         won_phones.add(chosen_entry.phone)
         winner = DrawWinner(
@@ -1335,8 +1698,8 @@ def run_lucky_draw(campaign_uuid: str, db: Session = Depends(get_db)):
         db.add(winner)
         created_winners.append((prize, winner))
 
-    campaign.status = "completed"
-    campaign.drawn_at = now
+    # Stage 1: hold results privately in "review" so owner can verify & re-roll mismatches.
+    campaign.status = "review"
     db.commit()
 
     return {
@@ -1355,6 +1718,149 @@ def run_lucky_draw(campaign_uuid: str, db: Session = Depends(get_db)):
             }
             for p, w in created_winners
         ],
+    }
+
+
+@router.post(
+    "/winners/{winner_uuid}/reroll",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def reroll_winner(
+    winner_uuid: str,
+    data: WinnerRerollInput,
+    db: Session = Depends(get_db),
+):
+    pump_id = _require_pump_id()
+    winner = db.scalar(
+        select(DrawWinner).where(DrawWinner.uuid == winner_uuid).with_for_update()
+    )
+    if not winner:
+        raise HTTPException(status_code=404, detail="Winner not found.")
+
+    campaign = db.scalar(
+        select(DrawCampaign)
+        .where(DrawCampaign.id == winner.campaign_id)
+        .with_for_update()
+    )
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found.")
+    if campaign.status != "review":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Winners can only be re-rolled during private review before finalizing.",
+        )
+
+    prize = db.scalar(select(DrawPrize).where(DrawPrize.id == winner.prize_id))
+    old_phone = winner.phone
+    reason = (data.reason or "").strip() or "Re-rolled during review"
+
+    other_winner_phones = set(
+        db.scalars(
+            select(DrawWinner.phone).where(
+                DrawWinner.campaign_id == campaign.id,
+                DrawWinner.id != winner.id,
+            )
+        ).all()
+    )
+    eligible, excluded, _entry_count, _total_coupons = _eligible_totals(db, campaign.id)
+    remaining_entries = [
+        e
+        for e in eligible
+        if e.phone != old_phone and e.phone not in other_winner_phones
+    ]
+    chosen = _pick_weighted_coupon(remaining_entries)
+    if chosen is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No other eligible participants remain to replace this winner.",
+        )
+    chosen_entry, winning_coupon_no = chosen
+
+    # Disqualify the mismatched phone for this campaign so it cannot win again.
+    if old_phone not in excluded:
+        label = f"Disqualified (#{prize.rank if prize else '?'}): {reason}"[:100]
+        db.add(
+            DrawExcludedPhone(
+                pump_id=pump_id,
+                campaign_id=campaign.id,
+                phone=old_phone,
+                label=label,
+            )
+        )
+        excluded.add(old_phone)
+
+    latest_name = db.scalar(
+        select(DrawEntry.name)
+        .where(
+            DrawEntry.campaign_id == campaign.id,
+            DrawEntry.phone == chosen_entry.phone,
+            DrawEntry.name.is_not(None),
+            DrawEntry.name != "",
+            DrawEntry.voided.is_(False),
+        )
+        .order_by(DrawEntry.id.desc())
+        .limit(1)
+    )
+
+    now = datetime.now(timezone.utc)
+    old_photo = winner.photo_url
+    winner.phone = chosen_entry.phone
+    winner.name = latest_name
+    winner.winning_coupon_no = winning_coupon_no
+    winner.claim_status = "pending"
+    winner.claim_notes = f"Re-rolled ({old_phone}): {reason}"[:255]
+    winner.photo_url = None
+    winner.drawn_at = now
+    campaign.pool_hash = _compute_pool_hash(eligible, excluded)
+    db.commit()
+    _delete_local_storage_file(old_photo)
+
+    return {
+        "uuid": winner.uuid,
+        "disqualified_phone": old_phone,
+        "winning_coupon": format_coupon(winner.winning_coupon_no),
+        "phone": winner.phone,
+        "masked_phone": mask_phone(winner.phone),
+        "name": winner.name,
+        "claim_notes": winner.claim_notes,
+        "pool_hash": campaign.pool_hash,
+    }
+
+
+@router.post(
+    "/campaigns/{campaign_uuid}/finalize",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def finalize_campaign_draw(campaign_uuid: str, db: Session = Depends(get_db)):
+    _require_pump_id()
+    campaign = db.scalar(
+        select(DrawCampaign)
+        .where(DrawCampaign.uuid == campaign_uuid)
+        .with_for_update()
+    )
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found.")
+    if campaign.status == "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Draw is already finalized and live.",
+        )
+    if campaign.status != "review":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Run the draw first to review winners before finalizing.",
+        )
+
+    eligible, excluded, _entry_count, _total_coupons = _eligible_totals(db, campaign.id)
+    now = datetime.now(timezone.utc)
+    campaign.pool_hash = _compute_pool_hash(eligible, excluded)
+    campaign.status = "completed"
+    campaign.drawn_at = now
+    db.commit()
+    return {
+        "status": campaign.status,
+        "drawn_at": now.isoformat(),
+        "pool_hash": campaign.pool_hash,
     }
 
 
@@ -1380,5 +1886,84 @@ def update_winner_claim(
         "uuid": winner.uuid,
         "claim_status": winner.claim_status,
         "claim_notes": winner.claim_notes,
-        "claimed_at": winner.claimed_at.isoformat() if winner.claimed_at else None,
+        "claimed_at": _iso_utc(winner.claimed_at),
     }
+
+
+@router.post(
+    "/winners/{winner_uuid}/photo",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+async def upload_winner_photo(
+    winner_uuid: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    _require_pump_id()
+    winner = db.scalar(select(DrawWinner).where(DrawWinner.uuid == winner_uuid))
+    if not winner:
+        raise HTTPException(status_code=404, detail="Winner not found.")
+
+    if file.content_type not in _ALLOWED_PHOTO_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Only JPG, PNG, and WebP images are supported.",
+        )
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in _ALLOWED_PHOTO_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail="Only .jpg, .jpeg, .png, and .webp files are supported.",
+        )
+
+    raw_bytes = await file.read(_MAX_WINNER_PHOTO_BYTES + 1)
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw_bytes) > _MAX_WINNER_PHOTO_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File too large. Maximum allowed size is 10 MB.",
+        )
+
+    is_jpeg = raw_bytes.startswith(b"\xff\xd8\xff")
+    is_png = raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    is_webp = len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP"
+    if not (is_jpeg or is_png or is_webp):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image file content. Only real JPG, PNG, and WebP images are allowed.",
+        )
+
+    safe_ext = ".png" if is_png else ".webp" if is_webp else ".jpg"
+    content_type = "image/png" if is_png else "image/webp" if is_webp else "image/jpeg"
+    filename = f"draw-winner-{uuid4()}{safe_ext}"
+    stored = storage_service.upload(io.BytesIO(raw_bytes), filename, content_type)
+    # Avoid persisting 7-day expiring presigned URLs for private R2/B2 buckets.
+    to_store = filename if (storage_service._r2_enabled and "X-Amz-Signature" in stored) else stored
+
+    old_photo = winner.photo_url
+    winner.photo_url = to_store
+    db.commit()
+    if old_photo != to_store:
+        _delete_local_storage_file(old_photo)
+
+    return {
+        "uuid": winner.uuid,
+        "photo_url": _winner_photo_url(winner.photo_url),
+    }
+
+
+@router.delete(
+    "/winners/{winner_uuid}/photo",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def delete_winner_photo(winner_uuid: str, db: Session = Depends(get_db)):
+    _require_pump_id()
+    winner = db.scalar(select(DrawWinner).where(DrawWinner.uuid == winner_uuid))
+    if not winner:
+        raise HTTPException(status_code=404, detail="Winner not found.")
+    old_photo = winner.photo_url
+    winner.photo_url = None
+    db.commit()
+    _delete_local_storage_file(old_photo)

@@ -295,6 +295,7 @@ def test_one_person_max_one_prize_and_no_reroll(client, admin_headers):
 
     draw = client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers)
     assert draw.status_code == 200, draw.text
+    assert draw.json()["status"] == "review"
     winners = draw.json()["winners"]
     assert len(winners) == 3
     winner_phones = [w["phone"] for w in winners]
@@ -302,9 +303,35 @@ def test_one_person_max_one_prize_and_no_reroll(client, admin_headers):
     assert len(set(winner_phones)) == 3
     assert set(winner_phones) == {"9829066661", "9829066662", "9829066663"}
 
-    # Cannot re-roll
-    reroll = client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers)
-    assert reroll.status_code == 409
+    # While in private review, public endpoints MUST NOT leak winners!
+    pub_review = client.get(f"{P}/public/current", params={"slug": camp["slug"]})
+    assert pub_review.status_code == 200
+    assert pub_review.json()["campaign"]["status"] == "review"
+    assert pub_review.json()["winners"] == []
+    lookup_review = client.post(
+        f"{P}/public/lookup",
+        json={"phone": winner_phones[0], "slug": camp["slug"]},
+    )
+    assert lookup_review.status_code == 200
+    assert lookup_review.json()["won_prize"] is None
+
+    # Cannot re-run full /draw during review
+    reroll_all = client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers)
+    assert reroll_all.status_code == 409
+
+    # Finalize publishes winners publicly and locks forever
+    fin = client.post(f"{P}/campaigns/{camp['uuid']}/finalize", headers=admin_headers)
+    assert fin.status_code == 200, fin.text
+    assert fin.json()["status"] == "completed"
+
+    # Cannot re-roll or re-finalize after completion
+    assert client.post(
+        f"{P}/winners/{winners[0]['uuid']}/reroll",
+        headers=admin_headers,
+        json={"reason": "Too late"},
+    ).status_code == 409
+    assert client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers).status_code == 409
+    assert client.post(f"{P}/campaigns/{camp['uuid']}/finalize", headers=admin_headers).status_code == 409
 
     # Public current endpoint masks phone and omits name
     pub = client.get(f"{P}/public/current", params={"slug": camp["slug"]})
@@ -322,6 +349,59 @@ def test_one_person_max_one_prize_and_no_reroll(client, admin_headers):
     assert all(w["entered_by_name"] and w["entry_created_at"] and w["entry_slip_no"] for w in admin_winners)
     assert "today_closing_sales" in stats.json()["summary"]
     assert "today_coupon_exceeds_sales" in stats.json()["summary"]
+
+
+def test_reroll_single_winner_disqualifies_old_phone(client, admin_headers):
+    camp = _create_campaign(client, admin_headers, daily_fill_cap_per_phone=0)
+    for phone in ("9829090001", "9829090002", "9829090003"):
+        r = client.post(
+            f"{P}/entries",
+            headers=admin_headers,
+            json={
+                "phone": phone,
+                "fuel_type": "PETROL",
+                "amount": 200,
+                "campaign_uuid": camp["uuid"],
+            },
+        )
+        assert r.status_code == 201
+    pr = client.post(
+        f"{P}/campaigns/{camp['uuid']}/prizes",
+        headers=admin_headers,
+        json={"rank": 1, "title": "Cash Prize", "value": 2000},
+    )
+    assert pr.status_code == 201
+
+    draw = client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers)
+    assert draw.status_code == 200
+    first_winner = draw.json()["winners"][0]
+    old_phone = first_winner["phone"]
+
+    # Re-roll #1 with mismatch reason
+    rr = client.post(
+        f"{P}/winners/{first_winner['uuid']}/reroll",
+        headers=admin_headers,
+        json={"reason": "Staff relative on CCTV"},
+    )
+    assert rr.status_code == 200, rr.text
+    assert rr.json()["disqualified_phone"] == old_phone
+    assert rr.json()["phone"] != old_phone
+
+    # Disqualified phone is now in exclusions
+    stats = client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=admin_headers).json()
+    excl_phones = {x["phone"] for x in stats["exclusions"]}
+    assert old_phone in excl_phones
+
+    # Still hidden publicly until finalize
+    pub_before = client.get(f"{P}/public/current", params={"slug": camp["slug"]}).json()
+    assert pub_before["winners"] == []
+
+    # Finalize exposes the replacement winner publicly
+    fin = client.post(f"{P}/campaigns/{camp['uuid']}/finalize", headers=admin_headers)
+    assert fin.status_code == 200
+    pub_after = client.get(f"{P}/public/current", params={"slug": camp["slug"]}).json()
+    assert len(pub_after["winners"]) == 1
+    assert pub_after["winners"][0]["winning_coupon"] == rr.json()["winning_coupon"]
 
 
 def test_operator_cannot_access_admin_draw_controls(client, admin_headers, operator_headers):
@@ -399,3 +479,199 @@ def test_export_all_customers_csv_exceeds_top_15(client, admin_headers):
     assert len(lines) == 19
     # Formula-injection neutralized
     assert "'=CMD()" in res.text
+
+
+def test_public_history_winner_photo_and_delete_campaign(client, admin_headers, operator_headers):
+    from pathlib import Path
+
+    # Minimal valid 1x1 PNG bytes
+    valid_png = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+        b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    old_camp = _create_campaign(client, admin_headers, name="Old Completed Draw")
+    client.post(
+        f"{P}/campaigns/{old_camp['uuid']}/prizes",
+        headers=admin_headers,
+        json={"rank": 1, "title": "Gold Coin", "value": 2000},
+    )
+    client.post(
+        f"{P}/entries",
+        headers=admin_headers,
+        json={
+            "phone": "9829099901",
+            "name": "Winner One",
+            "fuel_type": "PETROL",
+            "amount": 200,
+            "campaign_uuid": old_camp["uuid"],
+        },
+    )
+    draw_res = client.post(f"{P}/campaigns/{old_camp['uuid']}/draw", headers=admin_headers)
+    assert draw_res.status_code == 200, draw_res.text
+    winner_uuid = draw_res.json()["winners"][0]["uuid"]
+
+    # Operator cannot upload winner photo or delete campaign
+    assert (
+        client.post(
+            f"{P}/winners/{winner_uuid}/photo",
+            headers=operator_headers,
+            files={"file": ("w.png", valid_png, "image/png")},
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"{P}/campaigns/{old_camp['uuid']}", headers=operator_headers).status_code == 403
+
+    # Fake image content rejected
+    bad_up = client.post(
+        f"{P}/winners/{winner_uuid}/photo",
+        headers=admin_headers,
+        files={"file": ("fake.png", b"not-a-real-image", "image/png")},
+    )
+    assert bad_up.status_code == 400
+
+    # Valid PNG uploaded
+    up = client.post(
+        f"{P}/winners/{winner_uuid}/photo",
+        headers=admin_headers,
+        files={"file": ("winner1.png", valid_png, "image/png")},
+    )
+    assert up.status_code == 200, up.text
+    stored_photo = up.json()["photo_url"]
+    assert stored_photo
+
+    # Finalize old draw
+    fin = client.post(f"{P}/campaigns/{old_camp['uuid']}/finalize", headers=admin_headers)
+    assert fin.status_code == 200, fin.text
+
+    # Create a brand-new active campaign — public current switches to the new one...
+    new_camp = _create_campaign(client, admin_headers, name="New Active Draw")
+    cur = client.get(f"{P}/public/current").json()
+    assert cur["campaign"]["slug"] == new_camp["slug"]
+
+    # ...yet previous draw + masked winner + photo remain visible in /public/history!
+    hist = client.get(f"{P}/public/history", params={"slug": new_camp["slug"]})
+    assert hist.status_code == 200, hist.text
+    draws = hist.json()["draws"]
+    old_row = next((d for d in draws if d["slug"] == old_camp["slug"]), None)
+    assert old_row is not None
+    assert len(old_row["winners"]) == 1
+    assert old_row["winners"][0]["masked_phone"] == "******9901"
+    assert "name" not in old_row["winners"][0]
+    assert old_row["winners"][0]["photo_url"] == stored_photo
+
+    # Delete winner photo works
+    del_photo = client.delete(f"{P}/winners/{winner_uuid}/photo", headers=admin_headers)
+    assert del_photo.status_code == 204
+    cur_old = client.get(f"{P}/public/current", params={"slug": old_camp["slug"]}).json()
+    assert cur_old["winners"][0]["photo_url"] is None
+    if stored_photo and not stored_photo.startswith("http"):
+        assert not Path(stored_photo).exists()
+
+    # Re-upload then delete whole campaign (must cascade & remove local photo)
+    up2 = client.post(
+        f"{P}/winners/{winner_uuid}/photo",
+        headers=admin_headers,
+        files={"file": ("winner1b.png", valid_png, "image/png")},
+    )
+    assert up2.status_code == 200
+    stored_photo2 = up2.json()["photo_url"]
+
+    del_camp = client.delete(f"{P}/campaigns/{old_camp['uuid']}", headers=admin_headers)
+    assert del_camp.status_code == 204
+    assert client.get(f"{P}/campaigns/{old_camp['uuid']}/stats", headers=admin_headers).status_code == 404
+    if stored_photo2 and not stored_photo2.startswith("http"):
+        assert not Path(stored_photo2).exists()
+
+    hist_after = client.get(f"{P}/public/history", params={"slug": new_camp["slug"]}).json()["draws"]
+    assert all(d["slug"] != old_camp["slug"] for d in hist_after)
+
+
+def test_prize_presets_and_bulk_apply(client, admin_headers, operator_headers):
+    preset_payload = {
+        "name": "Diwali ₹3,500",
+        "prizes": [
+            {"rank": 1, "title": "1st Prize", "value": 2000},
+            {"rank": 2, "title": "2nd Prize", "value": 1000},
+            {"rank": 3, "title": "3rd Prize", "value": 500},
+        ],
+    }
+    # Operator blocked
+    assert client.post(f"{P}/prize-presets", headers=operator_headers, json=preset_payload).status_code == 403
+    assert client.get(f"{P}/prize-presets", headers=operator_headers).status_code == 403
+
+    created = client.post(f"{P}/prize-presets", headers=admin_headers, json=preset_payload)
+    assert created.status_code == 201, created.text
+    preset = created.json()
+    assert preset["total_winners"] == 3
+    assert preset["total_value"] == 3500.0
+
+    listed = client.get(f"{P}/prize-presets", headers=admin_headers)
+    assert listed.status_code == 200
+    assert any(p["id"] == preset["id"] for p in listed.json())
+
+    camp = _create_campaign(client, admin_headers, name="Preset Target Draw")
+    # Apply preset
+    ap = client.post(
+        f"{P}/campaigns/{camp['uuid']}/apply-prizes",
+        headers=admin_headers,
+        json={"prizes": preset["prizes"], "replace": True},
+    )
+    assert ap.status_code == 201, ap.text
+    assert ap.json()["added"] == 3
+
+    # Append 2 more via bulk range
+    ap2 = client.post(
+        f"{P}/campaigns/{camp['uuid']}/apply-prizes",
+        headers=admin_headers,
+        json={
+            "prizes": [
+                {"rank": 4, "title": "Cash Prize #4", "value": 100},
+                {"rank": 5, "title": "Cash Prize #5", "value": 100},
+            ],
+            "replace": False,
+        },
+    )
+    assert ap2.status_code == 201
+    stats = client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=admin_headers).json()
+    assert len(stats["prizes"]) == 5
+
+    # Campaign list reports prize_count, total_prize_value, created_at
+    c_list = client.get(f"{P}/campaigns", headers=admin_headers).json()
+    row = next(c for c in c_list if c["uuid"] == camp["uuid"])
+    assert row["prize_count"] == 5
+    assert row["total_prize_value"] == 3700.0
+    assert row["created_at"]
+
+    # Edit single prize inline
+    first_prize = stats["prizes"][0]
+    ep = client.patch(
+        f"{P}/prizes/{first_prize['uuid']}",
+        headers=admin_headers,
+        json={"rank": 1, "title": "Bumper Cash", "value": 2500},
+    )
+    assert ep.status_code == 200, ep.text
+    assert ep.json()["title"] == "Bumper Cash"
+    assert ep.json()["value"] == 2500.0
+
+    # Edit preset
+    upd_preset = client.patch(
+        f"{P}/prize-presets/{preset['id']}",
+        headers=admin_headers,
+        json={
+            "name": "Diwali ₹4,000",
+            "prizes": [{"rank": 1, "title": "Grand Prize", "value": 4000}],
+        },
+    )
+    assert upd_preset.status_code == 200, upd_preset.text
+    assert upd_preset.json()["total_value"] == 4000.0
+
+    # Clear all prizes
+    assert client.delete(f"{P}/campaigns/{camp['uuid']}/prizes", headers=admin_headers).status_code == 204
+    assert client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=admin_headers).json()["prizes"] == []
+
+    # Delete preset works
+    assert client.delete(f"{P}/prize-presets/{preset['id']}", headers=admin_headers).status_code == 204
+    listed_after = client.get(f"{P}/prize-presets", headers=admin_headers).json()
+    assert all(p["id"] != preset["id"] for p in listed_after)

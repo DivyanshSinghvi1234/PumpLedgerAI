@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { AlertTriangle, Download, Printer, X } from "lucide-react";
 import type { DrawCampaign, DrawPrize } from "./luckyDrawApi";
+import { formatTierRange, groupPrizesIntoTiers } from "./prizeTiers";
 
 interface LuckyDrawQrModalProps {
   campaign: DrawCampaign;
@@ -71,17 +72,27 @@ export default function LuckyDrawQrModal({
         }) + " IST"
       : "To Be Announced";
 
-    const isFewPrizes = prizes.length > 0 && prizes.length <= 5;
+    const groupedTiers = groupPrizesIntoTiers(prizes);
+    const isFewPrizes = groupedTiers.length > 0 && groupedTiers.length <= 6;
     const prizeRowsHtml =
-      prizes.length > 0
-        ? prizes
-            .map(
-              (p) => `
+      groupedTiers.length > 0
+        ? groupedTiers
+            .map((t) => {
+              const count = t.toRank - t.fromRank + 1;
+              const rightLabel =
+                t.value > 0
+                  ? count > 1
+                    ? `${count} × ₹${t.value.toLocaleString("en-IN")}`
+                    : `₹${t.value.toLocaleString("en-IN")}`
+                  : count > 1
+                    ? `${count} Winners`
+                    : "";
+              return `
           <div class="prize-row ${isFewPrizes ? "prize-row-lg" : ""}">
-            <span>#${p.rank} ${escapeHtml(p.title)}</span>
-            <strong>${p.value > 0 ? `₹${p.value.toLocaleString("en-IN")}` : ""}</strong>
-          </div>`
-            )
+            <span>${formatTierRange(t)} ${escapeHtml(t.title)}</span>
+            <strong>${rightLabel}</strong>
+          </div>`;
+            })
             .join("")
         : `
           <div class="empty-prize-hero">
@@ -153,7 +164,7 @@ export default function LuckyDrawQrModal({
       font-size: ${isLandscape ? "12.5pt" : "10pt"}; font-weight: 800; color: #FBBF24; text-transform: uppercase;
     }
     .prize-grid {
-      display: grid; grid-template-columns: ${prizes.length > 5 && isLandscape ? "1fr 1fr" : "1fr"};
+      display: grid; grid-template-columns: ${groupedTiers.length > 6 && isLandscape ? "1fr 1fr" : "1fr"};
       column-gap: 20px;
     }
     .prize-row {

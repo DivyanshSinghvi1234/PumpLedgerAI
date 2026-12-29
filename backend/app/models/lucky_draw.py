@@ -132,6 +132,7 @@ class DrawWinner(Base, IDMixin, UUIDMixin, TimestampMixin, PumpScopedMixin):
     # "pending" | "verified" | "claimed"
     claim_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     claim_notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    photo_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     drawn_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

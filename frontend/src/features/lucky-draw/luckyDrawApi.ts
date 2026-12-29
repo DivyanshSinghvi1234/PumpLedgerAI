@@ -23,7 +23,19 @@ export interface PublicWinner {
   prize_title: string;
   winning_coupon: string;
   masked_phone: string;
+  photo_url?: string | null;
   drawn_at: string;
+}
+
+export interface PublicPastDraw {
+  name: string;
+  pump_name?: string | null;
+  slug: string;
+  drawn_at: string | null;
+  pool_hash: string | null;
+  total_coupons: number;
+  public_url: string;
+  winners: PublicWinner[];
 }
 
 export interface PublicCampaignPayload {
@@ -31,7 +43,7 @@ export interface PublicCampaignPayload {
     name: string;
     pump_name?: string | null;
     slug: string;
-    status: "active" | "frozen" | "completed";
+    status: "active" | "frozen" | "review" | "completed";
     start_at: string | null;
     entry_cutoff_at: string | null;
     draw_at: string | null;
@@ -82,7 +94,7 @@ export interface DrawCampaign {
   uuid: string;
   name: string;
   slug: string;
-  status: "active" | "frozen" | "completed";
+  status: "active" | "frozen" | "review" | "completed";
   start_at: string | null;
   entry_cutoff_at: string | null;
   draw_at: string | null;
@@ -96,8 +108,11 @@ export interface DrawCampaign {
   rules_text: string | null;
   pool_hash: string | null;
   public_url: string;
+  created_at?: string | null;
   total_entries?: number;
   total_coupons?: number;
+  prize_count?: number;
+  total_prize_value?: number;
 }
 
 export interface CustomerSuggestion {
@@ -132,6 +147,7 @@ export interface AdminWinner {
   name: string | null;
   claim_status: "pending" | "verified" | "claimed";
   claim_notes: string | null;
+  photo_url?: string | null;
   drawn_at: string;
   claimed_at: string | null;
   entered_by_name?: string | null;
@@ -177,6 +193,13 @@ export interface CampaignStats {
 
 export async function fetchPublicCampaign(slug?: string): Promise<PublicCampaignPayload> {
   const { data } = await publicApi.get<PublicCampaignPayload>("/v1/lucky-draw/public/current", {
+    params: slug ? { slug } : undefined,
+  });
+  return data;
+}
+
+export async function fetchPublicHistory(slug?: string): Promise<{ draws: PublicPastDraw[] }> {
+  const { data } = await publicApi.get<{ draws: PublicPastDraw[] }>("/v1/lucky-draw/public/history", {
     params: slug ? { slug } : undefined,
   });
   return data;
@@ -266,6 +289,10 @@ export async function updateCampaign(uuid: string, payload: Partial<DrawCampaign
   return data;
 }
 
+export async function deleteCampaign(uuid: string) {
+  await api.delete(`/v1/lucky-draw/campaigns/${uuid}`);
+}
+
 export async function fetchCampaignStats(uuid: string): Promise<CampaignStats> {
   const { data } = await api.get<CampaignStats>(`/v1/lucky-draw/campaigns/${uuid}/stats`);
   return data;
@@ -281,6 +308,66 @@ export async function addCampaignPrize(
   payload: { rank: number; title: string; value: number; draw_order?: number }
 ) {
   const { data } = await api.post(`/v1/lucky-draw/campaigns/${campaignUuid}/prizes`, payload);
+  return data;
+}
+
+export interface DrawPrizeInput {
+  rank: number;
+  title: string;
+  value: number;
+  draw_order?: number;
+}
+
+export interface PrizePreset {
+  id: string;
+  name: string;
+  prizes: DrawPrizeInput[];
+  total_winners: number;
+  total_value: number;
+}
+
+export async function fetchPrizePresets(): Promise<PrizePreset[]> {
+  const { data } = await api.get<PrizePreset[]>("/v1/lucky-draw/prize-presets");
+  return data;
+}
+
+export async function createPrizePreset(payload: { name: string; prizes: DrawPrizeInput[] }) {
+  const { data } = await api.post<PrizePreset>("/v1/lucky-draw/prize-presets", payload);
+  return data;
+}
+
+export async function updatePrizePreset(
+  presetId: string,
+  payload: { name: string; prizes: DrawPrizeInput[] }
+) {
+  const { data } = await api.patch<PrizePreset>(
+    `/v1/lucky-draw/prize-presets/${presetId}`,
+    payload
+  );
+  return data;
+}
+
+export async function deletePrizePreset(presetId: string) {
+  await api.delete(`/v1/lucky-draw/prize-presets/${presetId}`);
+}
+
+export async function updateCampaignPrize(prizeUuid: string, payload: DrawPrizeInput) {
+  const { data } = await api.patch<DrawPrize>(`/v1/lucky-draw/prizes/${prizeUuid}`, payload);
+  return data;
+}
+
+export async function clearCampaignPrizes(campaignUuid: string) {
+  await api.delete(`/v1/lucky-draw/campaigns/${campaignUuid}/prizes`);
+}
+
+export async function applyCampaignPrizes(
+  campaignUuid: string,
+  payload: { prizes: DrawPrizeInput[]; replace?: boolean }
+) {
+  const { data } = await api.post<{ added: number; replaced: boolean }>(
+    `/v1/lucky-draw/campaigns/${campaignUuid}/apply-prizes`,
+    payload
+  );
   return data;
 }
 
@@ -310,12 +397,37 @@ export async function runCampaignDraw(campaignUuid: string) {
   return data;
 }
 
+export async function rerollCampaignWinner(winnerUuid: string, reason?: string) {
+  const { data } = await api.post(`/v1/lucky-draw/winners/${winnerUuid}/reroll`, {
+    reason: reason?.trim() || null,
+  });
+  return data;
+}
+
+export async function finalizeCampaignDraw(campaignUuid: string) {
+  const { data } = await api.post(`/v1/lucky-draw/campaigns/${campaignUuid}/finalize`);
+  return data;
+}
+
 export async function updateWinnerClaim(
   winnerUuid: string,
   payload: { claim_status: "pending" | "verified" | "claimed"; claim_notes?: string }
 ) {
   const { data } = await api.patch(`/v1/lucky-draw/winners/${winnerUuid}`, payload);
   return data;
+}
+
+export async function uploadWinnerPhoto(winnerUuid: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post(`/v1/lucky-draw/winners/${winnerUuid}/photo`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data as { uuid: string; photo_url: string | null };
+}
+
+export async function deleteWinnerPhoto(winnerUuid: string) {
+  await api.delete(`/v1/lucky-draw/winners/${winnerUuid}/photo`);
 }
 
 export async function downloadAllCustomersCsv(campaignUuid: string, slug: string): Promise<void> {
