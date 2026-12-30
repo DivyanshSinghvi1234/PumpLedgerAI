@@ -348,15 +348,17 @@ export default function VoucherForm({
         ? `${data.remarks ? `${data.remarks.trim()} | ` : ""}Limit override: ${overrideReason.trim()}`
         : data.remarks;
 
-    const { edit_reason, ...rest } = data;
-    const payload = {
+    const { edit_reason, override_credit_limit, ...rest } = data;
+    const payload: CreateVoucherRequest = {
       ...rest,
       remarks: mergedRemarks,
-      override_credit_limit: canOverrideLimit ? Boolean(data.override_credit_limit) : false,
+      ...(!isEditMode && canOverrideLimit && override_credit_limit
+        ? { override_credit_limit: true }
+        : {}),
       customer_uuid: data.customer_uuid || null,
       employee_uuid: data.employee_uuid || null,
       bank_account_uuid:
-        data.payment_mode === "BANK" && data.bank_account_uuid
+        (data.payment_mode === "BANK" || data.payment_mode === "UPI" || data.payment_mode === "CARD" || data.payment_mode === "SPLIT") && data.bank_account_uuid
           ? data.bank_account_uuid
           : null,
     };

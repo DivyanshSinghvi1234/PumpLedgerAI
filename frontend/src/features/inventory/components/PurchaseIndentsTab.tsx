@@ -37,13 +37,13 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   const [selectedIndent, setSelectedIndent] = useState<PurchaseIndent | null>(null);
 
   // Form Fields - Create
-  const [omcCompany, setOmcCompany] = useState<OMCCompany>("IOCL");
-  const [terminalName, setTerminalName] = useState("Koyali Terminal");
+  const [omcCompany, setOmcCompany] = useState<OMCCompany>("BPCL");
+  const [terminalName, setTerminalName] = useState("Kota Depot");
   const [fuelType, setFuelType] = useState<FuelType>("PETROL");
   const [orderedLiters, setOrderedLiters] = useState("");
   const [expectedDate, setExpectedDate] = useState(todayStr);
   const [procurementCost, setProcurementCost] = useState("");
-  const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("CREDIT");
+  const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("BANK");
   const [createBankUuid, setCreateBankUuid] = useState("");
   const [createUpiUuid, setCreateUpiUuid] = useState("");
   const [createRemarks, setCreateRemarks] = useState("");
@@ -399,7 +399,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
               <div className="space-y-1.5">
                 <Label className="text-xs font-bold text-ink-muted">Terminal / Supply Depot</Label>
                 <Input
-                  placeholder="e.g. Koyali Terminal"
+                  placeholder="e.g. Kota Depot"
                   value={terminalName}
                   onChange={(e) => setTerminalName(e.target.value)}
                   className="bg-surface-2 border-hairline text-xs text-ink"
@@ -449,7 +449,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Procurement Rate (₹/L) <span className="font-normal text-ink-subtle">(optional)</span></Label>
+                <Label className="text-xs font-bold text-ink-muted">Purchase Cost (₹/L) <span className="font-normal text-ink-subtle">(optional)</span></Label>
                 <Input
                   type="number"
                   step="0.01"
@@ -458,6 +458,11 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                   onChange={(e) => setProcurementCost(e.target.value)}
                   className="bg-surface-2 border-hairline text-xs text-ink"
                 />
+                {Number(orderedLiters) > 0 && Number(procurementCost) > 0 && (
+                  <p className="text-[11px] font-mono font-semibold text-fuel-amber">
+                    Total: ₹{(Number(orderedLiters) * Number(procurementCost)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </p>
+                )}
               </div>
             </div>
 

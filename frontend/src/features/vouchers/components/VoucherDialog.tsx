@@ -52,9 +52,10 @@ export default function VoucherDialog({
   ) {
     try {
       if (isEditing && voucher) {
+        const { override_credit_limit: _omit, image_path: _img, ...updatePayload } = data;
         await updateMutation.mutateAsync({
           uuid: voucher.uuid,
-          data,
+          data: updatePayload,
           editReason,
         });
       } else {
