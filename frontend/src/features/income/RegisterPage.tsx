@@ -3009,8 +3009,9 @@ export default function RegisterPage() {
                                 {dispPairs.map((pair, pairIdx) => (
                                   <div
                                     key={`disp-pair-${pairIdx}`}
-                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
-                                      }`}
+                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${
+                                      pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
+                                    }`}
                                   >
                                     {pair.map(([dispName, dispNozzles], slotIdx) => {
                                       const rows: (typeof dispNozzles)[] = [];
