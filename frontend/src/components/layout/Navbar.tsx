@@ -8,7 +8,6 @@ import {
   Camera,
   ChevronDown,
   ClipboardCheck,
-  Lock,
   LogOut,
   Search,
   User,
@@ -27,7 +26,6 @@ import PumpSwitcher from "./PumpSwitcher";
 
 interface NavbarProps {
   onOpenCmdK?: () => void;
-  onLockPin?: () => void;
 }
 
 function PumpBrandLogo({ className = "text-[#F97316]" }: { className?: string }) {
@@ -63,7 +61,6 @@ function formatIsoToDisplay(iso: string): string {
 
 export default function Navbar({
   onOpenCmdK,
-  onLockPin,
 }: NavbarProps) {
   const navigate = useNavigate();
   const { user, activePump, hasRole } = useCurrentUser();
@@ -333,22 +330,10 @@ export default function Navbar({
           </div>
 
           <div className="border-t border-[#F3F4F6] pt-2 flex items-center gap-2">
-            {onLockPin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenu(null);
-                  onLockPin();
-                }}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D1D5DB] py-2 font-medium hover:bg-[#F9FAFB] cursor-pointer"
-              >
-                <Lock size={12} /> Lock
-              </button>
-            )}
             <button
               type="button"
               onClick={handleLogout}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FEE2E2] text-[#B91C1C] py-2 font-semibold hover:bg-[#FECACA] cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FEE2E2] text-[#B91C1C] py-2 font-semibold hover:bg-[#FECACA] cursor-pointer"
             >
               <LogOut size={12} /> {t("Logout")}
             </button>

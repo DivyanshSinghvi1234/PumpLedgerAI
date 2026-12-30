@@ -10,7 +10,7 @@ import router from "./routes";
 import { queryClient } from "./lib/queryClient";
 import "./index.css";
 
-// Auto-reload once when a deployed Service Worker replaces an older one on mobile.
+// Auto-check and reload once when a deployed Service Worker replaces an older one on mobile/PWA.
 if ("serviceWorker" in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller);
   let reloaded = false;
@@ -20,6 +20,20 @@ if ("serviceWorker" in navigator) {
       window.location.reload();
     }
   });
+
+  const checkForUpdate = () => {
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => reg?.update())
+      .catch(() => {});
+  };
+
+  // Check whenever the user switches back to the app/tab and periodically while open.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkForUpdate();
+  });
+  window.addEventListener("pageshow", checkForUpdate);
+  window.setInterval(checkForUpdate, 10 * 60 * 1000);
 }
 
 // Prevent mouse-wheel scrolling from silently changing focused number inputs (₹ amounts, litres, rates).

@@ -89,6 +89,21 @@ services:
     buildCommand: npm ci && npx vite build
     staticPublishPath: dist
     headers:
+      - path: /index.html
+        name: Cache-Control
+        value: "no-store, no-cache, must-revalidate, max-age=0"
+      - path: /sw.js
+        name: Cache-Control
+        value: "no-store, no-cache, must-revalidate, max-age=0"
+      - path: /registerSW.js
+        name: Cache-Control
+        value: "no-store, no-cache, must-revalidate, max-age=0"
+      - path: /manifest.webmanifest
+        name: Cache-Control
+        value: "no-store, no-cache, must-revalidate, max-age=0"
+      - path: /assets/*
+        name: Cache-Control
+        value: "public, max-age=31536000, immutable"
       - path: /*
         name: Cache-Control
         value: "no-cache"

@@ -21,7 +21,6 @@ import Sidebar from "../components/layout/Sidebar";
 import Navbar from "../components/layout/Navbar";
 import OfflineBanner from "../components/layout/OfflineBanner";
 import { CommandPalette } from "../components/layout/CommandPalette";
-import { PinLockOverlay } from "../components/layout/PinLockOverlay";
 import { isAuthenticated } from "../features/auth/services/authService";
 import { useCurrentUser } from "../features/auth/hooks/useCurrentUser";
 import { usePreferences } from "@/lib/preferences";
@@ -47,7 +46,6 @@ export default function AppLayout() {
   });
 
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [pinLocked, setPinLocked] = useState(false);
   const [slowServer, setSlowServer] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installDismissed, setInstallDismissed] = useState(
@@ -68,34 +66,13 @@ export default function AppLayout() {
     };
   }, []);
 
-  // 10-minute inactivity auto-lock for PIN Quick-Switch
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const reset = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setPinLocked(true), 10 * 60 * 1000);
-    };
-    const events = ["mousedown", "keydown", "touchstart"];
-    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
-    reset();
-    return () => {
-      clearTimeout(timer);
-      events.forEach((ev) => window.removeEventListener(ev, reset));
-    };
-  }, []);
-
   if (!isAuthenticated()) {
     return <Navigate to="/login" replace />;
   }
 
   return (
     <div className="flex flex-col h-[100dvh] w-full max-w-full bg-[#F5F6F8] dark:bg-canvas overflow-hidden">
-      {!focusMode && (
-        <Navbar
-          onOpenCmdK={() => setCmdOpen(true)}
-          onLockPin={() => setPinLocked(true)}
-        />
-      )}
+      {!focusMode && <Navbar onOpenCmdK={() => setCmdOpen(true)} />}
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {!focusMode && (
@@ -319,7 +296,6 @@ export default function AppLayout() {
       </Dialog>
 
       <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
-      <PinLockOverlay locked={pinLocked} onUnlock={() => setPinLocked(false)} />
     </div>
   );
 }
