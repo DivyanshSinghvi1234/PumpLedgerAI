@@ -212,7 +212,7 @@ export default function VoucherTable({
 
           <TableHead>Status</TableHead>
 
-          <TableHead className="text-nowrap">Saved At</TableHead>
+          <TableHead className="text-nowrap">Bill Date / Saved</TableHead>
 
           <TableHead className="w-20">
             Actions
@@ -285,12 +285,22 @@ export default function VoucherTable({
             </TableCell>
 
             <TableCell className="text-xs text-ink-muted whitespace-nowrap">
-              {voucher.created_at
-                ? new Date(voucher.created_at).toLocaleString("en-GB", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })
-                : "—"}
+              <div className="flex flex-col">
+                <span className="font-semibold text-ink font-mono">
+                  {voucher.invoice_date
+                    ? voucher.invoice_date.split("-").reverse().join("-")
+                    : "—"}
+                </span>
+                <span className="text-[10px] text-ink-subtle">
+                  Saved:{" "}
+                  {voucher.created_at
+                    ? new Date(voucher.created_at).toLocaleString("en-GB", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })
+                    : "—"}
+                </span>
+              </div>
             </TableCell>
 
             <TableCell>
