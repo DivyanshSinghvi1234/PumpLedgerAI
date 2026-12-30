@@ -20,6 +20,7 @@ import {
   Minimize2,
   MoreVertical,
   Pencil,
+  Plus,
   Printer,
   RefreshCw,
   RotateCw,
@@ -100,6 +101,14 @@ export default function RegisterPage() {
   const isOperator = user?.role === "OPERATOR";
   const [editingVoucher, setEditingVoucher] = useState<Voucher | null>(null);
   const [imageVoucher, setImageVoucher] = useState<Voucher | null>(null);
+  const [upiSheetOpen, setUpiSheetOpen] = useState(false);
+  const [newUpiEntryDesc, setNewUpiEntryDesc] = useState("");
+  const [newUpiEntryAmt, setNewUpiEntryAmt] = useState("");
+  const [newUpiEntryAccountUuid, setNewUpiEntryAccountUuid] = useState("");
+  const [newUpiAccName, setNewUpiAccName] = useState("");
+  const [newUpiAccProvider, setNewUpiAccProvider] = useState("PHONEPE");
+  const [newUpiAccId, setNewUpiAccId] = useState("");
+  const [newUpiAccBankUuid, setNewUpiAccBankUuid] = useState("");
   const queryClient = useQueryClient();
   const stationName = activePump?.name || "Shree Petroleum";
 
@@ -190,6 +199,12 @@ export default function RegisterPage() {
   const openingInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const closingInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const netInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const focusAndScroll = (el: HTMLInputElement | null, selectText = false) => {
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (selectText) el.select();
+    el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  };
 
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
@@ -755,7 +770,7 @@ export default function RegisterPage() {
       setLeftCustomerSuggestOpen(false);
       setLeftAmt("");
       invalidateAll();
-      setTimeout(() => leftQtyRef.current?.focus(), 40);
+      setTimeout(() => focusAndScroll(leftQtyRef.current), 40);
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || err?.message || "Could not save entry");
@@ -799,7 +814,7 @@ export default function RegisterPage() {
       setRightDesc("");
       setRightAmt("");
       invalidateAll();
-      setTimeout(() => rightDescRef.current?.focus(), 40);
+      setTimeout(() => focusAndScroll(rightDescRef.current), 40);
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || err?.message || "Could not save entry");
@@ -825,6 +840,65 @@ export default function RegisterPage() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || "Could not remove slip");
+    },
+  });
+
+  const addQuickUpiEntryMutation = useMutation({
+    mutationFn: async () => {
+      const amt = Number(newUpiEntryAmt);
+      if (!amt || amt <= 0) throw new Error("Enter a valid positive UPI amount.");
+      const selectedUpi = upiAccounts?.find((u) => u.uuid === newUpiEntryAccountUuid);
+      const bankUuid =
+        selectedUpi?.bank_account_uuid || settlementBankUuid || undefined;
+      return voucherService.createVoucher({
+        invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
+        invoice_date: date,
+        customer_name:
+          newUpiEntryDesc.trim() ||
+          (selectedUpi ? `${selectedUpi.name} (${selectedUpi.provider})` : "UPI Collection"),
+        fuel_type: leftFuel,
+        quantity_liters: Number((amt / (leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate)).toFixed(2)),
+        rate_per_liter: leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate,
+        total_amount: amt,
+        payment_mode: "UPI",
+        bank_account_uuid: bankUuid,
+        remarks: selectedUpi ? `${selectedUpi.provider}:${selectedUpi.name}` : undefined,
+      });
+    },
+    onSuccess: () => {
+      toast.success("UPI entry added!");
+      setNewUpiEntryDesc("");
+      setNewUpiEntryAmt("");
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not add UPI entry");
+    },
+  });
+
+  const createUpiAccountMutation = useMutation({
+    mutationFn: async () => {
+      const name = newUpiAccName.trim();
+      const bankUuid = newUpiAccBankUuid || bankAccounts?.[0]?.uuid || "";
+      if (!name) throw new Error("Enter a UPI label / handle name.");
+      if (!bankUuid) throw new Error("Select a linked bank account first.");
+      return bankAccountService.createUpiAccount({
+        name,
+        provider: newUpiAccProvider,
+        upi_id: newUpiAccId.trim() || undefined,
+        bank_account_uuid: bankUuid,
+      });
+    },
+    onSuccess: (created) => {
+      toast.success(`Added UPI handle "${created.name}"`);
+      setNewUpiAccName("");
+      setNewUpiAccId("");
+      setNewUpiEntryAccountUuid(created.uuid);
+      queryClient.invalidateQueries({ queryKey: ["upi-accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["upi-collection-summary", date] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not create UPI handle");
     },
   });
 
@@ -1213,8 +1287,29 @@ export default function RegisterPage() {
     totalCashCounted + totalVouchersAndUpi + totalExpensesAmount + cashHome + prevDeposit;
 
   // Map Nozzles using live editable drafts (Opening, Closing, Net)
-  const activeNozzles = nozzleData?.items?.length
-    ? nozzleData.items.map((item, idx) => {
+  // Sort nozzles within each dispenser naturally so idx (Enter order) matches visual N1→N2→N3→N4 order.
+  const orderedNozzleItems = nozzleData?.items?.length
+    ? (() => {
+        const dispOrder: string[] = [];
+        const byDisp = new Map<string, typeof nozzleData.items>();
+        for (const item of nozzleData.items) {
+          const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
+          if (!byDisp.has(dName)) {
+            byDisp.set(dName, []);
+            dispOrder.push(dName);
+          }
+          byDisp.get(dName)!.push(item);
+        }
+        return dispOrder.flatMap((dName) =>
+          [...(byDisp.get(dName) || [])].sort((a, b) =>
+            a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
+          )
+        );
+      })()
+    : [];
+
+  const activeNozzles = orderedNozzleItems.length
+    ? orderedNozzleItems.map((item, idx) => {
       const draftItem = nozzleDrafts[item.nozzle_uuid];
       const openStr = draftItem?.opening ?? String(Number(item.opening_reading) || 0);
       const openNum = Number(openStr) || 0;
@@ -2546,15 +2641,29 @@ export default function RegisterPage() {
                                 </div>
                               </div>
                             ) : row.kind === "UPI_SUMMARY" ? (
-                              <div key={row.uuid} className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                              <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-emerald-800">
                                   UPI
                                 </div>
                                 <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] text-neutral-500">
                                   —
                                 </div>
-                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center min-w-0">
+                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span className="pl-handwritten-strong text-emerald-900 truncate">{row.customer_name}</span>
+                                  {canManageSlips && !isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setNewUpiEntryAccountUuid(leftUpiUuid || upiAccounts?.[0]?.uuid || "");
+                                        setNewUpiAccBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
+                                        setUpiSheetOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-0.5 opacity-80 lg:opacity-0 lg:group-hover:opacity-100 text-emerald-800 hover:text-emerald-950 ml-1 shrink-0 no-print cursor-pointer"
+                                      title="Edit UPI entries or add new UPI"
+                                    >
+                                      <Pencil size={12} />
+                                    </button>
+                                  )}
                                 </div>
                                 <div className="text-right font-bold pr-1 pl-handwritten-strong text-emerald-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
                                   {formatLedgerAmount(row.amount)}
@@ -2631,7 +2740,7 @@ export default function RegisterPage() {
                                     onKeyDown={(e) => {
                                       if (e.key === "Enter") {
                                         e.preventDefault();
-                                        leftParticularsRef.current?.focus();
+                                        focusAndScroll(leftParticularsRef.current);
                                       }
                                     }}
                                     className="w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-center text-[#103F91] placeholder:text-[#103F91]/40 pl-handwritten text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid disabled:opacity-30 select-text"
@@ -2663,7 +2772,7 @@ export default function RegisterPage() {
                                       if (e.key === "Enter") {
                                         e.preventDefault();
                                         setLeftCustomerSuggestOpen(false);
-                                        leftAmtRef.current?.focus();
+                                        focusAndScroll(leftAmtRef.current);
                                       }
                                     }}
                                     className={`w-full h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${leftMode.startsWith("EXP") || leftMode === "LEND_CASH"
@@ -2945,8 +3054,7 @@ export default function RegisterPage() {
                                             e.preventDefault();
                                             const nextEl = openingInputRefs.current[noz.idx + 1];
                                             if (nextEl) {
-                                              nextEl.focus();
-                                              nextEl.select();
+                                              focusAndScroll(nextEl, true);
                                             }
                                           }}
                                           className="w-24 h-7 bg-white/80 rounded border border-[#103F91]/25 px-1 text-right text-[#103F91] outline-none focus:border-[#103F91] pl-handwritten text-[13px] select-text"
@@ -3001,8 +3109,7 @@ export default function RegisterPage() {
                                             e.preventDefault();
                                             const nextEl = closingInputRefs.current[noz.idx + 1];
                                             if (nextEl) {
-                                              nextEl.focus();
-                                              nextEl.select();
+                                              focusAndScroll(nextEl, true);
                                             } else if (!isLocked && !saveReadingsMutation.isPending) {
                                               saveReadingsMutation.mutate();
                                             }
@@ -3037,8 +3144,7 @@ export default function RegisterPage() {
                                             e.preventDefault();
                                             const nextEl = netInputRefs.current[noz.idx + 1];
                                             if (nextEl) {
-                                              nextEl.focus();
-                                              nextEl.select();
+                                              focusAndScroll(nextEl, true);
                                             } else if (!isLocked && !saveReadingsMutation.isPending) {
                                               saveReadingsMutation.mutate();
                                             }
@@ -3138,8 +3244,7 @@ export default function RegisterPage() {
                                                         e.preventDefault();
                                                         const nextEl = closingInputRefs.current[noz.idx + 1];
                                                         if (nextEl) {
-                                                          nextEl.focus();
-                                                          nextEl.select();
+                                                          focusAndScroll(nextEl, true);
                                                         } else if (!isLocked && !saveReadingsMutation.isPending) {
                                                           saveReadingsMutation.mutate();
                                                         }
@@ -3219,8 +3324,7 @@ export default function RegisterPage() {
                                                         e.preventDefault();
                                                         const nextEl = openingInputRefs.current[noz.idx + 1];
                                                         if (nextEl) {
-                                                          nextEl.focus();
-                                                          nextEl.select();
+                                                          focusAndScroll(nextEl, true);
                                                         }
                                                       }}
                                                       className="w-full max-w-[88px] h-4 bg-transparent border-b border-dashed border-[#103F91]/25 text-center text-[#103F91] outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten text-[12px] select-text"
@@ -3265,8 +3369,7 @@ export default function RegisterPage() {
                                                         e.preventDefault();
                                                         const nextEl = netInputRefs.current[noz.idx + 1];
                                                         if (nextEl) {
-                                                          nextEl.focus();
-                                                          nextEl.select();
+                                                          focusAndScroll(nextEl, true);
                                                         } else if (!isLocked && !saveReadingsMutation.isPending) {
                                                           saveReadingsMutation.mutate();
                                                         }
@@ -3401,7 +3504,7 @@ export default function RegisterPage() {
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter") {
                                     e.preventDefault();
-                                    rightAmtRef.current?.focus();
+                                    focusAndScroll(rightAmtRef.current);
                                   }
                                 }}
                                 className={`flex-1 min-w-[120px] h-7 sm:h-4 bg-transparent border-b border-dashed border-[#1C2B4A]/35 text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text ${rightMode === "LEND_CASH"
@@ -4109,6 +4212,171 @@ export default function RegisterPage() {
         imageUrl={invoiceImageUrl(imageVoucher?.image_path)}
         invoiceNumber={imageVoucher?.invoice_number}
       />
+
+      {canManageSlips && (
+        <ResponsiveSheet
+          open={upiSheetOpen}
+          onOpenChange={setUpiSheetOpen}
+          title={`UPI Entries — ${date.split("-").reverse().join("-")}`}
+          dialogClassName="max-w-lg bg-surface-1 p-5 shadow-xl"
+        >
+          <div className="space-y-5 text-sm">
+            {/* Existing UPI vouchers for the day */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                Today&apos;s UPI Entries
+              </h4>
+              {activeVouchers.filter((r) => r.paymentMode === "UPI" || (r.paymentMode === "SPLIT" && Number(r.voucher.upi_amount ?? 0) > 0)).length === 0 ? (
+                <p className="text-xs text-ink-muted">No UPI voucher entries for this date.</p>
+              ) : (
+                <div className="divide-y divide-hairline rounded-lg border border-hairline bg-surface-2/50">
+                  {activeVouchers
+                    .filter((r) => r.paymentMode === "UPI" || (r.paymentMode === "SPLIT" && Number(r.voucher.upi_amount ?? 0) > 0))
+                    .map((r) => (
+                      <div key={r.uuid} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink truncate">{r.customer_name}</p>
+                          <p className="text-[11px] text-ink-muted font-mono">
+                            {r.voucher.remarks || r.paymentMode}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono font-bold text-ink">
+                            {formatCurrency(
+                              r.paymentMode === "SPLIT"
+                                ? Number(r.voucher.upi_amount ?? 0)
+                                : r.amount
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUpiSheetOpen(false);
+                              setEditingVoucher(r.voucher);
+                            }}
+                            className="p-1.5 rounded border border-hairline bg-surface-1 text-ink hover:text-fuel-amber cursor-pointer"
+                            title="Edit UPI entry"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteVoucherMutation.mutate(r.uuid)}
+                            className="p-1.5 rounded border border-hairline bg-surface-1 text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                            title="Delete UPI entry"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            {/* Add another UPI entry for this date */}
+            <div className="space-y-2 border-t border-hairline pt-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                Add New UPI Entry
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input
+                  placeholder="Description (e.g. PhonePe shift)"
+                  value={newUpiEntryDesc}
+                  onChange={(e) => setNewUpiEntryDesc(e.target.value)}
+                  className="text-xs"
+                />
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="Amount (₹)"
+                  value={newUpiEntryAmt}
+                  onChange={(e) => setNewUpiEntryAmt(e.target.value)}
+                  className="text-xs font-mono"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={newUpiEntryAccountUuid}
+                  onChange={(e) => setNewUpiEntryAccountUuid(e.target.value)}
+                  className="flex-1 h-9 rounded-md border border-hairline bg-surface-2 px-2.5 text-xs text-ink"
+                >
+                  <option value="">General / Unassigned UPI</option>
+                  {(upiAccounts ?? []).map((u) => (
+                    <option key={u.uuid} value={u.uuid}>
+                      {u.name} ({u.provider})
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={addQuickUpiEntryMutation.isPending || !newUpiEntryAmt}
+                  onClick={() => addQuickUpiEntryMutation.mutate()}
+                  className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0"
+                >
+                  <Plus size={14} className="mr-1" /> Add
+                </Button>
+              </div>
+            </div>
+
+            {/* Add a new UPI QR / Handle */}
+            <div className="space-y-2 border-t border-hairline pt-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                Create New UPI Account / Handle
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input
+                  placeholder="Label (e.g. Counter PhonePe)"
+                  value={newUpiAccName}
+                  onChange={(e) => setNewUpiAccName(e.target.value)}
+                  className="text-xs"
+                />
+                <select
+                  value={newUpiAccProvider}
+                  onChange={(e) => setNewUpiAccProvider(e.target.value)}
+                  className="h-9 rounded-md border border-hairline bg-surface-2 px-2.5 text-xs text-ink"
+                >
+                  <option value="PHONEPE">PhonePe</option>
+                  <option value="PAYTM">Paytm</option>
+                  <option value="GPAY">Google Pay</option>
+                  <option value="BHIM">BHIM / Other</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input
+                  placeholder="UPI ID (optional)"
+                  value={newUpiAccId}
+                  onChange={(e) => setNewUpiAccId(e.target.value)}
+                  className="text-xs"
+                />
+                <select
+                  value={newUpiAccBankUuid}
+                  onChange={(e) => setNewUpiAccBankUuid(e.target.value)}
+                  className="h-9 rounded-md border border-hairline bg-surface-2 px-2.5 text-xs text-ink"
+                >
+                  <option value="">-- Linked Bank --</option>
+                  {(bankAccounts ?? []).map((b) => (
+                    <option key={b.uuid} value={b.uuid}>
+                      {b.account_name} ({b.bank_name})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={createUpiAccountMutation.isPending || !newUpiAccName.trim()}
+                onClick={() => createUpiAccountMutation.mutate()}
+                className="w-full text-xs font-semibold"
+              >
+                <Plus size={14} className="mr-1" /> Save New UPI Handle
+              </Button>
+            </div>
+          </div>
+        </ResponsiveSheet>
+      )}
     </div>
   );
 }

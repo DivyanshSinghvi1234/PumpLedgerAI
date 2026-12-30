@@ -33,60 +33,94 @@ export function TankGauge({
       : Math.min(100, Math.round((safeStock / safeCap) * 100));
 
   const isLow = currentLiters !== null && pct <= 20;
-  const fillColor = isLow
-    ? "bg-[#B91C1C]"
-    : pct <= 40
-      ? "bg-[#F59E0B]"
-      : "bg-[#15803D]";
+  const upperFuel = fuelLabel.toUpperCase();
+  const barGradient = isLow
+    ? "from-rose-700 via-rose-600 to-red-400"
+    : upperFuel.includes("HSD") || upperFuel.includes("DIESEL")
+      ? "from-amber-700 via-amber-500 to-yellow-300"
+      : upperFuel.includes("XP") || upperFuel.includes("SPEED")
+        ? "from-violet-700 via-purple-500 to-fuchsia-300"
+        : upperFuel.includes("MS") || upperFuel.includes("PETROL")
+          ? "from-blue-700 via-blue-500 to-sky-300"
+          : pct <= 40
+            ? "from-amber-600 via-amber-500 to-yellow-300"
+            : "from-emerald-700 via-emerald-500 to-teal-300";
 
   return (
     <div
       className={cn(
-        "rounded-[14px] border border-[#D1D5DB] bg-white p-4 flex items-stretch gap-4 shadow-2xs",
+        "rounded-[14px] border border-[#D1D5DB] bg-white p-4 flex flex-col gap-3 shadow-2xs",
         className
       )}
     >
-      {/* Vertical tank tube */}
-      <div
-        className="relative w-12 shrink-0 rounded-[12px] border border-[#D1D5DB] bg-[#F5F6F8] overflow-hidden flex flex-col justify-end"
-        aria-label={`${name} fill ${pct}%`}
-      >
-        <div
-          className={cn("w-full transition-all duration-300", fillColor)}
-          style={{ height: `${pct}%` }}
-        />
-        <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-[#111827] drop-shadow-2xs tabular-nums">
-          {currentLiters === null ? "—" : `${pct}%`}
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-base font-bold text-[#111827] truncate">{name}</h3>
+        <span className="rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-xs font-semibold text-[#C2410C] shrink-0">
+          {fuelLabel}
         </span>
       </div>
 
-      {/* Details */}
-      <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-[#111827] truncate">{name}</h3>
-            <span className="rounded-full bg-[#FFF7ED] px-2.5 py-0.5 text-xs font-semibold text-[#C2410C]">
-              {fuelLabel}
-            </span>
-          </div>
+      {/* Animated Cutaway Tank Cylinder (reuses .animate-wave-drift from index.css) */}
+      <div
+        className={cn(
+          "relative h-24 w-full overflow-hidden rounded-2xl border bg-slate-100",
+          isLow ? "border-rose-400" : "border-[#D1D5DB]"
+        )}
+        aria-label={`${name} fill ${pct}%`}
+      >
+        {/* Subtle level ticks */}
+        <div className="pointer-events-none absolute inset-x-0 top-1/4 border-t border-dashed border-slate-400/35" />
+        <div className="pointer-events-none absolute inset-x-0 top-2/4 border-t border-dashed border-slate-400/35" />
+        <div className="pointer-events-none absolute inset-x-0 top-3/4 border-t border-dashed border-slate-400/35" />
 
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <MoneyText value={currentLiters} unit="L" size="kpi" />
-            <span className="text-xs text-[#4B5563] tabular-nums">
-              / {safeCap.toLocaleString("en-IN")} L
-            </span>
-          </div>
+        {/* Liquid fill with drifting wave crest */}
+        <div
+          className={cn(
+            "absolute bottom-0 left-0 right-0 bg-gradient-to-t opacity-90 transition-all duration-700 ease-out",
+            barGradient
+          )}
+          style={{ height: `${pct}%` }}
+        >
+          {pct > 0 && pct < 100 && (
+            <>
+              <div className="animate-wave-drift absolute -top-2 left-0 w-[140%] h-4 rounded-[100%] bg-white/35" />
+              <div
+                className="animate-wave-drift absolute -top-1.5 -left-1/4 w-[140%] h-3 rounded-[100%] bg-white/20"
+                style={{ animationDelay: "-3s" }}
+              />
+            </>
+          )}
+        </div>
 
-          <div className="mt-1 text-sm text-[#4B5563] space-y-0.5">
-            {daysRemaining !== null && daysRemaining !== undefined && (
-              <p className={isLow ? "font-semibold text-[#B91C1C]" : ""}>
-                approx. {Number(daysRemaining).toFixed(1)} days of stock
-              </p>
+        {/* Overlay readout */}
+        <div className="relative z-10 flex h-full flex-col items-center justify-center text-center drop-shadow-xs">
+          <span
+            className={cn(
+              "text-2xl font-black tabular-nums",
+              isLow ? "text-[#B91C1C] animate-pulse" : "text-[#111827]"
             )}
-            {lastDipTime && (
-              <p className="text-xs text-[#4B5563]">Last dip: {lastDipTime}</p>
-            )}
-          </div>
+          >
+            {currentLiters === null ? "—" : `${pct}%`}
+          </span>
+          <span className="text-xs font-bold text-[#111827]/90 tabular-nums">
+            <MoneyText value={currentLiters} unit="L" size="sm" /> /{" "}
+            {safeCap.toLocaleString("en-IN")} L
+          </span>
+        </div>
+      </div>
+
+      {/* Details & Action */}
+      <div className="flex flex-col gap-2">
+        <div className="text-sm text-[#4B5563] space-y-0.5">
+          {daysRemaining !== null && daysRemaining !== undefined && (
+            <p className={isLow ? "font-semibold text-[#B91C1C]" : ""}>
+              approx. {Number(daysRemaining).toFixed(1)} days of stock
+            </p>
+          )}
+          {lastDipTime && (
+            <p className="text-xs text-[#4B5563]">Last dip: {lastDipTime}</p>
+          )}
         </div>
 
         {onOrder && (
