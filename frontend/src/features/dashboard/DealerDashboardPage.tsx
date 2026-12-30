@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   CalendarCheck,
@@ -10,6 +12,11 @@ import {
   Upload,
   Wallet,
 } from "lucide-react";
+
+import { extractApiError } from "@/api/client";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import staffService from "@/features/staff/services/staffService";
+import { getTodayDateString } from "@/lib/utils";
 
 import {
   computeProductAmounts,
@@ -23,10 +30,37 @@ import { MoneyText, StatusBanner } from "@/components/common";
 
 export default function DealerDashboardPage() {
   const [agsOpen, setAgsOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handoverAmount, setHandoverAmount] = useState("");
+  const [handoverExpenses, setHandoverExpenses] = useState("");
+  const [handoverReason, setHandoverReason] = useState("");
 
   const { hasRole } = useCurrentUser();
   const isAdminOrManager = hasRole("ADMIN", "MANAGER");
   const live = useDealerLiveMetrics();
+
+  const { data: myEmployee } = useQuery({
+    queryKey: ["employees", "me"],
+    queryFn: () => staffService.getMyEmployee(),
+    enabled: !isAdminOrManager,
+  });
+
+  const handoverMutation = useMutation({
+    mutationFn: () =>
+      staffService.submitHandover(myEmployee!.uuid, getTodayDateString(), {
+        amount: Number(handoverAmount) || 0,
+        cash_expenses_paid: handoverExpenses ? Number(handoverExpenses) : undefined,
+        cash_expenses_reason: handoverReason.trim() || undefined,
+      }),
+    onSuccess: () => {
+      toast.success("Cash handover sent to manager for confirmation");
+      setHandoverOpen(false);
+      setHandoverAmount("");
+      setHandoverExpenses("");
+      setHandoverReason("");
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not submit handover")),
+  });
 
   const totalSales = live.totalSales;
   const totalPurchase = live.totalPurchase;
@@ -100,6 +134,66 @@ export default function DealerDashboardPage() {
             Stored slips
           </Link>
         </section>
+
+        {myEmployee && (
+          <section className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setHandoverOpen(true)}
+              className="w-full min-h-[56px] rounded-[14px] bg-emerald-600 hover:bg-emerald-700 text-white px-4 flex items-center justify-center gap-2 text-base font-bold cursor-pointer"
+            >
+              <Wallet size={20} /> Hand over cash
+            </button>
+            <Link
+              to={`/dashboard/staff/${myEmployee.uuid}`}
+              className="block text-center text-xs font-semibold text-[#C2410C] hover:underline"
+            >
+              View my daily record &amp; balance →
+            </Link>
+          </section>
+        )}
+
+        <ResponsiveSheet
+          open={handoverOpen}
+          onOpenChange={setHandoverOpen}
+          title="Hand over cash"
+          dialogClassName="max-w-md bg-white p-5"
+        >
+          <div className="space-y-3 text-sm">
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={handoverAmount}
+              onChange={(e) => setHandoverAmount(e.target.value)}
+              placeholder="Cash handed over (₹) *"
+              className="w-full h-12 rounded-xl border border-[#D1D5DB] px-3 font-mono text-base"
+            />
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={handoverExpenses}
+              onChange={(e) => setHandoverExpenses(e.target.value)}
+              placeholder="Cash expenses paid (₹, optional)"
+              className="w-full h-11 rounded-xl border border-[#D1D5DB] px-3 font-mono"
+            />
+            <input
+              value={handoverReason}
+              onChange={(e) => setHandoverReason(e.target.value)}
+              placeholder="Expense reason (optional)"
+              className="w-full h-11 rounded-xl border border-[#D1D5DB] px-3"
+            />
+            <button
+              type="button"
+              disabled={!handoverAmount || handoverMutation.isPending}
+              onClick={() => handoverMutation.mutate()}
+              className="w-full min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-40 cursor-pointer"
+            >
+              {handoverMutation.isPending ? "Submitting..." : "Submit handover"}
+            </button>
+          </div>
+        </ResponsiveSheet>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#111827]">Recent Slips</h2>

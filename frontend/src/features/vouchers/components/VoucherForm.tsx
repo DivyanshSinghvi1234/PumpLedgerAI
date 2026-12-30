@@ -216,6 +216,7 @@ export default function VoucherForm({
       const res = await api.get<{ uuid: string; full_name: string; role: string }[]>("/v1/employees");
       return res.data ?? [];
     },
+    enabled: canOverrideLimit,
     staleTime: 60_000,
   });
   const activeEmployees = employeesRaw ?? [];

@@ -38,6 +38,14 @@ class DayClosingTankDipPreview(BaseModel):
     status: str
 
 
+class DayClosingStaffCashLine(BaseModel):
+    employee_uuid: str
+    full_name: str
+    expected_cash: Decimal
+    counted_cash: Decimal | None = None
+    difference: Decimal | None = None
+
+
 class DayClosingDraftResponse(BaseModel):
     closing_date: date
     already_closed: bool = False
@@ -57,6 +65,7 @@ class DayClosingDraftResponse(BaseModel):
     nozzle_lines: list[DayClosingNozzleLine]
     tank_dips: list[DayClosingTankDipPreview]
     warnings: list[DayClosingWarning]
+    staff_cash_summary: list[DayClosingStaffCashLine] = Field(default_factory=list)
 
 
 class DayClosingCreate(BaseModel):

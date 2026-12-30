@@ -42,7 +42,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   const [fuelType, setFuelType] = useState<FuelType>("PETROL");
   const [orderedLiters, setOrderedLiters] = useState("");
   const [expectedDate, setExpectedDate] = useState(todayStr);
-  const [procurementCost, setProcurementCost] = useState("");
+  const [totalPurchaseCost, setTotalPurchaseCost] = useState("");
   const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("BANK");
   const [createBankUuid, setCreateBankUuid] = useState("");
   const [createUpiUuid, setCreateUpiUuid] = useState("");
@@ -81,7 +81,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
       toast.success("OMC Purchase Indent created successfully!");
       setCreateDialogOpen(false);
       setOrderedLiters("");
-      setProcurementCost("");
+      setTotalPurchaseCost("");
       setCreateRemarks("");
       queryClient.invalidateQueries({ queryKey: ["purchase-indents"] });
     },
@@ -364,14 +364,18 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                 toast.error("Please enter a valid order volume.");
                 return;
               }
-              const cost = procurementCost.trim() ? parseFloat(procurementCost) : undefined;
+              const totalCost = totalPurchaseCost.trim() ? parseFloat(totalPurchaseCost) : undefined;
+              const costPerLiter =
+                totalCost !== undefined && !isNaN(totalCost) && totalCost > 0
+                  ? Number((totalCost / qty).toFixed(4))
+                  : undefined;
               createIndentMutation.mutate({
                 omc_company: omcCompany,
                 terminal_name: terminalName.trim(),
                 fuel_type: fuelType,
                 ordered_liters: qty,
                 expected_delivery_date: expectedDate,
-                procurement_cost_per_liter: cost,
+                procurement_cost_per_liter: costPerLiter,
                 payment_mode: createPaymentMode,
                 bank_account_uuid: createPaymentMode !== "CREDIT" && createBankUuid ? createBankUuid : undefined,
                 remarks: createRemarks.trim() || undefined,
@@ -449,18 +453,18 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Purchase Cost (₹/L) <span className="font-normal text-ink-subtle">(optional)</span></Label>
+                <Label className="text-xs font-bold text-ink-muted">Total Purchasing Cost (₹) <span className="font-normal text-ink-subtle">(optional)</span></Label>
                 <Input
                   type="number"
                   step="0.01"
-                  placeholder="e.g. 88.50"
-                  value={procurementCost}
-                  onChange={(e) => setProcurementCost(e.target.value)}
+                  placeholder="e.g. 1062000"
+                  value={totalPurchaseCost}
+                  onChange={(e) => setTotalPurchaseCost(e.target.value)}
                   className="bg-surface-2 border-hairline text-xs text-ink"
                 />
-                {Number(orderedLiters) > 0 && Number(procurementCost) > 0 && (
+                {Number(orderedLiters) > 0 && Number(totalPurchaseCost) > 0 && (
                   <p className="text-[11px] font-mono font-semibold text-fuel-amber">
-                    Total: ₹{(Number(orderedLiters) * Number(procurementCost)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    Rate: ₹{(Number(totalPurchaseCost) / Number(orderedLiters)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}/L
                   </p>
                 )}
               </div>

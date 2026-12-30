@@ -51,10 +51,10 @@ class VoucherReportRow(BaseModel):
     customer_name: str | None = None
     vehicle_number: str | None = None
 
-    fuel_type: FuelType
+    fuel_type: FuelType | None = None
 
-    quantity_liters: Decimal
-    rate_per_liter: Decimal
+    quantity_liters: Decimal | None = None
+    rate_per_liter: Decimal | None = None
     total_amount: Decimal
 
     payment_mode: PaymentMode

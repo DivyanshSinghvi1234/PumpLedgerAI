@@ -214,6 +214,12 @@ class CAPackService:
             for item in preflight["issues"]:
                 summary_lines.append(f"  - [{item['severity']}] {item['title']} — {item['detail']}")
 
+        from app.services.staff_daily_record_service import StaffDailyRecordService
+
+        staff_head, staff_rows = StaffDailyRecordService().build_all_staff_monthly_csv(
+            db, month_str
+        )
+
         mem = io.BytesIO()
         with zipfile.ZipFile(mem, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("00_preflight_status.txt", "\n".join(summary_lines).encode("utf-8"))
@@ -224,6 +230,10 @@ class CAPackService:
             zf.writestr(
                 "05_pnl_summary.csv",
                 _rows_to_csv_bytes(["Metric", "Value"], pnl_rows),
+            )
+            zf.writestr(
+                "06_staff_monthly_summary.csv",
+                _rows_to_csv_bytes(staff_head, staff_rows),
             )
 
         mem.seek(0)

@@ -34,6 +34,8 @@ class PaymentBase(BaseModel):
 
     bank_account_uuid: UUID | None = None
 
+    employee_uuid: UUID | None = None
+
     payment_date: date
 
 
@@ -92,6 +94,8 @@ class PaymentAllocationCreate(BaseModel):
 
     bank_account_uuid: UUID | None = None
 
+    employee_uuid: UUID | None = None
+
     payment_date: date
 
     reference_number: str | None = Field(
@@ -121,6 +125,8 @@ class VoucherSettleRequest(BaseModel):
     bank_amount: Decimal | None = Field(default=None, ge=0)
 
     bank_account_uuid: UUID | None = None
+
+    employee_uuid: UUID | None = None
 
     payment_date: date
 
@@ -175,6 +181,8 @@ class PaymentResponse(BaseModel):
 
     tally_status: TallyStatus
 
+    employee_uuid: UUID | None = None
+
     model_config = ConfigDict(
         from_attributes=True,
     )
@@ -188,6 +196,7 @@ class PaymentResponse(BaseModel):
         from the related Customer so the response matches the frontend.
         """
         customer = getattr(data, "customer", None)
+        employee = getattr(data, "employee", None)
 
         if customer is None:
             return data
@@ -196,6 +205,7 @@ class PaymentResponse(BaseModel):
             "uuid": data.uuid,
             "customer_uuid": customer.uuid,
             "customer_name": customer.name,
+            "employee_uuid": employee.uuid if employee is not None else None,
             "amount": data.amount,
             "payment_mode": data.payment_mode,
             "cash_amount": getattr(data, "cash_amount", None),

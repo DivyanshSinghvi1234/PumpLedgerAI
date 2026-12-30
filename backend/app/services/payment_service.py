@@ -61,8 +61,20 @@ class PaymentService:
                 str(data.customer_uuid),
             )
 
+        employee_id = None
+        if getattr(data, "employee_uuid", None) is not None:
+            from sqlalchemy import select
+            from app.models.employee import Employee
+            from app.core.exceptions import EmployeeNotFoundError
+
+            emp = db.scalar(select(Employee).where(Employee.uuid == str(data.employee_uuid)))
+            if emp is None:
+                raise EmployeeNotFoundError(str(data.employee_uuid))
+            employee_id = emp.id
+
         payment = Payment(
             customer_id=customer.id,
+            employee_id=employee_id,
             amount=data.amount,
             payment_mode=data.payment_mode,
             cash_amount=data.cash_amount,

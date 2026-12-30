@@ -1203,6 +1203,32 @@ export default function CloseDayWizardPage() {
                   </div>
                 </div>
 
+                {draft?.staff_cash_summary && draft.staff_cash_summary.length > 0 && (
+                  <div className="rounded-[14px] border border-[#D1D5DB] bg-white p-3 space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#4B5563]">
+                      Attendant Cash Check
+                    </p>
+                    <div className="divide-y divide-[#E5E7EB]">
+                      {draft.staff_cash_summary.map((s) => (
+                        <div key={s.employee_uuid} className="py-2 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-[#111827] truncate">{s.full_name}</span>
+                          <div className="flex items-center gap-3 font-mono tabular-nums shrink-0">
+                            <span className="text-[#4B5563]">
+                              Exp: <strong className="text-[#111827]">{formatWholeCurrency(s.expected_cash)}</strong>
+                            </span>
+                            <span className="text-[#4B5563]">
+                              Counted:{" "}
+                              <strong className="text-[#111827]">
+                                {s.counted_cash !== null ? formatWholeCurrency(s.counted_cash) : "Pending"}
+                              </strong>
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {drawerVariance !== null && Math.abs(drawerVariance) <= 50 ? (
                   <StatusBanner tone="good" title="Cash count matches expected cash." />
                 ) : (

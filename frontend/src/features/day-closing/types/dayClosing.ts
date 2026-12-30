@@ -29,6 +29,14 @@ export interface DayClosingWarning {
   message: string;
 }
 
+export interface DayClosingStaffCashLine {
+  employee_uuid: string;
+  full_name: string;
+  expected_cash: number;
+  counted_cash: number | null;
+  difference: number | null;
+}
+
 export interface DayClosingDraftResponse {
   closing_date: string;
   already_closed: boolean;
@@ -48,6 +56,7 @@ export interface DayClosingDraftResponse {
   nozzle_lines: DayClosingNozzleLine[];
   tank_dips: DayClosingTankDipPreview[];
   warnings: DayClosingWarning[];
+  staff_cash_summary?: DayClosingStaffCashLine[];
 }
 
 export interface DayClosingCreate {

@@ -62,6 +62,16 @@ OPERATOR_ALLOWED_ROUTES: set[tuple[str, str]] = {
     ("POST", "/api/v1/compliance/nozzle-test"),
     # Duplicate check helper used when entering slips
     ("GET", "/api/v1/pipeline/check-duplicate"),
+    # Own staff record, handover & exports (route-level self-only check returns 403 for others)
+    ("GET", "/api/v1/employees/me"),
+    ("GET", "/api/v1/employees/{uuid}"),
+    ("GET", "/api/v1/employees/{uuid}/daily-records"),
+    ("GET", "/api/v1/employees/{uuid}/daily-records/history"),
+    ("POST", "/api/v1/employees/{uuid}/daily-records/{record_date}/handover"),
+    ("POST", "/api/v1/employees/{uuid}/daily-records/{record_uuid}/acknowledge"),
+    ("GET", "/api/v1/employees/{uuid}/ledger"),
+    ("GET", "/api/v1/employees/{uuid}/monthly-export.csv"),
+    ("GET", "/api/v1/employees/{uuid}/monthly-export.pdf"),
 }
 
 DUMMY_UUID = "00000000-0000-0000-0000-000000000001"

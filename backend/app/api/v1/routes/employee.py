@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.common.csv_export import csv_streaming_response
 from app.core.dependencies import get_current_user, get_db, require_roles
 from app.core.enums import UserRole
 from app.core.exceptions import (
     DuplicateEmployeeEmailError,
     EmployeeNotFoundError,
 )
+from app.models.employee import Employee
+from app.models.staff_daily_record import StaffDailyRecord
 from app.models.user import User
 from app.schemas.employee import (
     AttendanceRecordResponse,
@@ -30,15 +34,33 @@ from app.schemas.employee import (
     StaffPayrollPayResponse,
     StaffPayrollPreviewResponse,
 )
+from app.schemas.staff_daily import (
+    StaffAcknowledgeRequest,
+    StaffConfirmReceiptRequest,
+    StaffConfirmShortageDeductionRequest,
+    StaffDailyRecordResponse,
+    StaffDailyRecordUpsertRequest,
+    StaffDailyReversalRequest,
+    StaffDailySummaryResponse,
+    StaffHandoverSubmitRequest,
+    StaffMonthlyHistoryResponse,
+    StaffReviewRequest,
+)
 from app.services.employee_service import EmployeeService
+from app.services.staff_daily_record_service import (
+    DayLockedConflictError,
+    StaffDailyRecordService,
+)
 
 router = APIRouter(prefix="/employees", tags=["Employee Management"])
 service = EmployeeService()
+daily_service = StaffDailyRecordService()
 
 
 @router.get(
     "",
     response_model=list[EmployeeResponse],
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
 )
 def list_employees(
     status_filter: str = Query(default="active", alias="status", pattern="^(active|left|all)$"),
@@ -72,6 +94,33 @@ def create_employee(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+
+@router.get(
+    "/me",
+    response_model=EmployeeResponse | None,
+)
+def get_my_employee_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the Employee profile linked to the logged-in user (for My Shift)."""
+    return db.scalar(
+        select(Employee).where(Employee.user_id == current_user.id).limit(1)
+    )
+
+
+@router.get(
+    "/daily-summary",
+    response_model=StaffDailySummaryResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def get_staff_daily_summary(
+    on_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Daily money summary across all staff (used by Staff cards, Day Closing, WhatsApp)."""
+    return daily_service.get_daily_summary(db, on_date or date.today())
 
 
 @router.get(
@@ -271,20 +320,335 @@ def delete_employee(
 
 
 @router.get(
+    "/{uuid}",
+    response_model=EmployeeResponse,
+)
+def get_employee_detail(
+    uuid: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get a single employee profile (attendants can only view their own)."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        return emp
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{uuid}/daily-records",
+    response_model=StaffDailyRecordResponse,
+)
+def get_employee_daily_record(
+    uuid: str,
+    on_date: date | None = Query(default=None),
+    shift_label: str = Query(default="ALL_DAY"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Get the 10-item daily money record (attendants can only view their own)."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        return daily_service.get_for_date(db, emp, on_date or date.today(), shift_label)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{uuid}/daily-records/history",
+    response_model=StaffMonthlyHistoryResponse,
+)
+def get_employee_daily_history(
+    uuid: str,
+    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Month history of daily money records including locked snapshots & reversals."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        return daily_service.get_monthly_history(db, emp, month or date.today().strftime("%Y-%m"))
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.put(
+    "/{uuid}/daily-records/{record_date}",
+    response_model=StaffDailyRecordResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def upsert_employee_daily_record(
+    uuid: str,
+    record_date: date,
+    data: StaffDailyRecordUpsertRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Save typed fields (4, 6, 7, 9). Never overwrites auto fields (1, 2, 3, 5). Blocked when day is locked."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        return daily_service.upsert(db, emp, record_date, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except DayLockedConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/daily-records/{record_date}/handover",
+    response_model=StaffDailyRecordResponse,
+)
+def submit_staff_handover(
+    uuid: str,
+    record_date: date,
+    data: StaffHandoverSubmitRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Attendant presses 'Hand over cash' for self (or MANAGER/ADMIN for any staff)."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        return daily_service.submit_handover(db, emp, record_date, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except DayLockedConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/daily-records/{record_uuid}/confirm-receipt",
+    response_model=StaffDailyRecordResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def confirm_staff_cash_receipt(
+    uuid: str,
+    record_uuid: str,
+    data: StaffConfirmReceiptRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Manager confirms cash received with counted amount. Never auto-assigns shortage."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        rec = db.scalar(
+            select(StaffDailyRecord).where(
+                StaffDailyRecord.uuid == record_uuid,
+                StaffDailyRecord.employee_id == emp.id,
+            )
+        )
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Daily record not found.")
+        return daily_service.confirm_receipt(db, rec, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except DayLockedConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/daily-records/{record_uuid}/review",
+    response_model=StaffDailyRecordResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def review_staff_daily_record(
+    uuid: str,
+    record_uuid: str,
+    data: StaffReviewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Manager adds a review note for the difference."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        rec = db.scalar(
+            select(StaffDailyRecord).where(
+                StaffDailyRecord.uuid == record_uuid,
+                StaffDailyRecord.employee_id == emp.id,
+            )
+        )
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Daily record not found.")
+        return daily_service.add_review(db, rec, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/daily-records/{record_uuid}/acknowledge",
+    response_model=StaffDailyRecordResponse,
+)
+def acknowledge_staff_daily_record(
+    uuid: str,
+    record_uuid: str,
+    data: StaffAcknowledgeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Staff member acknowledges the reviewed difference."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        rec = db.scalar(
+            select(StaffDailyRecord).where(
+                StaffDailyRecord.uuid == record_uuid,
+                StaffDailyRecord.employee_id == emp.id,
+            )
+        )
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Daily record not found.")
+        return daily_service.acknowledge(db, rec, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/daily-records/{record_uuid}/confirm-shortage-deduction",
+    response_model=StaffDailyRecordResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def confirm_shortage_deduction(
+    uuid: str,
+    record_uuid: str,
+    data: StaffConfirmShortageDeductionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Separate explicit manager confirmation before posting SHORTAGE to staff_ledger_entries."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        rec = db.scalar(
+            select(StaffDailyRecord).where(
+                StaffDailyRecord.uuid == record_uuid,
+                StaffDailyRecord.employee_id == emp.id,
+            )
+        )
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Daily record not found.")
+        return daily_service.confirm_shortage_deduction(db, rec, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/daily-records/{record_uuid}/reverse",
+    response_model=StaffDailyRecordResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def reverse_staff_daily_record(
+    uuid: str,
+    record_uuid: str,
+    data: StaffDailyReversalRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Create a reversing/correction entry (required for locked days; keeps history intact)."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        rec = db.scalar(
+            select(StaffDailyRecord).where(
+                StaffDailyRecord.uuid == record_uuid,
+                StaffDailyRecord.employee_id == emp.id,
+            )
+        )
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Daily record not found.")
+        return daily_service.reverse_record(db, rec, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{uuid}/monthly-export.csv",
+)
+def export_employee_monthly_csv(
+    uuid: str,
+    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Export one staff member's monthly daily money records as CSV."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        m = month or date.today().strftime("%Y-%m")
+        header, rows = daily_service.build_monthly_csv(db, emp, m)
+        safe_name = emp.full_name.replace(" ", "_")
+        return csv_streaming_response(f"staff_{safe_name}_{m}.csv", header, rows)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{uuid}/monthly-export.pdf",
+)
+def export_employee_monthly_pdf(
+    uuid: str,
+    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Export one staff member's monthly daily money records as PDF."""
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        m = month or date.today().strftime("%Y-%m")
+        pdf_bytes = daily_service.build_monthly_pdf(db, emp, m)
+        safe_name = emp.full_name.replace(" ", "_")
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="staff_{safe_name}_{m}.pdf"'},
+        )
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
+@router.get(
     "/{uuid}/ledger",
     response_model=StaffLedgerSummaryResponse,
-    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
 )
 def get_employee_ledger(
     uuid: str,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Get an employee's advance/loan/shortage balance and ledger entries."""
+    """Get an employee's advance/loan/shortage balance and ledger entries (attendants can only view their own)."""
     try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
         return service.get_ledger(db, uuid)
     except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
 

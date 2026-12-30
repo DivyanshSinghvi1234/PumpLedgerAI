@@ -58,6 +58,7 @@ const MoneyProfitHubPage = lazyWithRetry(
 );
 const MoreToolsPage = lazyWithRetry(() => import("../features/settings/MoreToolsPage"));
 const StaffPayrollPage = lazyWithRetry(() => import("../features/staff/StaffPayrollPage"));
+const StaffDetailPage = lazyWithRetry(() => import("../features/staff/StaffDetailPage"));
 const ReportsPage = lazyWithRetry(() => import("../features/reports/ReportsPage"));
 
 // Detail & print views linked from within the 5 core pages
@@ -156,6 +157,14 @@ const router = createBrowserRouter([
         element: (
           <SuspenseWrapper>
             <OCRReviewPage />
+          </SuspenseWrapper>
+        ),
+      },
+      {
+        path: "staff/:employeeUuid",
+        element: (
+          <SuspenseWrapper>
+            <StaffDetailPage />
           </SuspenseWrapper>
         ),
       },

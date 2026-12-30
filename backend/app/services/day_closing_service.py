@@ -307,6 +307,21 @@ class DayClosingService:
                 )
             )
 
+        from app.schemas.day_closing import DayClosingStaffCashLine
+        from app.services.staff_daily_record_service import StaffDailyRecordService
+
+        staff_summary = StaffDailyRecordService().get_daily_summary(db, target_date)
+        staff_cash_lines = [
+            DayClosingStaffCashLine(
+                employee_uuid=r.employee_uuid,
+                full_name=r.full_name,
+                expected_cash=r.expected_cash,
+                counted_cash=r.counted_cash,
+                difference=r.difference,
+            )
+            for r in staff_summary.rows
+        ]
+
         return DayClosingDraftResponse(
             closing_date=target_date,
             already_closed=existing is not None and existing.status in ("CLOSED", "LOCKED"),
@@ -326,6 +341,7 @@ class DayClosingService:
             nozzle_lines=nozzle_lines,
             tank_dips=tank_dips,
             warnings=warnings,
+            staff_cash_summary=staff_cash_lines,
         )
 
     def ensure_unbilled_cash_voucher(
@@ -565,6 +581,10 @@ class DayClosingService:
         # Auto-mark shift attendants PRESENT for this closing date
         from app.services.employee_service import EmployeeService
         EmployeeService().sync_attendance_from_shifts(db, payload.closing_date)
+
+        # Freeze per-staff daily money record snapshots on lock
+        from app.services.staff_daily_record_service import StaffDailyRecordService
+        StaffDailyRecordService().snapshot_and_lock_date(db, payload.closing_date)
 
         db.commit()
         db.refresh(closing)

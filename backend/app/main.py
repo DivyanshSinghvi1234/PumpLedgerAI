@@ -283,7 +283,7 @@ app.include_router(
 app.include_router(
     employee_router,
     prefix="/api/v1",
-    dependencies=manager_protected,
+    dependencies=protected,
 )
 app.include_router(
     pump_router,
