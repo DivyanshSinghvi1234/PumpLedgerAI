@@ -54,6 +54,8 @@ export interface Income {
   customer_uuid: string | null;
 
   customer_name: string | null;
+
+  created_at?: string | null;
 }
 
 export interface Pagination {

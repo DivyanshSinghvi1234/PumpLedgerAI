@@ -205,6 +205,12 @@ export default function RegisterPage() {
     if (selectText) el.select();
     el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   };
+  const onDenomEnter = (group: string, idx: number) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const next = document.querySelector<HTMLInputElement>(`input[data-denom-group="${group}"][data-denom-idx="${idx + 1}"]`);
+    focusAndScroll(next, true);
+  };
 
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
@@ -334,6 +340,8 @@ export default function RegisterPage() {
     from_date: date,
     to_date: date,
     page_size: 200,
+    sort_by: "created_at",
+    sort_order: "asc",
   });
 
   const { data: nozzleData, refetch: refetchNozzles } = useQuery({
@@ -1162,7 +1170,15 @@ export default function RegisterPage() {
 
   const totalCashPayments = cashPaymentsForDate.reduce((sum, p) => sum + p.amount, 0);
 
-  const realExpenses = (incomesData?.items ?? [])
+  // Keep exact insertion sequence (income API defaults to id DESC, so reverse as fallback when created_at is absent).
+  const rawIncomesChrono = [...(incomesData?.items ?? [])].reverse().sort((a, b) => {
+    if (a.created_at && b.created_at) {
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    }
+    return 0;
+  });
+
+  const realExpenses = rawIncomesChrono
     .filter((item) => item.kind === "EXPENSE")
     .map((item) => ({
       uuid: item.uuid,
@@ -1174,9 +1190,10 @@ export default function RegisterPage() {
         : `${item.description} (${item.payment_mode})`,
       amount: Number(item.amount ?? 0),
       isLoan: Boolean(item.customer_uuid || item.category === "Customer Loan"),
+      createdAtMs: item.created_at ? new Date(item.created_at).getTime() : null,
     }));
 
-  const realCashOtherIncomes = (incomesData?.items ?? [])
+  const realCashOtherIncomes = rawIncomesChrono
     .filter((item) => item.kind === "INCOME" && item.payment_mode === "CASH")
     .map((item) => ({
       uuid: item.uuid,
@@ -1206,6 +1223,7 @@ export default function RegisterPage() {
       amount: Number(v.total_amount ?? 0),
       isLoan: false,
       voucher: v,
+      createdAtMs: v.created_at ? new Date(v.created_at).getTime() : null,
     }))
     : [];
 
@@ -1229,14 +1247,16 @@ export default function RegisterPage() {
   const totalAutoUpiAmount = autoUpiRows.reduce((sum, item) => sum + item.amount, 0);
   const totalVouchersAndUpi = totalNonUpiVouchers + totalAutoUpiAmount;
 
-  const paymentRank = (mode: string) =>
-    mode === "CREDIT" ? 0 : mode === "CARD" ? 1 : 2;
-  const sortedNonUpiVouchers = [...nonUpiVouchers].sort(
-    (a, b) => paymentRank(a.paymentMode) - paymentRank(b.paymentMode)
-  );
+  // Keep exact insertion sequence across vouchers & expenses (oldest first, newest appended below).
+  const orderedEntryRows = [...nonUpiVouchers, ...realExpenses].sort((a, b) => {
+    if (a.createdAtMs !== null && b.createdAtMs !== null) {
+      return a.createdAtMs - b.createdAtMs;
+    }
+    return 0;
+  });
 
-  // Unified Left-Page pagination across Vouchers + Auto UPI Account Summaries + Expenses
-  const combinedLeftRows = [...sortedNonUpiVouchers, ...autoUpiRows, ...realExpenses];
+  // Unified Left-Page pagination across ordered entries + Auto UPI Account Summaries
+  const combinedLeftRows = [...orderedEntryRows, ...autoUpiRows];
   const totalPages = Math.max(1, Math.ceil(combinedLeftRows.length / ROWS_PER_PAGE));
   const currentPageIndex = Math.min(pageIndex, totalPages - 1);
   const visibleLeftRows = combinedLeftRows.slice(
@@ -2273,7 +2293,7 @@ export default function RegisterPage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  {DENOMINATIONS.map(({ value, key }) => (
+                  {DENOMINATIONS.map(({ value, key }, idx) => (
                     <label
                       key={`mc-note-${key}`}
                       className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-2/60 px-2.5 py-1.5"
@@ -2284,6 +2304,8 @@ export default function RegisterPage() {
                         inputMode="numeric"
                         min={0}
                         disabled={isLocked}
+                        data-denom-group="mobile"
+                        data-denom-idx={idx}
                         value={notes[key] || ""}
                         placeholder="0"
                         onChange={(e) => {
@@ -2291,6 +2313,7 @@ export default function RegisterPage() {
                           setNotes(updated);
                           saveDenominations(updated);
                         }}
+                        onKeyDown={onDenomEnter("mobile", idx)}
                         className="h-9 w-16 font-mono text-sm text-right"
                       />
                     </label>
@@ -2884,7 +2907,7 @@ export default function RegisterPage() {
                           </div>
 
                           <div className="space-y-0.5 sm:space-y-[0px] pl-handwritten">
-                            {DENOMINATIONS.map(({ value, key }) => (
+                            {DENOMINATIONS.map(({ value, key }, idx) => (
                               <div key={key} className="grid grid-cols-[34px_10px_1fr_10px_auto] items-center gap-1 h-7 sm:h-[20px]">
                                 <span className="text-right">{value}</span>
                                 <span className="text-center">×</span>
@@ -2892,6 +2915,8 @@ export default function RegisterPage() {
                                   type="number"
                                   inputMode="numeric"
                                   disabled={isLocked}
+                                  data-denom-group="book"
+                                  data-denom-idx={idx}
                                   value={notes[key] || ""}
                                   placeholder="0"
                                   onChange={(e) => {
@@ -2899,6 +2924,7 @@ export default function RegisterPage() {
                                     setNotes(updated);
                                     saveDenominations(updated);
                                   }}
+                                  onKeyDown={onDenomEnter("book", idx)}
                                   className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-center w-full h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
                                 />
                                 <span className="text-center">=</span>
@@ -3844,7 +3870,7 @@ export default function RegisterPage() {
             {structuredTab === "cash" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {DENOMINATIONS.map(({ value, key }) => (
+                  {DENOMINATIONS.map(({ value, key }, idx) => (
                     <label
                       key={`fc-${key}`}
                       className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-2/60 px-2.5 py-1.5"
@@ -3855,6 +3881,8 @@ export default function RegisterPage() {
                         inputMode="numeric"
                         min={0}
                         disabled={isLocked}
+                        data-denom-group="structured"
+                        data-denom-idx={idx}
                         value={notes[key] || ""}
                         placeholder="0"
                         onChange={(e) => {
@@ -3862,6 +3890,7 @@ export default function RegisterPage() {
                           setNotes(updated);
                           saveDenominations(updated);
                         }}
+                        onKeyDown={onDenomEnter("structured", idx)}
                         className="h-7 w-16 font-mono text-xs text-right"
                       />
                     </label>

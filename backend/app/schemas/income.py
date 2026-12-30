@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -74,6 +74,7 @@ class IncomeResponse(IncomeBase):
     customer_name: str | None = None
     employee_uuid: UUID | None = None
     employee_name: str | None = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -108,6 +109,7 @@ class IncomeResponse(IncomeBase):
             "customer_name": customer.name if customer else None,
             "employee_uuid": employee.uuid if employee else None,
             "employee_name": employee.full_name if employee else None,
+            "created_at": getattr(data, "created_at", None),
         }
 
 

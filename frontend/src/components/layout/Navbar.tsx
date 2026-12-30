@@ -413,10 +413,23 @@ export default function Navbar({
                 <input
                   type="number"
                   min="0"
+                  data-nav-denom={d.k}
                   value={calcNotes[d.k]}
                   onChange={(e) =>
                     setCalcNotes((p) => ({ ...p, [d.k]: Number(e.target.value) || 0 }))
                   }
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    const inputs = Array.from(
+                      document.querySelectorAll<HTMLInputElement>("input[data-nav-denom]")
+                    );
+                    const next = inputs[inputs.indexOf(e.currentTarget) + 1];
+                    if (next) {
+                      next.focus();
+                      next.select();
+                    }
+                  }}
                   className="w-full rounded border border-[#D1D5DB] bg-[#F9FAFB] px-1.5 py-1 font-mono"
                 />
               </div>
