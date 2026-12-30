@@ -285,22 +285,49 @@ export default function VoucherTable({
             </TableCell>
 
             <TableCell className="text-xs text-ink-muted whitespace-nowrap">
-              <div className="flex flex-col">
-                <span className="font-semibold text-ink font-mono">
-                  {voucher.invoice_date
-                    ? voucher.invoice_date.split("-").reverse().join("-")
-                    : "—"}
-                </span>
-                <span className="text-[10px] text-ink-subtle">
-                  Saved:{" "}
-                  {voucher.created_at
-                    ? new Date(voucher.created_at).toLocaleString("en-GB", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })
-                    : "—"}
-                </span>
-              </div>
+              {(() => {
+                const savedLocalDate = voucher.created_at
+                  ? (() => {
+                      const d = new Date(voucher.created_at);
+                      const y = d.getFullYear();
+                      const m = String(d.getMonth() + 1).padStart(2, "0");
+                      const day = String(d.getDate()).padStart(2, "0");
+                      return `${y}-${m}-${day}`;
+                    })()
+                  : null;
+                const dateDiffers =
+                  Boolean(voucher.invoice_date) &&
+                  Boolean(savedLocalDate) &&
+                  voucher.invoice_date !== savedLocalDate;
+                return (
+                  <div className="flex flex-col">
+                    <span
+                      className={`font-semibold font-mono ${
+                        dateDiffers ? "text-amber-600 dark:text-amber-400" : "text-ink"
+                      }`}
+                      title={
+                        dateDiffers
+                          ? "Bill date differs from the day this slip was saved"
+                          : undefined
+                      }
+                    >
+                      {dateDiffers ? "⚠️ " : ""}
+                      {voucher.invoice_date
+                        ? voucher.invoice_date.split("-").reverse().join("-")
+                        : "—"}
+                    </span>
+                    <span className="text-[10px] text-ink-subtle">
+                      Saved:{" "}
+                      {voucher.created_at
+                        ? new Date(voucher.created_at).toLocaleString("en-GB", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })
+                        : "—"}
+                    </span>
+                  </div>
+                );
+              })()}
             </TableCell>
 
             <TableCell>

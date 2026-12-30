@@ -39,4 +39,5 @@ class FuelDispenser(
         "Nozzle",
         back_populates="dispenser",
         cascade="all, delete-orphan",
+        order_by="Nozzle.id",
     )

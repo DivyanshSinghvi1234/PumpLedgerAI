@@ -1269,6 +1269,9 @@ export default function RegisterPage() {
     }
     groupedDispensers[item.dispenser_name].push(item);
   });
+  Object.values(groupedDispensers).forEach((list) =>
+    list.sort((a, b) => a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true }))
+  );
 
   const rawSalesByFuel: Record<string, number> = { DIESEL: 0, PETROL: 0, SPEED: 0 };
   const nozzleTestingByFuel: Record<string, number> = { DIESEL: 0, PETROL: 0, SPEED: 0 };

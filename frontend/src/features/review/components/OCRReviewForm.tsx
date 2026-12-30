@@ -494,6 +494,20 @@ export default function OCRReviewForm({
             }
           />
           <FieldError field="invoice_date" />
+          {formData.invoice_date && formData.invoice_date !== getTodayDateString() && (
+            <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+              <span>
+                ⚠️ OCR read <strong>{formData.invoice_date.split("-").reverse().join("-")}</strong> (not today)
+              </span>
+              <button
+                type="button"
+                onClick={() => updateField("invoice_date", getTodayDateString())}
+                className="shrink-0 font-bold underline cursor-pointer"
+              >
+                Use today
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="sm:col-span-2 space-y-4">
