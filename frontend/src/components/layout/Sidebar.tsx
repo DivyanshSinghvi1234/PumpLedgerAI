@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import {
   BarChart2,
+  BookOpen,
   Camera,
   ClipboardCheck,
   Fuel,
@@ -34,6 +35,12 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
     title: "Today's Closing",
     path: "/dashboard/day-closing",
     icon: ClipboardCheck,
+    allowedRoles: ["ADMIN", "MANAGER"],
+  },
+  {
+    title: "Register Book",
+    path: "/dashboard/register",
+    icon: BookOpen,
     allowedRoles: ["ADMIN", "MANAGER"],
   },
   {

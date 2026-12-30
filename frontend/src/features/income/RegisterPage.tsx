@@ -99,9 +99,7 @@ export default function RegisterPage() {
   const [isFlipping, setIsFlipping] = useState(false);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [mobileBookView, setMobileBookView] = useState<"cards" | "right" | "left" | "book">(() =>
-    typeof window !== "undefined" && window.innerWidth < 768 ? "cards" : "book"
-  );
+  const [mobileBookView, setMobileBookView] = useState<"cards" | "right" | "left" | "book">("book");
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [isBookFullscreen, setIsBookFullscreen] = useState(false);
   const [isRegisterMinimized, setIsRegisterMinimized] = useState(false);
@@ -1897,6 +1895,13 @@ export default function RegisterPage() {
                     </button>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileBookView("book")}
+                  className="shrink-0 min-h-[44px] rounded-xl border border-amber-900/30 bg-[#F7F1E3] px-2.5 text-xs font-bold text-[#A33A32] cursor-pointer"
+                >
+                  Book View
+                </button>
               </div>
 
               {/* Card 1: Nozzles & Meter Readings */}
