@@ -44,24 +44,32 @@ export default function UploadPage() {
   const [cameraLoading, setCameraLoading] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [shutterFlash, setShutterFlash] = useState(false);
+  const [captureNotice, setCaptureNotice] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       stopCamera();
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleFiles(files: Iterable<File>) {
+  async function handleFiles(files: Iterable<File>, keepCameraOpen = false) {
     const incoming = Array.from(files).filter((file) => file.type.startsWith("image/"));
-    const remaining = MAX_BATCH_SIZE - images.length;
 
     if (incoming.length === 0) {
       setError("Please select image files.");
       return;
     }
+
+    const currentCount = images.length;
+    const remaining = MAX_BATCH_SIZE - currentCount;
     if (remaining <= 0) {
       setError(`You can scan up to ${MAX_BATCH_SIZE} images at a time.`);
+      if (!keepCameraOpen) stopCamera();
       return;
     }
 
@@ -73,9 +81,17 @@ export default function UploadPage() {
         quality: await checkSlipImageQuality(file),
       }))
     );
-    setImages((current) => [...current, ...evaluated]);
+    const newTotal = currentCount + evaluated.length;
+    setImages((current) => [...current, ...evaluated].slice(0, MAX_BATCH_SIZE));
     setError("");
-    stopCamera();
+
+    if (keepCameraOpen && newTotal < MAX_BATCH_SIZE) {
+      setCaptureNotice(`✓ Photo #${newTotal} saved`);
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = window.setTimeout(() => setCaptureNotice(null), 1600);
+    } else {
+      stopCamera();
+    }
 
     if (incoming.length > remaining) {
       setError(
@@ -147,21 +163,39 @@ export default function UploadPage() {
   function captureSnapshot() {
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (!video || !canvas) return;
+    if (!video || !canvas || capturing) return;
+    if (!video.videoWidth || !video.videoHeight) return;
+
+    setCapturing(true);
+    // Immediate visual shutter flash + gentle phone vibration feedback.
+    setShutterFlash(true);
+    window.setTimeout(() => setShutterFlash(false), 160);
+    try {
+      navigator.vibrate?.(40);
+    } catch {
+      // ignore if vibration is unsupported
+    }
 
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) {
+      setCapturing(false);
+      return;
+    }
     ctx.drawImage(video, 0, 0);
 
     canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const file = new File([blob], `capture-${Date.now()}.jpg`, {
-          type: "image/jpeg",
-        });
-        void handleFiles([file]);
+      async (blob) => {
+        try {
+          if (!blob) return;
+          const file = new File([blob], `capture-${Date.now()}.jpg`, {
+            type: "image/jpeg",
+          });
+          await handleFiles([file], true);
+        } finally {
+          setCapturing(false);
+        }
       },
       "image/jpeg",
       0.92
@@ -264,9 +298,18 @@ export default function UploadPage() {
       {/* Full-Screen Slip-Framed Camera Overlay */}
       {cameraStream && (
         <div className="fixed inset-0 z-50 bg-black text-white flex flex-col justify-between">
-          <div className="flex items-center justify-between px-4 py-3 bg-black/70">
-            <span className="text-base font-bold">Keep slip inside the orange frame</span>
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 bg-black/75">
+            <div className="min-w-0">
+              <span className="text-sm sm:text-base font-bold block truncate">
+                Keep slip inside the orange frame
+              </span>
+              {images.length > 0 && (
+                <span className="inline-flex items-center gap-1 mt-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                  ✓ {images.length} / {MAX_BATCH_SIZE} photo{images.length === 1 ? "" : "s"} captured
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
               {torchSupported && (
                 <button
                   type="button"
@@ -277,7 +320,7 @@ export default function UploadPage() {
                     }`}
                 >
                   <Flashlight size={18} />
-                  <span>Torch</span>
+                  <span className="hidden sm:inline">Torch</span>
                 </button>
               )}
               <button
@@ -303,17 +346,64 @@ export default function UploadPage() {
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-8 sm:inset-x-auto sm:w-[340px] top-8 bottom-8 rounded-2xl border-2 border-[#F97316] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
             />
+            {/* White shutter flash */}
+            {shutterFlash && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-white/85 transition-opacity duration-150"
+              />
+            )}
+            {/* Floating capture confirmation pill */}
+            {captureNotice && (
+              <div className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-4 py-1.5 text-sm font-bold text-white shadow-lg">
+                {captureNotice}
+              </div>
+            )}
           </div>
 
-          <div className="p-4 bg-black/80 flex items-center justify-center">
-            <BigButton
-              variant="primary"
-              onClick={captureSnapshot}
-              icon={<Camera size={22} />}
-              className="w-full max-w-sm"
-            >
-              Capture Photo
-            </BigButton>
+          <div className="p-3 sm:p-4 bg-black/85 space-y-2.5">
+            {images.length > 0 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {images.map((img, i) => (
+                  <div
+                    key={img.preview}
+                    className={`relative shrink-0 h-14 w-12 rounded-lg overflow-hidden border-2 ${
+                      img.quality && !img.quality.ok ? "border-amber-400" : "border-emerald-400"
+                    }`}
+                  >
+                    <img
+                      src={img.preview}
+                      alt={`Captured ${i + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute bottom-0 inset-x-0 bg-black/70 text-[9px] font-bold text-center text-white">
+                      #{i + 1}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2.5 max-w-md mx-auto">
+              <BigButton
+                variant="primary"
+                onClick={captureSnapshot}
+                loading={capturing}
+                disabled={images.length >= MAX_BATCH_SIZE}
+                icon={<Camera size={22} />}
+                className="flex-1"
+              >
+                {capturing ? "Saving..." : "Capture Photo"}
+              </BigButton>
+              {images.length > 0 && (
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="min-h-[52px] shrink-0 rounded-[14px] bg-emerald-600 hover:bg-emerald-700 px-4 text-sm font-bold text-white cursor-pointer"
+                >
+                  Done ({images.length})
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

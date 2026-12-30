@@ -219,23 +219,34 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
   });
 
   const createDeliveryMutation = useMutation({
-    mutationFn: (data: {
-      tank_uuid: string;
-      delivery_date: string;
-      quantity_liters: number;
-      invoice_number?: string;
-      supplier_name?: string;
-      procurement_rate?: number;
-      density?: number;
-      remarks?: string;
-      payment_mode?: string;
-      bank_account_uuid?: string;
-      ignore_capacity?: boolean;
-      dip_before_liters?: number;
-      dip_after_liters?: number;
-    }) => inventoryService.createDelivery(data),
-    onSuccess: () => {
-      toast.success("Tanker unload & stock entry saved!");
+    mutationFn: async (
+      items: {
+        tank_uuid: string;
+        delivery_date: string;
+        quantity_liters: number;
+        invoice_number?: string;
+        supplier_name?: string;
+        procurement_rate?: number;
+        density?: number;
+        remarks?: string;
+        payment_mode?: string;
+        bank_account_uuid?: string;
+        ignore_capacity?: boolean;
+        dip_before_liters?: number;
+        dip_after_liters?: number;
+      }[]
+    ) => {
+      for (const item of items) {
+        await inventoryService.createDelivery(item);
+      }
+      return items.length;
+    },
+    onSuccess: (count) => {
+      toast.success(
+        count > 1
+          ? `Tanker split saved across ${count} tanks!`
+          : "Tanker unload & stock entry saved!"
+      );
       queryClient.invalidateQueries({ queryKey: ["tank-deliveries"] });
       queryClient.invalidateQueries({ queryKey: ["tanks"] });
       queryClient.invalidateQueries({ queryKey: ["tank-forecasts"] });
@@ -1518,21 +1529,39 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
         initialTankUuid={stockTank?.uuid}
         loading={createDeliveryMutation.isPending}
         onSubmit={(payload) => {
-          createDeliveryMutation.mutate({
-            tank_uuid: payload.tankUuid,
+          const base = {
             delivery_date: payload.deliveryDate,
-            quantity_liters: payload.quantityLiters,
             invoice_number: payload.invoiceNumber || undefined,
             supplier_name: payload.supplierName || undefined,
-            procurement_rate: payload.procurementRate,
             density: payload.observedDensity15c,
-            remarks: payload.remarks || undefined,
             payment_mode: payload.paymentMode,
             bank_account_uuid: payload.bankAccountUuid,
             ignore_capacity: payload.ignoreCapacity,
-            dip_before_liters: payload.dipBeforeLiters,
-            dip_after_liters: payload.dipAfterLiters,
-          });
+          };
+          if (payload.splits && payload.splits.length > 1) {
+            const totalL = payload.splits.reduce((sum, s) => sum + s.quantityLiters, 0);
+            createDeliveryMutation.mutate(
+              payload.splits.map((s, idx) => ({
+                ...base,
+                tank_uuid: s.tankUuid,
+                quantity_liters: s.quantityLiters,
+                procurement_rate: s.procurementRate,
+                remarks: `[Split ${idx + 1}/${payload.splits!.length}: ${s.quantityLiters}L of ${totalL}L] ${payload.remarks || ""}`.trim(),
+              }))
+            );
+          } else {
+            createDeliveryMutation.mutate([
+              {
+                ...base,
+                tank_uuid: payload.tankUuid,
+                quantity_liters: payload.quantityLiters,
+                procurement_rate: payload.procurementRate,
+                remarks: payload.remarks || undefined,
+                dip_before_liters: payload.dipBeforeLiters,
+                dip_after_liters: payload.dipAfterLiters,
+              },
+            ]);
+          }
         }}
       />
 

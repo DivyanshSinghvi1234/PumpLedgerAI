@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, CheckCircle2, PhoneCall, ShieldCheck, Truck, XCircle } from "lucide-react";
+import { Camera, CheckCircle2, PhoneCall, Plus, ShieldCheck, Trash2, Truck, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BigButton } from "@/components/common/BigButton";
 import { StatusBanner } from "@/components/common/StatusBanner";
@@ -8,6 +8,12 @@ import UpiAccountSelect from "@/components/common/UpiAccountSelect";
 import { getTodayDateString } from "@/lib/utils";
 import type { FuelTank, PurchaseIndent } from "../types";
 import { evaluateDensityDiff } from "../utils/tankHelpers";
+
+export interface TankerSplitItem {
+  tankUuid: string;
+  quantityLiters: number;
+  procurementRate?: number;
+}
 
 export interface TankerChecklistSubmitPayload {
   tankUuid: string;
@@ -24,6 +30,7 @@ export interface TankerChecklistSubmitPayload {
   bankAccountUuid?: string;
   ignoreCapacity: boolean;
   remarks: string;
+  splits?: TankerSplitItem[];
 }
 
 interface Props {
@@ -93,11 +100,15 @@ function CheckRow({
           </button>
           {onPhotoPick && (
             <label
-              className="min-h-[42px] px-2.5 rounded-[10px] border border-[#D1D5DB] bg-white text-xs font-semibold text-[#4B5563] hover:bg-[#FFF7ED] flex items-center gap-1 cursor-pointer"
-              title="Attach photo"
+              className={`min-h-[42px] px-2.5 rounded-[10px] border text-xs font-bold flex items-center gap-1 cursor-pointer ${
+                photoName
+                  ? "border-[#15803D] bg-[#DCFCE7] text-[#15803D]"
+                  : "border-[#D1D5DB] bg-white text-[#4B5563] hover:bg-[#FFF7ED]"
+              }`}
+              title={photoName ? `Attached: ${photoName}` : "Attach photo"}
             >
-              <Camera size={14} />
-              <span className="hidden sm:inline">{photoName ? "✓" : "Photo"}</span>
+              {photoName ? <CheckCircle2 size={14} /> : <Camera size={14} />}
+              <span>{photoName ? "Saved" : "Photo"}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -105,6 +116,7 @@ function CheckRow({
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = "";
                   if (file) onPhotoPick(file.name);
                 }}
               />
@@ -141,6 +153,7 @@ export default function TankerChecklistModal({
   const [bankUuid, setBankUuid] = useState("");
   const [upiUuid, setUpiUuid] = useState("");
   const [ignoreCapacity, setIgnoreCapacity] = useState(false);
+  const [extraSplits, setExtraSplits] = useState<{ tankUuid: string; quantityLiters: string }[]>([]);
 
   // MDG 2024 Guided Safety & Quality Checklist
   const [sealMatch, setSealMatch] = useState<CheckState>("PENDING");
@@ -180,6 +193,7 @@ export default function TankerChecklistModal({
     setBankUuid("");
     setUpiUuid("");
     setIgnoreCapacity(false);
+    setExtraSplits([]);
 
     // Reset MDG checklist cleanly on open
     setSealMatch("PENDING");
@@ -216,11 +230,46 @@ export default function TankerChecklistModal({
     salesStopped !== "PASS" ||
     waterClear !== "PASS";
 
+  const totalSplitQty = useMemo(() => {
+    const first = Math.max(0, Number(quantityLiters) || 0);
+    const rest = extraSplits.reduce((sum, s) => sum + Math.max(0, Number(s.quantityLiters) || 0), 0);
+    return first + rest;
+  }, [quantityLiters, extraSplits]);
+
+  const effectiveRate = useMemo(() => {
+    const bill = totalInvoiceAmount.trim() ? Number(totalInvoiceAmount) : 0;
+    if (bill > 0 && totalSplitQty > 0) {
+      return Number((bill / totalSplitQty).toFixed(4));
+    }
+    return procurementRate.trim() ? Number(procurementRate) : undefined;
+  }, [totalInvoiceAmount, totalSplitQty, procurementRate]);
+
+  function addSplitRow() {
+    const used = new Set([tankUuid, ...extraSplits.map((s) => s.tankUuid)]);
+    const primaryFuel = tanks.find((t) => t.uuid === tankUuid)?.fuel_type;
+    const nextTank =
+      tanks.find((t) => !used.has(t.uuid) && t.fuel_type === primaryFuel) ||
+      tanks.find((t) => !used.has(t.uuid)) ||
+      tanks[0];
+    setExtraSplits((prev) => [...prev, { tankUuid: nextTank?.uuid ?? "", quantityLiters: "" }]);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (anyFailedCheck || mandatoryPending) return;
     const qty = Number(quantityLiters || 0);
     if (!tankUuid || qty <= 0) return;
+
+    const validExtra = extraSplits
+      .map((s) => ({ tankUuid: s.tankUuid, quantityLiters: Number(s.quantityLiters || 0) }))
+      .filter((s) => s.tankUuid && s.quantityLiters > 0);
+    const allSplits: TankerSplitItem[] =
+      !isIndentMode && validExtra.length > 0
+        ? [
+            { tankUuid, quantityLiters: qty, procurementRate: effectiveRate },
+            ...validExtra.map((s) => ({ ...s, procurementRate: effectiveRate })),
+          ]
+        : [];
 
     const parts: string[] = [
       "[MDG Checklist: Seals/Docs OK, 10m Settling/Earthing OK, Tank Sales Stopped, Water Clear",
@@ -242,7 +291,7 @@ export default function TankerChecklistModal({
       quantityLiters: qty,
       invoiceNumber: invoiceNumber.trim(),
       supplierName: supplierName.trim(),
-      procurementRate: procurementRate.trim() ? Number(procurementRate) : undefined,
+      procurementRate: effectiveRate,
       totalInvoiceAmount: totalInvoiceAmount.trim() ? Number(totalInvoiceAmount) : undefined,
       observedDensity15c: observedDensity.trim() ? Number(observedDensity) : undefined,
       dipBeforeLiters: dipBefore.trim() ? Number(dipBefore) : undefined,
@@ -254,6 +303,7 @@ export default function TankerChecklistModal({
           : undefined,
       ignoreCapacity,
       remarks: customRemarks.trim() ? `${customRemarks.trim()} ${checklistNote}` : checklistNote,
+      splits: allSplits.length > 1 ? allSplits : undefined,
     });
   }
 
@@ -485,18 +535,128 @@ export default function TankerChecklistModal({
                 </div>
               ) : (
                 <div>
-                  <label className="text-xs font-semibold text-[#4B5563] block mb-1">Rate (₹/L)</label>
+                  <label className="text-xs font-semibold text-[#4B5563] block mb-1">Total Bill (₹)</label>
                   <input
                     type="number"
                     step="0.01"
-                    value={procurementRate}
-                    onChange={(e) => setProcurementRate(e.target.value)}
-                    placeholder="Optional"
+                    value={totalInvoiceAmount}
+                    onChange={(e) => {
+                      setTotalInvoiceAmount(e.target.value);
+                      if (e.target.value) setProcurementRate("");
+                    }}
+                    placeholder="Auto-splits rate"
                     className="w-full min-h-[44px] rounded-[10px] border border-[#D1D5DB] bg-white px-3 text-sm tabular-nums"
                   />
                 </div>
               )}
             </div>
+
+            {!isIndentMode && (
+              <div className="space-y-2 rounded-[12px] border border-[#E5E7EB] bg-[#F9FAFB] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-[#4B5563]">
+                    {extraSplits.length > 0 ? (
+                      <span>
+                        Split Total:{" "}
+                        <strong className="font-mono text-[#111827]">
+                          {totalSplitQty.toLocaleString("en-IN")} L
+                        </strong>
+                        {effectiveRate != null && (
+                          <>
+                            {" "}· Auto Rate:{" "}
+                            <strong className="font-mono text-[#C2410C]">
+                              ₹{effectiveRate.toFixed(2)}/L
+                            </strong>
+                          </>
+                        )}
+                      </span>
+                    ) : (
+                      <span>
+                        Or enter <strong>Rate (₹/L)</strong> directly instead of Total Bill
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!totalInvoiceAmount && (
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={procurementRate}
+                        onChange={(e) => setProcurementRate(e.target.value)}
+                        placeholder="Rate ₹/L (opt)"
+                        className="w-28 h-8 rounded-[8px] border border-[#D1D5DB] bg-white px-2 text-xs tabular-nums"
+                      />
+                    )}
+                    {tanks.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={addSplitRow}
+                        className="h-8 px-2.5 rounded-[8px] bg-[#FFF7ED] border border-orange-200 text-[#C2410C] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus size={12} /> Split to Tank
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {extraSplits.map((split, idx) => {
+                  const rowQty = Math.max(0, Number(split.quantityLiters) || 0);
+                  const rowCost = effectiveRate != null ? rowQty * effectiveRate : null;
+                  return (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center pt-1">
+                      <select
+                        value={split.tankUuid}
+                        onChange={(e) =>
+                          setExtraSplits((prev) =>
+                            prev.map((s, i) => (i === idx ? { ...s, tankUuid: e.target.value } : s))
+                          )
+                        }
+                        className="col-span-6 h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-2.5 text-xs font-semibold"
+                      >
+                        {tanks.map((t) => (
+                          <option key={t.uuid} value={t.uuid}>
+                            {t.name} ({t.fuel_type})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={split.quantityLiters}
+                        onChange={(e) =>
+                          setExtraSplits((prev) =>
+                            prev.map((s, i) =>
+                              i === idx ? { ...s, quantityLiters: e.target.value } : s
+                            )
+                          )
+                        }
+                        placeholder="Litres (e.g. 5000)"
+                        className="col-span-4 h-10 rounded-[10px] border border-[#D1D5DB] bg-white px-2.5 text-xs font-bold tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setExtraSplits((prev) => prev.filter((_, i) => i !== idx))}
+                        className="col-span-2 h-10 rounded-[10px] border border-red-200 bg-red-50 text-red-700 flex items-center justify-center cursor-pointer"
+                        aria-label="Remove tank split"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                      {rowCost != null && rowQty > 0 && (
+                        <p className="col-span-12 text-[11px] font-mono text-[#4B5563] text-right -mt-1">
+                          Share: ₹{Math.round(rowCost).toLocaleString("en-IN")}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+                {extraSplits.length > 0 && effectiveRate != null && Number(quantityLiters || 0) > 0 && (
+                  <p className="text-[11px] font-mono text-[#4B5563] text-right border-t border-[#E5E7EB] pt-1">
+                    Tank 1 share ({Number(quantityLiters).toLocaleString("en-IN")} L): ₹
+                    {Math.round(Number(quantityLiters) * effectiveRate).toLocaleString("en-IN")}
+                  </p>
+                )}
+              </div>
+            )}
 
             {!isIndentMode && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
