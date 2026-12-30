@@ -23,6 +23,7 @@ from app.core.enums import (
 from app.core.exceptions import (
     CustomerNotFoundError,
     DuplicateInvoiceError,
+    EmployeeNotFoundError,
     VoucherNotFoundError,
     SettlementError,
 )
@@ -82,6 +83,12 @@ def create_voucher(
         )
 
     except CustomerNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        )
+
+    except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
@@ -243,12 +250,6 @@ def update_voucher(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    from datetime import timedelta
-    if current_user.role == UserRole.OPERATOR and voucher.invoice_date is not None and voucher.invoice_date < (date.today() - timedelta(days=1)):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Operators/Cashiers cannot back-date entries more than 1 day.",
-        )
     try:
         updated = service.update(
             db,
@@ -267,6 +268,8 @@ def update_voucher(
                 new_values={"edit_reason": edit_reason.strip()},
             )
             db.commit()
+        if updated and updated.image_path:
+            updated.image_path = storage_service.get_presigned_url(updated.image_path)
         return updated
 
     except VoucherNotFoundError as exc:
@@ -276,6 +279,12 @@ def update_voucher(
         )
 
     except CustomerNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        )
+
+    except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),

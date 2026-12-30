@@ -3,7 +3,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_db, require_roles
+from app.core.dependencies import get_current_user, get_db, require_roles
+from app.models.user import User
 from app.core.enums import UserRole
 from app.core.exceptions import (
     DuplicateUsernameError,
@@ -34,9 +35,10 @@ service = UserService()
 def create_user(
     data: UserCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
-        return service.create(db, data)
+        return service.create(db, data, actor_id=current_user.id)
 
     except DuplicateUsernameError as exc:
         raise HTTPException(
@@ -81,9 +83,10 @@ def update_user(
     user_uuid: str,
     data: UserUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
-        return service.update(db, user_uuid, data)
+        return service.update(db, user_uuid, data, actor_id=current_user.id)
 
     except UserNotFoundError as exc:
         raise HTTPException(
@@ -104,9 +107,10 @@ def update_user(
 def delete_user(
     user_uuid: str,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
-        service.delete(db, user_uuid)
+        service.delete(db, user_uuid, actor_id=current_user.id)
     except UserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

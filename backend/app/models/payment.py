@@ -101,6 +101,14 @@ class Payment(
 
     bank_account = relationship("BankAccount")
 
+    employee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    employee = relationship("Employee")
+
     # Optional external reference (UPI txn id, cheque number, etc.)
     reference_number: Mapped[str | None] = mapped_column(
         String(50),

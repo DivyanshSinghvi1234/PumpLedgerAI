@@ -16,6 +16,9 @@ from app.schemas.employee import (
     AttendanceRecordUpsert,
     AttendanceSyncResponse,
     EmployeeCreate,
+    EmployeeMarkLeftRequest,
+    EmployeeOffboardingCheckResponse,
+    EmployeeReactivateRequest,
     EmployeeResponse,
     EmployeeUpdate,
     StaffBatchPayrollRequest,
@@ -38,10 +41,11 @@ service = EmployeeService()
     response_model=list[EmployeeResponse],
 )
 def list_employees(
+    status_filter: str = Query(default="active", alias="status", pattern="^(active|left|all)$"),
     db: Session = Depends(get_db),
 ):
-    """Retrieve all active employees."""
-    return service.get_all_active(db)
+    """Retrieve employees filtered by active / left / all (defaults to active for pickers)."""
+    return service.list_by_status(db, status_filter)
 
 
 @router.post(
@@ -53,13 +57,19 @@ def list_employees(
 def create_employee(
     data: EmployeeCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Create a new employee profile."""
     try:
-        return service.create(db, data)
+        return service.create(db, data, actor_id=current_user.id)
     except DuplicateEmployeeEmailError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
 
@@ -130,6 +140,8 @@ def upsert_attendance(
         return service.upsert_attendance(db, data)
     except EmployeeNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.post(
@@ -153,10 +165,11 @@ def update_employee(
     uuid: str,
     data: EmployeeUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Update an employee profile."""
     try:
-        return service.update(db, uuid, data)
+        return service.update(db, uuid, data, actor_id=current_user.id)
     except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -167,25 +180,94 @@ def update_employee(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/{uuid}/offboarding-check",
+    response_model=EmployeeOffboardingCheckResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def offboarding_check(
+    uuid: str,
+    db: Session = Depends(get_db),
+):
+    """Check pending salary, advances, shortages, open shift, and record count before marking left or deleting."""
+    try:
+        return service.get_offboarding_check(db, uuid)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/mark-left",
+    response_model=EmployeeResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def mark_employee_left(
+    uuid: str,
+    data: EmployeeMarkLeftRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Safely mark a staff member as left, disable linked login, preserve all history."""
+    try:
+        return service.mark_as_left(db, uuid, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        msg = str(exc)
+        code = status.HTTP_409_CONFLICT if "open shift" in msg.lower() else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=code, detail=msg) from exc
+
+
+@router.post(
+    "/{uuid}/reactivate",
+    response_model=EmployeeResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def reactivate_employee(
+    uuid: str,
+    data: EmployeeReactivateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Reactivate a left staff member with a required reason."""
+    try:
+        return service.reactivate(db, uuid, data, actor_id=current_user.id)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.delete(
     "/{uuid}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 def delete_employee(
     uuid: str,
+    confirm_name: str | None = Query(default=None),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Soft-delete an employee profile."""
+    """Hard-delete an employee (ADMIN only, zero linked records, typed name confirmation required)."""
     try:
-        service.delete(db, uuid)
+        service.delete(db, uuid, actor_id=current_user.id, confirm_name=confirm_name)
     except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    except ValueError as exc:
+        msg = str(exc)
+        code = status.HTTP_409_CONFLICT if "linked records" in msg.lower() else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=code, detail=msg) from exc
 
 
 @router.get(

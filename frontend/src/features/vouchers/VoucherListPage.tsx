@@ -15,6 +15,9 @@ import VoucherPagination from "./components/VoucherPagination";
 import VoucherDialog from "./components/VoucherDialog";
 import DeleteVoucherDialog from "./components/DeleteVoucherDialog";
 import SettleVoucherDialog from "./components/SettleVoucherDialog";
+import InvoiceImageDialog from "./components/InvoiceImageDialog";
+import { invoiceImageUrl } from "./utils/invoiceImage";
+import { Image as ImageIcon, Pencil, Trash2 } from "lucide-react";
 
 import { useVoucherList } from "./hooks/useVoucherList";
 import { useDeleteVoucher } from "./hooks/useDeleteVoucher";
@@ -40,6 +43,7 @@ export default function VoucherListPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [settleVoucher, setSettleVoucher] = useState<Voucher | null>(null);
+  const [imageVoucher, setImageVoucher] = useState<Voucher | null>(null);
 
   const [selectedVoucher, setSelectedVoucher] =
     useState<Voucher>();
@@ -324,14 +328,44 @@ export default function VoucherListPage() {
               <span>{v.customer_name || v.vehicle_number || "Walk-in"}</span>
               <span className="font-mono">{v.invoice_date}</span>
             </div>
-            <div className="flex items-center justify-between pt-1 border-t border-hairline">
+            <div className="flex items-center justify-between pt-1 border-t border-hairline gap-2 flex-wrap">
               <span className="font-mono font-bold text-sm text-ink">{formatCurrency(v.total_amount)}</span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {v.image_path && (
+                  <button
+                    type="button"
+                    onClick={() => setImageVoucher(v)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-2 border border-hairline text-ink-muted hover:text-fuel-amber font-semibold"
+                    title="View slip image"
+                  >
+                    <ImageIcon size={12} /> Image
+                  </button>
+                )}
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(v)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-surface-2 border border-hairline text-ink font-semibold"
+                    title="Edit slip"
+                  >
+                    <Pencil size={12} /> Edit
+                  </button>
+                )}
                 {canManage && v.payment_status !== "PAID" && (
                   <button type="button" onClick={() => setSettleVoucher(v)} className="px-2 py-1 rounded bg-emerald-500/15 text-emerald-500 font-semibold">Settle</button>
                 )}
                 {canManage && (
                   <button type="button" onClick={() => handleRepeat(v)} className="px-2 py-1 rounded bg-surface-2 border border-hairline text-ink-muted">Repeat</button>
+                )}
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(v)}
+                    className="inline-flex items-center px-2 py-1 rounded bg-rose-500/10 text-rose-500 font-semibold"
+                    title="Delete slip"
+                  >
+                    <Trash2 size={12} />
+                  </button>
                 )}
               </div>
             </div>
@@ -381,6 +415,13 @@ export default function VoucherListPage() {
           />
         </>
       )}
+
+      <InvoiceImageDialog
+        open={Boolean(imageVoucher)}
+        onOpenChange={(o) => !o && setImageVoucher(null)}
+        imageUrl={invoiceImageUrl(imageVoucher?.image_path)}
+        invoiceNumber={imageVoucher?.invoice_number}
+      />
 
     </div>
   );

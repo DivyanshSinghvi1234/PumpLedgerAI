@@ -7,6 +7,7 @@ from app.database.base import Base
 from app.database.mixins import (
     ActiveMixin,
     IDMixin,
+    PumpScopedMixin,
     TimestampMixin,
     UUIDMixin,
 )
@@ -18,6 +19,7 @@ class ShiftTimetable(
     UUIDMixin,
     TimestampMixin,
     ActiveMixin,
+    PumpScopedMixin,
 ):
     __tablename__ = "shift_timetables"
 

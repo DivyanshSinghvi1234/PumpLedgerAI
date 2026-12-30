@@ -15,6 +15,7 @@ class EmployeeCreate(BaseModel):
     role: str = Field(default="OPERATOR", max_length=50)
     base_salary: Decimal = Field(default=Decimal("0.00"), ge=0)
     commission_rate_per_liter: Decimal = Field(default=Decimal("0.0000"), ge=0)
+    user_uuid: str | None = None
 
 
 class EmployeeUpdate(BaseModel):
@@ -25,11 +26,13 @@ class EmployeeUpdate(BaseModel):
     base_salary: Decimal | None = Field(default=None, ge=0)
     commission_rate_per_liter: Decimal | None = Field(default=None, ge=0)
     is_active: bool | None = None
+    user_uuid: str | None = None
 
 
 class EmployeeResponse(BaseModel):
     id: int
     uuid: str
+    user_id: int | None = None
     full_name: str
     phone: str | None
     email: str | None
@@ -37,15 +40,51 @@ class EmployeeResponse(BaseModel):
     base_salary: Decimal = Decimal("0.00")
     commission_rate_per_liter: Decimal = Decimal("0.0000")
     is_active: bool
+    left_date: date | None = None
+    left_reason: str | None = None
+    left_note: str | None = None
+    reactivated_at: datetime | None = None
+    reactivated_reason: str | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+LeftReason = Literal["resigned", "terminated", "other"]
+
+
+class EmployeeMarkLeftRequest(BaseModel):
+    last_working_day: date
+    reason: LeftReason
+    note: str | None = Field(default=None, max_length=500)
+
+
+class EmployeeReactivateRequest(BaseModel):
+    reason: str = Field(..., min_length=2, max_length=300)
+
+
+class EmployeeOffboardingCheckResponse(BaseModel):
+    employee_uuid: str
+    full_name: str
+    is_active: bool
+    has_open_shift: bool
+    unpaid_salary: Decimal
+    advances_and_loans: Decimal
+    unsettled_shortage: Decimal
+    outstanding_balance: Decimal
+    has_pending_money: bool
+    record_count: int
+    record_breakdown: dict[str, int]
+    can_mark_left: bool
+    can_hard_delete: bool
+    login_linked: bool = False
 
 
 StaffLedgerEntryType = Literal[
     "ADVANCE",
     "LOAN",
     "SHORTAGE",
+    "SHORTAGE_REVERSAL",
     "COMMISSION",
     "SALARY_PAYMENT",
     "REPAYMENT",

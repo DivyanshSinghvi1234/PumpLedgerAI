@@ -13,13 +13,16 @@ export function useUpdateVoucher() {
     mutationFn: ({
       uuid,
       data,
+      editReason,
     }: {
       uuid: string;
       data: UpdateVoucherRequest;
+      editReason?: string;
     }) =>
       voucherService.updateVoucher(
         uuid,
-        data
+        data,
+        editReason
       ),
 
     onSuccess: () => {
@@ -32,6 +35,12 @@ export function useUpdateVoucher() {
       });
       queryClient.invalidateQueries({
         queryKey: ["ledger"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["pipeline"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["day-closing"],
       });
 
       toast.success("Voucher updated.");

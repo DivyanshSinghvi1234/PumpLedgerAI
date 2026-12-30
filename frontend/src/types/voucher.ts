@@ -45,6 +45,10 @@ export interface Voucher {
 
   customer_mobile: string | null;
 
+  employee_uuid?: string | null;
+  employee_name?: string | null;
+  employee_left_date?: string | null;
+
 
   fuel_type: FuelType;
 
@@ -125,6 +129,8 @@ export interface CreateVoucherRequest {
 
   customer_uuid?: string | null;
 
+  employee_uuid?: string | null;
+
   fuel_type?: FuelType | null;
 
   quantity_liters?: number | null;
@@ -166,6 +172,8 @@ export type UpdateVoucherRequest = Partial<CreateVoucherRequest>;
 export interface VoucherSuggestRequest {
   vehicle_number?: string | null;
   customer_uuid?: string | null;
+
+  employee_uuid?: string | null;
   customer_name?: string | null;
   fuel_type?: FuelType | null;
   quantity_liters?: number | null;

@@ -18,6 +18,7 @@ import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
 import VehicleAutocomplete from "@/features/vehicles/components/VehicleAutocomplete";
+import api from "@/api/client";
 import { getTodayDateString } from "@/lib/utils";
 import { enqueueOfflineTransaction } from "@/lib/offlineQueue";
 import { toast } from "sonner";
@@ -66,6 +67,8 @@ const voucherSchema = z
 
     customer_uuid: z.string().optional(),
 
+    employee_uuid: z.string().optional(),
+
     fuel_type: z.enum(["PETROL", "SPEED", "DIESEL", "LUBRICANT"]),
 
     quantity_liters: z.coerce
@@ -92,6 +95,7 @@ const voucherSchema = z
     credit_amount: z.coerce.number().min(0).optional(),
 
     remarks: z.string().optional(),
+    edit_reason: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     // 1. Amount mismatch check (Quantity * Rate matches Total within ₹1)
@@ -132,17 +136,22 @@ type VoucherFormInput = z.input<typeof voucherSchema>;
 interface Props {
   defaultValues?: Partial<VoucherFormData>;
 
+  /** If the currently attached attendant has left, keep showing their name. */
+  assignedEmployeeLabel?: string | null;
+
   loading?: boolean;
 
   onCancel?(): void;
 
   onSubmit(
-    data: CreateVoucherRequest
+    data: CreateVoucherRequest,
+    editReason?: string
   ): void | Promise<void>;
 }
 
 export default function VoucherForm({
   defaultValues,
+  assignedEmployeeLabel,
   loading = false,
   onCancel,
   onSubmit,
@@ -200,6 +209,20 @@ export default function VoucherForm({
     enabled: fuelType === "LUBRICANT",
   });
   const lubeItems = lubeItemsRaw ?? [];
+
+  const { data: employeesRaw } = useQuery({
+    queryKey: ["employees", "active-picker"],
+    queryFn: async () => {
+      const res = await api.get<{ uuid: string; full_name: string; role: string }[]>("/v1/employees");
+      return res.data ?? [];
+    },
+    staleTime: 60_000,
+  });
+  const activeEmployees = employeesRaw ?? [];
+  const currentEmpUuid = watch("employee_uuid") ?? "";
+  const assignedMissing =
+    Boolean(currentEmpUuid) &&
+    !activeEmployees.some((e) => e.uuid === currentEmpUuid);
 
   const isEditMode = Boolean(defaultValues && defaultValues.invoice_number);
   const [autoNotes, setAutoNotes] = useState<string[]>([]);
@@ -325,11 +348,13 @@ export default function VoucherForm({
         ? `${data.remarks ? `${data.remarks.trim()} | ` : ""}Limit override: ${overrideReason.trim()}`
         : data.remarks;
 
+    const { edit_reason, ...rest } = data;
     const payload = {
-      ...data,
+      ...rest,
       remarks: mergedRemarks,
       override_credit_limit: canOverrideLimit ? Boolean(data.override_credit_limit) : false,
       customer_uuid: data.customer_uuid || null,
+      employee_uuid: data.employee_uuid || null,
       bank_account_uuid:
         data.payment_mode === "BANK" && data.bank_account_uuid
           ? data.bank_account_uuid
@@ -359,7 +384,7 @@ export default function VoucherForm({
       }).catch(() => { });
     }
 
-    return onSubmit(payload);
+    return onSubmit(payload, edit_reason);
   }
 
 
@@ -524,6 +549,28 @@ export default function VoucherForm({
           {...register("payment_mode")}
         />
 
+        <div>
+          <label className="block text-sm font-medium text-ink mb-1">
+            Attendant (Optional)
+          </label>
+          <select
+            {...register("employee_uuid")}
+            className="w-full min-h-[40px] rounded-md border border-hairline bg-surface-2 px-3 py-2 text-sm text-ink"
+          >
+            <option value="">-- Unassigned --</option>
+            {assignedMissing && currentEmpUuid && (
+              <option value={currentEmpUuid}>
+                {assignedEmployeeLabel || "Former Staff"}
+              </option>
+            )}
+            {activeEmployees.map((emp) => (
+              <option key={emp.uuid} value={emp.uuid}>
+                {emp.full_name} ({emp.role})
+              </option>
+            ))}
+          </select>
+        </div>
+
         {(paymentMode === "UPI" || paymentMode === "SPLIT") && (
           <div className="sm:col-span-2">
             <UpiAccountSelect
@@ -663,6 +710,15 @@ export default function VoucherForm({
         error={errors.remarks?.message}
         {...register("remarks")}
       />
+
+      {isEditMode && (
+        <FormInput
+          label="Edit Reason (Audit Log — Optional)"
+          placeholder="e.g. Wrong quantity read by OCR / updated attendant"
+          error={errors.edit_reason?.message}
+          {...register("edit_reason")}
+        />
+      )}
 
       <FormActions
         loading={loading}

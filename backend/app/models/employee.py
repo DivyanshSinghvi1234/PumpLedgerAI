@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from datetime import date, datetime
 from decimal import Decimal
-from sqlalchemy import Boolean, Numeric, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
 from app.database.mixins import (
@@ -21,6 +22,12 @@ class Employee(
     PumpScopedMixin,
 ):
     __tablename__ = "employees"
+
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     full_name: Mapped[str] = mapped_column(
         String(100),
@@ -60,3 +67,31 @@ class Employee(
         default=True,
         nullable=False,
     )
+
+    left_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    # resigned | terminated | other
+    left_reason: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    left_note: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    reactivated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    reactivated_reason: Mapped[str | None] = mapped_column(
+        String(300),
+        nullable=True,
+    )
+
+    user = relationship("User")

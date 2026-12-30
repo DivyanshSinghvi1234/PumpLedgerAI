@@ -36,6 +36,8 @@ class ShiftService:
         employee = db.scalar(select(Employee).where(Employee.uuid == employee_uuid))
         if not employee:
             raise ValueError("Employee not found.")
+        if not employee.is_active:
+            raise ValueError(f"{employee.full_name} is marked as left and cannot start a shift.")
 
         # Check if there is already an active shift
         active = self.repository.get_active_shift(db)
@@ -379,21 +381,20 @@ class ShiftService:
         db.flush()
 
         if data.charge_shortage_to_staff and variance < Decimal("0.00") and responsible_emp is not None:
-            from app.models.staff_ledger_entry import StaffLedgerEntry
+            from app.services.staff_ledger_service import StaffLedgerService
 
             shortage_amt = abs(variance)
-            db.add(
-                StaffLedgerEntry(
-                    employee_id=responsible_emp.id,
-                    entry_date=data.settlement_date,
-                    entry_type="SHORTAGE",
-                    amount=shortage_amt,
-                    signed_amount=shortage_amt,
-                    remarks=f"Shift shortage ({data.shift_label} {data.settlement_date})",
-                    reference_type="SHIFT_SETTLEMENT",
-                    reference_id=settlement.id,
-                    pump_id=settlement.pump_id,
-                )
+            StaffLedgerService().post(
+                db,
+                responsible_emp,
+                "SHORTAGE",
+                shortage_amt,
+                entry_date=data.settlement_date,
+                remarks=f"Shift shortage ({data.shift_label} {data.settlement_date})",
+                reference_type="SHIFT_SETTLEMENT",
+                reference_id=settlement.id,
+                actor_id=actor_id,
+                commit=False,
             )
 
         db.commit()

@@ -49,9 +49,15 @@ class ShiftHandover(
     outgoing_confirmed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     incoming_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     incoming_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    handed_over_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     shortage_posted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     notes: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     outgoing_employee = relationship("Employee", foreign_keys=[outgoing_employee_id])
     incoming_employee = relationship("Employee", foreign_keys=[incoming_employee_id])
+    received_by_user = relationship("User", foreign_keys=[received_by_user_id])

@@ -59,8 +59,8 @@ def test_employee_crud(H, client):
     r = client.post(f"{P}/employees", headers=H, json={"full_name": "B", "email": "dup@x.com"})
     assert r.status_code == 409, r.text
 
-    # Soft delete → gone from active list
-    r = client.delete(f"{P}/employees/{uuid}", headers=H)
+    # Hard delete requires typed confirmation (zero records only) → gone from active list
+    r = client.delete(f"{P}/employees/{uuid}", headers=H, params={"confirm_name": "Ravi Attendant"})
     assert r.status_code == 204, r.text
     r = client.get(f"{P}/employees", headers=H)
     assert not any(e["uuid"] == uuid for e in r.json())

@@ -1,20 +1,24 @@
 from __future__ import annotations
 
 from calendar import monthrange
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.enums import IncomeKind, PaymentMode
+from app.core.enums import IncomeKind, PaymentMode, UserRole
 from app.models.employee import Employee
 from app.models.nozzle_reading import NozzleReading
 from app.models.shift import Shift
 from app.models.staff_ledger_entry import StaffLedgerEntry
+from app.models.user import User
 from app.repositories.employee_repository import EmployeeRepository
 from app.schemas.employee import (
     EmployeeCreate,
+    EmployeeMarkLeftRequest,
+    EmployeeOffboardingCheckResponse,
+    EmployeeReactivateRequest,
     EmployeeUpdate,
     StaffLedgerEntryCreate,
     AttendanceRecordResponse,
@@ -34,6 +38,7 @@ from app.core.exceptions import (
     DuplicateEmployeeEmailError,
 )
 from app.services.audit_log_service import AuditLogService
+from app.services.staff_ledger_service import StaffLedgerService
 
 
 class EmployeeService:
@@ -41,6 +46,7 @@ class EmployeeService:
     def __init__(self) -> None:
         self.repository = EmployeeRepository()
         self.audit_service = AuditLogService()
+        self.staff_ledger_service = StaffLedgerService()
 
     # -----------------------------------
     # Create
@@ -64,7 +70,14 @@ class EmployeeService:
                     data.email,
                 )
 
-        employee = Employee(**data.model_dump())
+        payload = data.model_dump(exclude={"user_uuid"})
+        if data.user_uuid:
+            user = db.scalar(select(User).where(User.uuid == data.user_uuid))
+            if user is None:
+                raise ValueError("Linked login user not found.")
+            payload["user_id"] = user.id
+
+        employee = Employee(**payload)
 
         employee = self.repository.create(
             db,
@@ -99,8 +112,22 @@ class EmployeeService:
     ) -> list[Employee]:
 
         return db.scalars(
-            select(Employee).where(Employee.is_active == True)
+            select(Employee)
+            .where(Employee.is_active == True)
+            .order_by(Employee.full_name.asc())
         ).all()
+
+    def list_by_status(
+        self,
+        db: Session,
+        status_filter: str = "active",
+    ) -> list[Employee]:
+        stmt = select(Employee).order_by(Employee.is_active.desc(), Employee.full_name.asc())
+        if status_filter == "active":
+            stmt = stmt.where(Employee.is_active.is_(True))
+        elif status_filter == "left":
+            stmt = stmt.where(Employee.is_active.is_(False))
+        return list(db.scalars(stmt).all())
 
     # -----------------------------------
     # Get All
@@ -187,7 +214,16 @@ class EmployeeService:
 
         update_data = data.model_dump(
             exclude_unset=True,
+            exclude={"user_uuid"},
         )
+        if "user_uuid" in data.model_fields_set:
+            if data.user_uuid:
+                user = db.scalar(select(User).where(User.uuid == data.user_uuid))
+                if user is None:
+                    raise ValueError("Linked login user not found.")
+                update_data["user_id"] = user.id
+            else:
+                update_data["user_id"] = None
 
         # Duplicate Email check
         if (
@@ -239,24 +275,231 @@ class EmployeeService:
         return employee
 
     # -----------------------------------
-    # Delete (Soft Delete)
+    # Safe Staff Offboarding, Reactivation & Hard Delete
     # -----------------------------------
+
+    def _record_breakdown(self, db: Session, employee_id: int) -> dict[str, int]:
+        from app.models.employee_attendance import EmployeeAttendance
+        from app.models.income import Income
+        from app.models.payment import Payment
+        from app.models.shift_handover import ShiftHandover
+        from app.models.shift_settlement import ShiftSettlement
+        from app.models.shift_timetable import ShiftTimetable
+        from app.models.staff_daily_record import StaffDailyRecord
+        from app.models.voucher import Voucher
+
+        return {
+            "shifts": int(db.scalar(select(func.count(Shift.id)).where(Shift.employee_id == employee_id)) or 0),
+            "timetables": int(db.scalar(select(func.count(ShiftTimetable.id)).where(ShiftTimetable.employee_id == employee_id)) or 0),
+            "handovers": int(
+                db.scalar(
+                    select(func.count(ShiftHandover.id)).where(
+                        or_(
+                            ShiftHandover.outgoing_employee_id == employee_id,
+                            ShiftHandover.incoming_employee_id == employee_id,
+                        )
+                    )
+                )
+                or 0
+            ),
+            "settlements": int(db.scalar(select(func.count(ShiftSettlement.id)).where(ShiftSettlement.responsible_employee_id == employee_id)) or 0),
+            "attendance": int(db.scalar(select(func.count(EmployeeAttendance.id)).where(EmployeeAttendance.employee_id == employee_id)) or 0),
+            "ledger_entries": int(db.scalar(select(func.count(StaffLedgerEntry.id)).where(StaffLedgerEntry.employee_id == employee_id)) or 0),
+            "daily_records": int(db.scalar(select(func.count(StaffDailyRecord.id)).where(StaffDailyRecord.employee_id == employee_id)) or 0),
+            "incomes": int(db.scalar(select(func.count(Income.id)).where(Income.employee_id == employee_id)) or 0),
+            "vouchers": int(db.scalar(select(func.count(Voucher.id)).where(Voucher.employee_id == employee_id)) or 0),
+            "payments": int(db.scalar(select(func.count(Payment.id)).where(Payment.employee_id == employee_id)) or 0),
+        }
+
+    def get_offboarding_check(
+        self,
+        db: Session,
+        employee_uuid: str,
+    ) -> EmployeeOffboardingCheckResponse:
+        employee = self.get_by_uuid(db, employee_uuid)
+        open_shift_id = db.scalar(
+            select(Shift.id).where(
+                Shift.employee_id == employee.id,
+                Shift.end_time.is_(None),
+            ).limit(1)
+        )
+        has_open_shift = open_shift_id is not None
+
+        current_month = date.today().strftime("%Y-%m")
+        unpaid_salary = Decimal("0.00")
+        if employee.is_active and not self._is_paid_for_month(db, employee, current_month):
+            prorated_base, _, _ = self._prorated_base_salary(db, employee, current_month)
+            period_start, period_end = self._month_bounds(current_month)
+            comm = self._monthly_commission(db, employee, period_start, period_end)
+            unpaid_salary = (prorated_base + comm).quantize(Decimal("0.01"))
+
+        breakdown = self.staff_ledger_service.get_pending_breakdown(db, employee.id)
+        rec_breakdown = self._record_breakdown(db, employee.id)
+        record_count = sum(rec_breakdown.values())
+
+        has_pending_money = (
+            unpaid_salary > Decimal("0.00")
+            or breakdown["advances_and_loans"] > Decimal("0.00")
+            or breakdown["unsettled_shortage"] > Decimal("0.00")
+            or breakdown["outstanding_balance"] > Decimal("0.00")
+        )
+        return EmployeeOffboardingCheckResponse(
+            employee_uuid=str(employee.uuid),
+            full_name=employee.full_name,
+            is_active=employee.is_active,
+            has_open_shift=has_open_shift,
+            unpaid_salary=unpaid_salary,
+            advances_and_loans=breakdown["advances_and_loans"],
+            unsettled_shortage=breakdown["unsettled_shortage"],
+            outstanding_balance=breakdown["outstanding_balance"],
+            has_pending_money=has_pending_money,
+            record_count=record_count,
+            record_breakdown=rec_breakdown,
+            can_mark_left=employee.is_active and not has_open_shift,
+            can_hard_delete=record_count == 0,
+            login_linked=employee.user_id is not None,
+        )
+
+    def mark_as_left(
+        self,
+        db: Session,
+        employee_uuid: str,
+        data: EmployeeMarkLeftRequest,
+        actor_id: int | None = None,
+    ) -> Employee:
+        employee = self.get_by_uuid(db, employee_uuid)
+        if not employee.is_active:
+            raise ValueError(f"{employee.full_name} is already marked as left.")
+
+        check = self.get_offboarding_check(db, employee_uuid)
+        if check.has_open_shift:
+            raise ValueError(
+                f"Cannot mark {employee.full_name} as left while they have an open shift. Close the shift first."
+            )
+        note = (data.note or "").strip()
+        if check.has_pending_money and not note:
+            raise ValueError(
+                f"{employee.full_name} has pending dues/salary. A manager note is required to mark them as left."
+            )
+
+        linked_user_disabled = False
+        if employee.user_id is not None:
+            user = db.get(User, employee.user_id)
+            if user is not None and user.is_active:
+                if user.role == UserRole.ADMIN:
+                    active_admins = db.scalar(
+                        select(func.count(User.id)).where(
+                            User.role == UserRole.ADMIN,
+                            User.is_active.is_(True),
+                        )
+                    ) or 0
+                    if active_admins <= 1:
+                        raise ValueError("Cannot disable the sole active administrator login.")
+                user.is_active = False
+                linked_user_disabled = True
+
+        old_values = {
+            "is_active": employee.is_active,
+            "left_date": str(employee.left_date) if employee.left_date else None,
+            "left_reason": employee.left_reason,
+        }
+        employee.is_active = False
+        employee.left_date = data.last_working_day
+        employee.left_reason = data.reason
+        employee.left_note = note or None
+
+        db.commit()
+        db.refresh(employee)
+
+        self.audit_service.log_action(
+            db,
+            action="Marked Staff As Left",
+            target_table="employees",
+            target_id=str(employee.id),
+            actor_id=actor_id,
+            old_values=old_values,
+            new_values={
+                "is_active": False,
+                "left_date": data.last_working_day.isoformat(),
+                "left_reason": data.reason,
+                "left_note": note or None,
+                "login_disabled": linked_user_disabled,
+                "pending_unpaid_salary": str(check.unpaid_salary),
+                "pending_advances": str(check.advances_and_loans),
+                "pending_shortage": str(check.unsettled_shortage),
+            },
+        )
+        return employee
+
+    def reactivate(
+        self,
+        db: Session,
+        employee_uuid: str,
+        data: EmployeeReactivateRequest,
+        actor_id: int | None = None,
+    ) -> Employee:
+        employee = self.get_by_uuid(db, employee_uuid)
+        if employee.is_active:
+            raise ValueError(f"{employee.full_name} is already active.")
+
+        reason = data.reason.strip()
+        if not reason:
+            raise ValueError("A reason is required to reactivate staff.")
+
+        old_values = {
+            "is_active": employee.is_active,
+            "left_date": str(employee.left_date) if employee.left_date else None,
+            "left_reason": employee.left_reason,
+        }
+        employee.is_active = True
+        employee.reactivated_at = datetime.now(timezone.utc)
+        employee.reactivated_reason = reason
+
+        login_reenabled = False
+        if employee.user_id is not None:
+            user = db.get(User, employee.user_id)
+            if user is not None and not user.is_active:
+                user.is_active = True
+                login_reenabled = True
+
+        db.commit()
+        db.refresh(employee)
+
+        self.audit_service.log_action(
+            db,
+            action="Reactivated Staff",
+            target_table="employees",
+            target_id=str(employee.id),
+            actor_id=actor_id,
+            old_values=old_values,
+            new_values={
+                "is_active": True,
+                "reactivated_reason": reason,
+                "login_reenabled": login_reenabled,
+            },
+        )
+        return employee
 
     def delete(
         self,
         db: Session,
         employee_uuid: str,
         actor_id: int | None = None,
+        confirm_name: str | None = None,
     ) -> None:
+        employee = self.get_by_uuid(db, employee_uuid)
+        rec_breakdown = self._record_breakdown(db, employee.id)
+        record_count = sum(rec_breakdown.values())
+        if record_count > 0:
+            non_zero = ", ".join(f"{k}: {v}" for k, v in rec_breakdown.items() if v > 0)
+            raise ValueError(
+                f"Cannot permanently delete {employee.full_name} because they have linked records ({non_zero}). Use 'Mark as left' instead."
+            )
 
-        employee = self.repository.get_by_uuid(
-            db,
-            employee_uuid,
-        )
-
-        if employee is None:
-            raise EmployeeNotFoundError(
-                employee_uuid,
+        typed = (confirm_name or "").strip()
+        if typed.lower() != employee.full_name.strip().lower():
+            raise ValueError(
+                f"Typed confirmation must match '{employee.full_name}' to permanently delete."
             )
 
         old_values = {
@@ -267,19 +510,16 @@ class EmployeeService:
             "is_active": employee.is_active,
         }
 
-        self.repository.delete(
-            db,
-            employee,
-        )
+        self.repository.delete(db, employee)
 
-        # Log audit log
         self.audit_service.log_action(
             db,
-            action="Deleted Employee",
+            action="Hard Deleted Employee (Zero Records)",
             target_table="employees",
             target_id=str(employee.id),
             actor_id=actor_id,
             old_values=old_values,
+            new_values={"confirm_name": typed},
         )
 
     # -----------------------------------
@@ -287,11 +527,7 @@ class EmployeeService:
     # -----------------------------------
 
     def _outstanding_balance(self, db: Session, employee_id: int) -> Decimal:
-        val = db.scalar(
-            select(func.coalesce(func.sum(StaffLedgerEntry.signed_amount), Decimal("0.00")))
-            .where(StaffLedgerEntry.employee_id == employee_id)
-        )
-        return Decimal(str(val or "0.00"))
+        return self.staff_ledger_service.get_balance(db, employee_id)
 
     def get_ledger(
         self,
@@ -323,36 +559,16 @@ class EmployeeService:
         actor_id: int | None = None,
     ) -> StaffLedgerEntry:
         employee = self.get_by_uuid(db, employee_uuid)
-        # Positive = employee owes pump; Negative = reduces balance
-        is_debit = data.entry_type in {"ADVANCE", "LOAN", "SHORTAGE"}
-        signed = data.amount if is_debit else -data.amount
-
-        entry = StaffLedgerEntry(
-            employee_id=employee.id,
-            entry_date=data.entry_date,
-            entry_type=data.entry_type,
-            amount=data.amount,
-            signed_amount=signed,
-            remarks=data.remarks,
-            pump_id=employee.pump_id,
-        )
-        db.add(entry)
-        db.commit()
-        db.refresh(entry)
-
-        self.audit_service.log_action(
+        return self.staff_ledger_service.post(
             db,
-            action=f"Staff Ledger {data.entry_type}",
-            target_table="staff_ledger_entries",
-            target_id=str(entry.id),
+            employee,
+            data.entry_type,
+            data.amount,
+            entry_date=data.entry_date,
+            remarks=data.remarks,
             actor_id=actor_id,
-            new_values={
-                "employee": employee.full_name,
-                "entry_type": data.entry_type,
-                "amount": str(data.amount),
-            },
+            commit=True,
         )
-        return entry
 
     # -----------------------------------
     # Monthly Payroll Preview & Settlement
@@ -525,18 +741,17 @@ class EmployeeService:
         net_paid = max(Decimal("0.00"), gross_pay - deducted_amount)
 
         if deducted_amount > Decimal("0.00"):
-            settlement = StaffLedgerEntry(
-                employee_id=employee.id,
+            self.staff_ledger_service.post(
+                db,
+                employee,
+                "SALARY_PAYMENT",
+                deducted_amount,
                 entry_date=date.today(),
-                entry_type="SALARY_PAYMENT",
-                amount=deducted_amount,
-                signed_amount=-deducted_amount,
                 remarks=data.remarks or f"Salary deduction for {data.billing_month}",
                 reference_type="PAYROLL",
-                pump_id=employee.pump_id,
+                actor_id=actor_id,
+                commit=True,
             )
-            db.add(settlement)
-            db.commit()
 
         if net_paid > Decimal("0.00"):
             from app.schemas.income import IncomeCreate
@@ -691,6 +906,8 @@ class EmployeeService:
         from app.models.employee_attendance import EmployeeAttendance
 
         emp = self.get_by_uuid(db, data.employee_uuid)
+        if not emp.is_active:
+            raise ValueError(f"{emp.full_name} is marked as left and cannot be added to attendance.")
         existing = db.scalar(
             select(EmployeeAttendance).where(
                 EmployeeAttendance.employee_id == emp.id,
@@ -784,16 +1001,22 @@ class EmployeeService:
             )
         ).all()
 
-        existing_names = {
-            e.full_name.strip().lower()
-            for e in self.get_all_active(db)
+        existing_by_name = {
+            e.full_name.strip().lower(): e
+            for e in self.list_by_status(db, "all")
         }
         created: list[Employee] = []
+        linked_existing = False
         for u in users:
             name = (u.full_name or u.username).strip()
-            if name.lower() in existing_names:
+            existing = existing_by_name.get(name.lower())
+            if existing is not None:
+                if existing.user_id is None:
+                    existing.user_id = u.id
+                    linked_existing = True
                 continue
             emp = Employee(
+                user_id=u.id,
                 full_name=name,
                 role=u.role.value if hasattr(u.role, "value") else str(u.role),
                 base_salary=Decimal("0.00"),
@@ -802,9 +1025,9 @@ class EmployeeService:
             )
             db.add(emp)
             created.append(emp)
-            existing_names.add(name.lower())
+            existing_by_name[name.lower()] = emp
 
-        if created:
+        if created or linked_existing:
             db.commit()
             for emp in created:
                 db.refresh(emp)

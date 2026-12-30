@@ -135,6 +135,20 @@ class Voucher(
         "Nozzle",
     )
 
+    # ======================================================
+    # Attendant / Employee Reference
+    # ======================================================
+
+    employee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("employees.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    employee = relationship(
+        "Employee",
+    )
+
     settlements = relationship(
         "VoucherSettlement",
         back_populates="voucher",

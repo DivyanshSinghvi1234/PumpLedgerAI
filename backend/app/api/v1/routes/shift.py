@@ -153,6 +153,8 @@ def create_timetable(
     employee = db.scalar(select(Employee).where(Employee.uuid == data.employee_uuid))
     if not employee:
         raise HTTPException(status_code=404, detail="Employee not found")
+    if not employee.is_active:
+        raise HTTPException(status_code=400, detail="Cannot assign a left staff member to a shift schedule.")
 
     slot = ShiftTimetable(
         employee_id=employee.id,
@@ -310,7 +312,9 @@ class HandoverCreateRequest(BaseModel):
 
 
 class HandoverConfirmRequest(BaseModel):
-    auto_post_shortage: bool = True
+    auto_post_shortage: bool = False
+    cash_counted: Decimal | None = Field(default=None, ge=0)
+    notes: str | None = Field(default=None, max_length=300)
 
 
 def _serialize_handover(h) -> dict:
@@ -328,6 +332,8 @@ def _serialize_handover(h) -> dict:
         "outgoing_confirmed": h.outgoing_confirmed,
         "incoming_confirmed": h.incoming_confirmed,
         "incoming_confirmed_at": h.incoming_confirmed_at.isoformat() if h.incoming_confirmed_at else None,
+        "handed_over_at": h.handed_over_at.isoformat() if getattr(h, "handed_over_at", None) else None,
+        "received_by_name": h.received_by_user.full_name if getattr(h, "received_by_user", None) else None,
         "shortage_posted": h.shortage_posted,
         "notes": h.notes,
     }
@@ -341,7 +347,11 @@ def list_handovers(db: Session = Depends(get_db)):
 
     rows = db.scalars(
         select(ShiftHandover)
-        .options(joinedload(ShiftHandover.outgoing_employee), joinedload(ShiftHandover.incoming_employee))
+        .options(
+            joinedload(ShiftHandover.outgoing_employee),
+            joinedload(ShiftHandover.incoming_employee),
+            joinedload(ShiftHandover.received_by_user),
+        )
         .order_by(ShiftHandover.handover_date.desc(), ShiftHandover.id.desc())
         .limit(30)
     ).all()
@@ -361,12 +371,16 @@ def create_handover(
     out_emp = db.scalar(select(Employee).where(Employee.uuid == data.outgoing_employee_uuid))
     if not out_emp:
         raise HTTPException(status_code=404, detail="Outgoing employee not found")
+    if not out_emp.is_active:
+        raise HTTPException(status_code=400, detail="Outgoing staff member is marked as left.")
 
     in_emp = None
     if data.incoming_employee_uuid:
         in_emp = db.scalar(select(Employee).where(Employee.uuid == data.incoming_employee_uuid))
         if not in_emp:
             raise HTTPException(status_code=404, detail="Incoming employee not found")
+        if not in_emp.is_active:
+            raise HTTPException(status_code=400, detail="Incoming staff member is marked as left.")
 
     nozzles = db.scalars(select(Nozzle).where(Nozzle.is_active.is_(True)).order_by(Nozzle.id.asc())).all()
     snapshot = [
@@ -385,6 +399,7 @@ def create_handover(
         meter_snapshot=snapshot,
         outgoing_confirmed=True,
         incoming_confirmed=False,
+        handed_over_at=datetime.now(timezone.utc),
         shortage_posted=False,
         notes=data.notes.strip() if data.notes else None,
         pump_id=out_emp.pump_id,
@@ -400,35 +415,51 @@ def confirm_handover(
     uuid: str,
     data: HandoverConfirmRequest | None = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     from sqlalchemy import select
     from app.models.shift_handover import ShiftHandover
-    from app.models.staff_ledger_entry import StaffLedgerEntry
+    from app.services.staff_ledger_service import StaffLedgerService
 
     h = db.scalar(select(ShiftHandover).where(ShiftHandover.uuid == uuid))
     if not h:
         raise HTTPException(status_code=404, detail="Shift handover not found")
 
     req = data or HandoverConfirmRequest()
+    if req.auto_post_shortage and current_user.role not in (UserRole.ADMIN, UserRole.MANAGER):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only MANAGER or ADMIN can post a shortage to staff ledger.",
+        )
+
+    if req.cash_counted is not None:
+        h.cash_handed_over = req.cash_counted
+        h.variance = (req.cash_counted - Decimal(str(h.cash_expected))).quantize(Decimal("0.01"))
+    if req.notes:
+        h.notes = req.notes.strip()
+
     h.incoming_confirmed = True
     h.incoming_confirmed_at = datetime.now(timezone.utc)
+    h.received_by_user_id = current_user.id
 
     if req.auto_post_shortage and not h.shortage_posted and Decimal(str(h.variance)) < Decimal("0.00"):
         shortage_amt = abs(Decimal(str(h.variance))).quantize(Decimal("0.01"))
-        db.add(
-            StaffLedgerEntry(
-                employee_id=h.outgoing_employee_id,
+        from app.models.employee import Employee
+        out_emp = db.get(Employee, h.outgoing_employee_id)
+        if out_emp is not None:
+            StaffLedgerService().post(
+                db,
+                out_emp,
+                "SHORTAGE",
+                shortage_amt,
                 entry_date=h.handover_date,
-                entry_type="SHORTAGE",
-                amount=shortage_amt,
-                signed_amount=shortage_amt,
                 remarks=f"Confirmed shift handover shortage ({h.handover_date.isoformat()})",
                 reference_type="HANDOVER",
                 reference_id=h.id,
-                pump_id=h.pump_id,
+                actor_id=current_user.id,
+                commit=False,
             )
-        )
-        h.shortage_posted = True
+            h.shortage_posted = True
 
     db.commit()
     db.refresh(h)

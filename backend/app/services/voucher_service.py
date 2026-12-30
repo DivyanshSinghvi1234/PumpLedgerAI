@@ -41,6 +41,24 @@ class VoucherService:
     # Helpers
     # -----------------------------------
 
+    def _resolve_employee(
+        self,
+        db: Session,
+        employee_uuid,
+    ):
+        if employee_uuid is None:
+            return None
+        from sqlalchemy import select
+        from app.models.employee import Employee
+        from app.core.exceptions import EmployeeNotFoundError
+
+        emp = db.scalar(
+            select(Employee).where(Employee.uuid == str(employee_uuid))
+        )
+        if emp is None:
+            raise EmployeeNotFoundError(str(employee_uuid))
+        return emp
+
     def _resolve_customer(
         self,
         db: Session,
@@ -218,12 +236,15 @@ class VoucherService:
         from app.models.voucher_item import VoucherItem
         from app.database.scoping import active_pump_id
 
+        employee = self._resolve_employee(db, getattr(data, "employee_uuid", None))
+
         voucher = Voucher(
             **data.model_dump(
-                exclude={"customer_uuid", "items", "bank_account_uuid", "override_credit_limit"},
+                exclude={"customer_uuid", "employee_uuid", "items", "bank_account_uuid", "override_credit_limit"},
             ),
             customer_id=customer.id if customer else None,
             vehicle_id=vehicle.id if vehicle else None,
+            employee_id=employee.id if employee else None,
             verification_status=VerificationStatus.VERIFIED,
             idempotency_key=clean_key,
             pump_id=getattr(customer, "pump_id", None) if customer else (active_pump_id.get() or 1),
@@ -606,6 +627,13 @@ class VoucherService:
             voucher.customer_id = (
                 resolved_customer.id if resolved_customer else None
             )
+
+        if "employee_uuid" in update_data:
+            resolved_emp = self._resolve_employee(
+                db,
+                update_data.pop("employee_uuid"),
+            )
+            voucher.employee_id = resolved_emp.id if resolved_emp else None
 
         # Re-resolve the vehicle link against the (possibly new) customer, so
         # editing a saved voucher to add a vehicle number — or moving it to

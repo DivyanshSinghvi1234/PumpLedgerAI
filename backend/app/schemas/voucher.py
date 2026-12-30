@@ -59,6 +59,9 @@ class VoucherBase(BaseModel):
     # OCR / walk-in sales with no linked account.
     customer_uuid: UUID | None = None
 
+    # Optional attendant / employee attribution for daily staff money records.
+    employee_uuid: UUID | None = None
+
     # Keep optional for backward compatibility
     fuel_type: FuelType | None = None
     quantity_liters: Decimal | None = None
@@ -121,6 +124,7 @@ class VoucherUpdate(BaseModel):
     customer_name: str | None = None
 
     customer_uuid: UUID | None = None
+    employee_uuid: UUID | None = None
 
     fuel_type: FuelType | None = None
 
@@ -182,6 +186,9 @@ class VoucherResponse(VoucherBase):
 
     customer_mobile: str | None = None
 
+    employee_name: str | None = None
+    employee_left_date: date | None = None
+
     is_active: bool
 
     # Timestamp fields — when the voucher was first saved and last modified.
@@ -221,6 +228,7 @@ class VoucherResponse(VoucherBase):
 
         customer = getattr(data, "customer", None)
         vehicle = getattr(data, "vehicle", None)
+        employee = getattr(data, "employee", None)
         items = getattr(data, "items", [])
 
         if items:
@@ -258,11 +266,24 @@ class VoucherResponse(VoucherBase):
             "vehicle_uuid": (
                 vehicle.uuid if vehicle is not None else None
             ),
+            "employee_uuid": (
+                employee.uuid if employee is not None else None
+            ),
+            "employee_name": (
+                employee.full_name if employee is not None else None
+            ),
+            "employee_left_date": (
+                getattr(employee, "left_date", None) if employee is not None else None
+            ),
             "fuel_type": data.fuel_type,
             "quantity_liters": data.quantity_liters,
             "rate_per_liter": data.rate_per_liter,
             "total_amount": data.total_amount,
             "payment_mode": data.payment_mode,
+            "cash_amount": data.cash_amount,
+            "upi_amount": data.upi_amount,
+            "card_amount": data.card_amount,
+            "credit_amount": data.credit_amount,
             "remarks": data.remarks,
             "verification_status": data.verification_status,
             "tally_status": data.tally_status,

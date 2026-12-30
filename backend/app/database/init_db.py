@@ -191,6 +191,15 @@ def check_and_update_schema() -> None:
             ("fuel_tanks", "tally_godown_name", "VARCHAR(100)"),
             ("employees", "base_salary", "NUMERIC(12, 2) NOT NULL DEFAULT 0"),
             ("employees", "commission_rate_per_liter", "NUMERIC(10, 4) NOT NULL DEFAULT 0"),
+            ("employees", "user_id", "INTEGER"),
+            ("employees", "left_date", "DATE"),
+            ("employees", "left_reason", "VARCHAR(20)"),
+            ("employees", "left_note", "VARCHAR(500)"),
+            ("employees", "reactivated_at", "TIMESTAMP WITH TIME ZONE"),
+            ("employees", "reactivated_reason", "VARCHAR(300)"),
+            ("shift_handovers", "handed_over_at", "TIMESTAMP WITH TIME ZONE"),
+            ("shift_handovers", "received_by_user_id", "INTEGER"),
+            ("payments", "employee_id", "INTEGER"),
             ("incomes", "employee_id", "INTEGER"),
             ("incomes", "fuel_type", "VARCHAR(20)"),
             ("incomes", "quantity_liters", "NUMERIC(10,3)"),
@@ -203,6 +212,7 @@ def check_and_update_schema() -> None:
             ("vouchers", "card_amount", "NUMERIC(12,2) DEFAULT 0.00"),
             ("vouchers", "credit_amount", "NUMERIC(12,2) DEFAULT 0.00"),
             ("vouchers", "bank_account_id", "INTEGER"),
+            ("vouchers", "employee_id", "INTEGER"),
             ("vouchers", "idempotency_key", "VARCHAR(64)"),
             ("payments", "bank_account_id", "INTEGER"),
             ("payments", "idempotency_key", "VARCHAR(64)"),
@@ -241,6 +251,22 @@ def check_and_update_schema() -> None:
             if first_pump_id is not None:
                 db.execute(
                     text("UPDATE audit_logs SET pump_id = :pid WHERE pump_id IS NULL"),
+                    {"pid": first_pump_id},
+                )
+            db.commit()
+
+        # shift_timetables.pump_id — make timetable pump-scoped for multi-pump safety.
+        try:
+            db.execute(text("SELECT pump_id FROM shift_timetables LIMIT 1"))
+        except Exception:
+            db.rollback()
+            db.execute(text("ALTER TABLE shift_timetables ADD COLUMN pump_id INTEGER REFERENCES pumps(id)"))
+            first_pump_id = db.execute(
+                text("SELECT id FROM pumps ORDER BY id LIMIT 1")
+            ).scalar()
+            if first_pump_id is not None:
+                db.execute(
+                    text("UPDATE shift_timetables SET pump_id = :pid WHERE pump_id IS NULL"),
                     {"pid": first_pump_id},
                 )
             db.commit()

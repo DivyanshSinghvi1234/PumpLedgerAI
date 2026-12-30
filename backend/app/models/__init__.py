@@ -23,6 +23,7 @@ from app.models.daily_cash_sheet import DailyCashSheet
 from app.models.pump_setting import PumpSetting
 from app.models.bank_account import BankAccount, BankTransaction, UpiAccount
 from app.models.staff_ledger_entry import StaffLedgerEntry
+from app.models.staff_daily_record import StaffDailyRecord
 from app.models.shift_settlement import ShiftSettlement
 from app.models.day_closing import DayClosing
 from app.models.stock_variance import StockVariance
@@ -68,6 +69,7 @@ __all__ = [
     "BankTransaction",
     "UpiAccount",
     "StaffLedgerEntry",
+    "StaffDailyRecord",
     "ShiftSettlement",
     "DayClosing",
     "StockVariance",

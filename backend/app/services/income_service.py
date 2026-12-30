@@ -154,23 +154,22 @@ class IncomeService:
             income = self.repository.create(db, income)
 
         if employee is not None and data.kind == IncomeKind.EXPENSE:
-            from app.models.staff_ledger_entry import StaffLedgerEntry
+            from app.services.staff_ledger_service import StaffLedgerService
 
             cat_or_desc = f"{data.category or ''} {data.description}".lower()
             entry_type = "LOAN" if "loan" in cat_or_desc else "ADVANCE"
-            staff_entry = StaffLedgerEntry(
-                employee_id=employee.id,
+            StaffLedgerService().post(
+                db,
+                employee,
+                entry_type,
+                data.amount,
                 entry_date=data.income_date,
-                entry_type=entry_type,
-                amount=data.amount,
-                signed_amount=data.amount,
                 remarks=f"{entry_type.title()} — {income.description}",
                 reference_type="INCOME",
                 reference_id=income.id,
-                pump_id=income.pump_id,
+                actor_id=actor_id,
+                commit=True,
             )
-            db.add(staff_entry)
-            db.commit()
 
         self.audit_service.log_action(
             db,

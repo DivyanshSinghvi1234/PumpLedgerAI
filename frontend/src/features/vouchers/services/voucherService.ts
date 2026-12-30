@@ -69,11 +69,15 @@ class VoucherService {
 
   async updateVoucher(
     uuid: string,
-    data: UpdateVoucherRequest
+    data: UpdateVoucherRequest,
+    editReason?: string
   ): Promise<Voucher> {
     const response = await api.put<Voucher>(
       `/v1/vouchers/${uuid}`,
-      data
+      data,
+      editReason?.trim()
+        ? { params: { edit_reason: editReason.trim() } }
+        : undefined
     );
 
     return response.data;

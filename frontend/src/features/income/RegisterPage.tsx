@@ -13,11 +13,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Image as ImageIcon,
   Lock,
   Maximize2,
   MessageCircle,
   Minimize2,
   MoreVertical,
+  Pencil,
   Printer,
   RefreshCw,
   RotateCw,
@@ -39,7 +41,10 @@ import paymentService from "@/features/payments/services/paymentService";
 import incomeService from "@/features/income/services/incomeService";
 import dayClosingService from "@/features/day-closing/services/dayClosingService";
 import bankAccountService from "@/features/admin/services/bankAccountService";
-import type { FuelType, PaymentMode as VoucherPaymentMode } from "@/types/voucher";
+import type { FuelType, PaymentMode as VoucherPaymentMode, Voucher } from "@/types/voucher";
+import VoucherDialog from "@/features/vouchers/components/VoucherDialog";
+import InvoiceImageDialog from "@/features/vouchers/components/InvoiceImageDialog";
+import { invoiceImageUrl } from "@/features/vouchers/utils/invoiceImage";
 import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
@@ -91,7 +96,10 @@ export default function RegisterPage() {
   const { user, activePump, hasRole } = useCurrentUser();
   const { t } = useLanguage();
   const isAdmin = hasRole("ADMIN");
+  const canManageSlips = hasRole("ADMIN", "MANAGER");
   const isOperator = user?.role === "OPERATOR";
+  const [editingVoucher, setEditingVoucher] = useState<Voucher | null>(null);
+  const [imageVoucher, setImageVoucher] = useState<Voucher | null>(null);
   const queryClient = useQueryClient();
   const stationName = activePump?.name || "Shree Petroleum";
 
@@ -1123,6 +1131,7 @@ export default function RegisterPage() {
         (v.vehicle_number ? ` (${v.vehicle_number})` : ""),
       amount: Number(v.total_amount ?? 0),
       isLoan: false,
+      voucher: v,
     }))
     : [];
 
@@ -2122,9 +2131,31 @@ export default function RegisterPage() {
                           </span>
                           <span className="truncate text-ink font-medium">{row.customer_name}</span>
                         </div>
-                        <span className="font-mono font-bold text-ink shrink-0">
-                          {formatCurrency(row.amount)}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {row.kind === "VOUCHER" && "voucher" in row && row.voucher.image_path && (
+                            <button
+                              type="button"
+                              onClick={() => setImageVoucher(row.voucher)}
+                              className="p-1 rounded border border-hairline text-ink-muted hover:text-fuel-amber"
+                              title="View slip image"
+                            >
+                              <ImageIcon size={12} />
+                            </button>
+                          )}
+                          {row.kind === "VOUCHER" && "voucher" in row && canManageSlips && !isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingVoucher(row.voucher)}
+                              className="p-1 rounded border border-hairline text-ink hover:text-fuel-amber"
+                              title="Edit slip"
+                            >
+                              <Pencil size={12} />
+                            </button>
+                          )}
+                          <span className="font-mono font-bold text-ink shrink-0">
+                            {formatCurrency(row.amount)}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -2474,16 +2505,38 @@ export default function RegisterPage() {
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span className="pl-handwritten-strong truncate">{row.customer_name}</span>
-                                  {!isLocked && (
-                                    <button
-                                      type="button"
-                                      onClick={() => deleteVoucherMutation.mutate(row.uuid)}
-                                      className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 ml-1 shrink-0 no-print cursor-pointer"
-                                      title="Remove slip"
-                                    >
-                                      <Trash2 size={12} />
-                                    </button>
-                                  )}
+                                  <span className="inline-flex items-center gap-1 shrink-0 ml-1 no-print">
+                                    {"voucher" in row && row.voucher.image_path && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setImageVoucher(row.voucher)}
+                                        className="opacity-75 lg:opacity-0 lg:group-hover:opacity-100 text-[#103F91] hover:text-blue-700 cursor-pointer"
+                                        title="View slip image"
+                                      >
+                                        <ImageIcon size={12} />
+                                      </button>
+                                    )}
+                                    {canManageSlips && !isLocked && "voucher" in row && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingVoucher(row.voucher)}
+                                        className="opacity-75 lg:opacity-0 lg:group-hover:opacity-100 text-[#103F91] hover:text-blue-700 cursor-pointer"
+                                        title="Edit slip"
+                                      >
+                                        <Pencil size={12} />
+                                      </button>
+                                    )}
+                                    {canManageSlips && !isLocked && (
+                                      <button
+                                        type="button"
+                                        onClick={() => deleteVoucherMutation.mutate(row.uuid)}
+                                        className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 cursor-pointer"
+                                        title="Remove slip"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    )}
+                                  </span>
                                 </div>
                                 <div className="text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px]">
                                   {formatLedgerAmount(row.amount)}
@@ -4037,6 +4090,22 @@ export default function RegisterPage() {
           </div>
         </div>
       </ResponsiveSheet>
+
+      {canManageSlips && (
+        <VoucherDialog
+          open={Boolean(editingVoucher)}
+          onOpenChange={(o) => !o && setEditingVoucher(null)}
+          voucher={editingVoucher ?? undefined}
+          onSaved={() => invalidateAll()}
+        />
+      )}
+
+      <InvoiceImageDialog
+        open={Boolean(imageVoucher)}
+        onOpenChange={(o) => !o && setImageVoucher(null)}
+        imageUrl={invoiceImageUrl(imageVoucher?.image_path)}
+        invoiceNumber={imageVoucher?.invoice_number}
+      />
     </div>
   );
 }
