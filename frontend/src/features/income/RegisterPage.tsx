@@ -39,6 +39,7 @@ import paymentService from "@/features/payments/services/paymentService";
 import incomeService from "@/features/income/services/incomeService";
 import dayClosingService from "@/features/day-closing/services/dayClosingService";
 import bankAccountService from "@/features/admin/services/bankAccountService";
+import settingService from "@/features/settings/services/settingService";
 import type { FuelType, PaymentMode as VoucherPaymentMode } from "@/types/voucher";
 import { formatCurrency } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
@@ -114,6 +115,40 @@ export default function RegisterPage() {
   const [structuredTab, setStructuredTab] = useState<"meters" | "entries" | "cash">("meters");
   const [mobileStep, setMobileStep] = useState<1 | 2 | 3>(1);
   const [mobileCloseSheetOpen, setMobileCloseSheetOpen] = useState(false);
+  const [arrangeNozzlesOpen, setArrangeNozzlesOpen] = useState(false);
+  const [arrangeDraft, setArrangeDraft] = useState<{
+    columns: 2 | 4;
+    order: Record<string, string[]>;
+  }>({ columns: 4, order: {} });
+
+  const { data: savedNozzleLayout } = useQuery({
+    queryKey: ["setting", "register_nozzle_layout", activePump?.uuid],
+    queryFn: () =>
+      settingService.getSetting<{ columns?: 2 | 4; order?: Record<string, string[]> }>(
+        "register_nozzle_layout"
+      ),
+  });
+
+  const nozzleLayout = useMemo(
+    () => ({
+      columns: (savedNozzleLayout?.columns === 2 ? 2 : 4) as 2 | 4,
+      order: savedNozzleLayout?.order ?? {},
+    }),
+    [savedNozzleLayout]
+  );
+
+  const saveNozzleLayoutMutation = useMutation({
+    mutationFn: (next: { columns: 2 | 4; order: Record<string, string[]> }) =>
+      settingService.saveSetting("register_nozzle_layout", next),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["setting", "register_nozzle_layout"] });
+      toast.success("Nozzle layout saved for this pump.");
+      setArrangeNozzlesOpen(false);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || "Could not save nozzle layout.");
+    },
+  });
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 1024 : false
   );
@@ -1260,6 +1295,34 @@ export default function RegisterPage() {
     }
     groupedDispensers[item.dispenser_name].push(item);
   });
+  Object.keys(groupedDispensers).forEach((dispName) => {
+    const customOrder = nozzleLayout.order[dispName];
+    if (!customOrder || customOrder.length === 0) return;
+    const rank = new Map(customOrder.map((u, idx) => [u, idx]));
+    groupedDispensers[dispName].sort(
+      (a, b) => (rank.get(a.nozzle_uuid) ?? 999) - (rank.get(b.nozzle_uuid) ?? 999)
+    );
+  });
+
+  const openArrangeNozzles = () => {
+    const order: Record<string, string[]> = {};
+    Object.entries(groupedDispensers).forEach(([dispName, list]) => {
+      order[dispName] = list.map((n) => n.nozzle_uuid);
+    });
+    setArrangeDraft({ columns: nozzleLayout.columns, order });
+    setArrangeNozzlesOpen(true);
+  };
+
+  const moveDraftNozzle = (dispName: string, uuid: string, delta: -1 | 1) => {
+    setArrangeDraft((prev) => {
+      const list = [...(prev.order[dispName] ?? [])];
+      const idx = list.indexOf(uuid);
+      const target = idx + delta;
+      if (idx < 0 || target < 0 || target >= list.length) return prev;
+      [list[idx], list[target]] = [list[target], list[idx]];
+      return { ...prev, order: { ...prev.order, [dispName]: list } };
+    });
+  };
 
   const rawSalesByFuel: Record<string, number> = { DIESEL: 0, PETROL: 0, SPEED: 0 };
   const nozzleTestingByFuel: Record<string, number> = { DIESEL: 0, PETROL: 0, SPEED: 0 };
@@ -2833,6 +2896,49 @@ export default function RegisterPage() {
                               (Open / Close / Net editable · Enter jumps across row)
                             </span>
                           </div>
+                          {activeNozzles.length > 0 && (
+                            <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-sans no-print">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  saveNozzleLayoutMutation.mutate({
+                                    columns: 2,
+                                    order: nozzleLayout.order,
+                                  })
+                                }
+                                className={`px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                                  nozzleLayout.columns === 2
+                                    ? "bg-[#A33A32] border-[#A33A32] text-white"
+                                    : "bg-white/80 border-[#A33A32]/30 text-[#A33A32]"
+                                }`}
+                              >
+                                2×2
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  saveNozzleLayoutMutation.mutate({
+                                    columns: 4,
+                                    order: nozzleLayout.order,
+                                  })
+                                }
+                                className={`px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                                  nozzleLayout.columns === 4
+                                    ? "bg-[#A33A32] border-[#A33A32] text-white"
+                                    : "bg-white/80 border-[#A33A32]/30 text-[#A33A32]"
+                                }`}
+                              >
+                                4-Col
+                              </button>
+                              <button
+                                type="button"
+                                onClick={openArrangeNozzles}
+                                className="px-2 py-0.5 rounded border border-[#103F91]/35 bg-white/80 text-[#103F91] font-bold cursor-pointer"
+                              >
+                                Move / Order
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -2997,193 +3103,205 @@ export default function RegisterPage() {
                             ))}
                           </div>
                         ) : (
-                          /* Classic Desktop / Full-Book 4-Column Bound Ledger Nozzles */
-                          Object.entries(groupedDispensers).map(([dispName, dispNozzles], dispIdx, arr) => (
-                            <React.Fragment key={dispName}>
-                              <div className="relative">
-                                <div className="absolute -left-[68px] top-0 w-[64px] text-right pl-handwritten-strong font-bold text-[#A33A32] text-[11px] h-[80px] flex flex-col justify-center items-end select-none z-20 leading-tight">
-                                  <span>{dispName}</span>
-                                  <span className="text-[9px] font-normal text-neutral-500">Open / Close / Net</span>
-                                </div>
-
-                                {/* Row 1: Nozzle Names */}
-                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
-                                  {dispNozzles.map((noz) => (
-                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center">
-                                      {noz.nozzle_name}
-                                    </div>
-                                  ))}
-                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                                    <div key={`ph1-${i}`} className="h-full" />
-                                  ))}
-                                </div>
-
-                                {/* Row 2 (Upper): Editable Opening Readings */}
-                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten text-[#103F91]">
-                                  {dispNozzles.map((noz) => (
-                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                                      <input
-                                        ref={(el) => {
-                                          openingInputRefs.current[noz.idx] = el;
-                                        }}
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.01"
-                                        disabled={isLocked}
-                                        value={noz.opening_str}
-                                        placeholder="Opening"
-                                        title="Opening reading (Enter → next nozzle opening)"
-                                        onChange={(e) =>
-                                          handleNozzleFieldChange(
-                                            noz.nozzle_uuid,
-                                            "opening",
-                                            e.target.value,
-                                            noz.opening_reading,
-                                            noz.meter_capacity
-                                          )
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key !== "Enter") return;
-                                          e.preventDefault();
-                                          const nextEl = openingInputRefs.current[noz.idx + 1];
-                                          if (nextEl) {
-                                            nextEl.focus();
-                                            nextEl.select();
-                                          }
-                                        }}
-                                        className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/25 text-center text-[#103F91] outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten text-[12px] select-text"
-                                      />
-                                    </div>
-                                  ))}
-                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                                    <div key={`ph3-${i}`} className="h-full" />
-                                  ))}
-                                </div>
-
-                                {/* Optional Row: 6 AM Interim Reading */}
-                                {rateChanged6am && (
-                                  <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten text-[#A33A32] text-[11px]">
-                                    {dispNozzles.map((noz) => (
-                                      <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                                        <input
-                                          type="number"
-                                          inputMode="decimal"
-                                          step="0.01"
-                                          disabled={isLocked}
-                                          value={noz.interim_str}
-                                          placeholder="6 AM"
-                                          onChange={(e) =>
-                                            handleNozzleFieldChange(
-                                              noz.nozzle_uuid,
-                                              "interim6am",
-                                              e.target.value,
-                                              noz.opening_reading,
-                                              noz.meter_capacity
-                                            )
-                                          }
-                                          className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#A33A32]/40 text-center text-[#A33A32] outline-none focus:bg-yellow-50/70 text-[11px] select-text"
-                                        />
-                                      </div>
-                                    ))}
-                                    {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                                      <div key={`ph6-${i}`} className="h-full" />
-                                    ))}
+                          /* Classic Desktop / Full-Book Bound Ledger Nozzles (4 across or 2×2) */
+                          Object.entries(groupedDispensers).map(([dispName, dispNozzles], dispIdx, arr) => {
+                            const perRow = nozzleLayout.columns;
+                            const gridClass = perRow === 2 ? "grid-cols-2" : "grid-cols-4";
+                            const chunks: (typeof dispNozzles)[] = [];
+                            for (let i = 0; i < dispNozzles.length; i += perRow) {
+                              chunks.push(dispNozzles.slice(i, i + perRow));
+                            }
+                            return (
+                              <React.Fragment key={dispName}>
+                                <div className="relative">
+                                  <div className="absolute -left-[68px] inset-y-0 w-[64px] text-right pl-handwritten-strong font-bold text-[#A33A32] text-[11px] flex flex-col justify-center items-end select-none z-20 leading-tight">
+                                    <span>{dispName}</span>
+                                    <span className="text-[9px] font-normal text-neutral-500">Open / Close / Net</span>
                                   </div>
-                                )}
 
-                                {/* Row 3 (Below Opening): Editable Closing Readings */}
-                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
-                                  {dispNozzles.map((noz) => (
-                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                                      <input
-                                        ref={(el) => {
-                                          closingInputRefs.current[noz.idx] = el;
-                                        }}
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.01"
-                                        disabled={isLocked}
-                                        value={noz.closing_str}
-                                        placeholder="Closing"
-                                        title="Closing reading (Enter → next nozzle closing)"
-                                        onChange={(e) =>
-                                          handleNozzleFieldChange(
-                                            noz.nozzle_uuid,
-                                            "closing",
-                                            e.target.value,
-                                            noz.opening_reading,
-                                            noz.meter_capacity
-                                          )
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key !== "Enter") return;
-                                          e.preventDefault();
-                                          const nextEl = closingInputRefs.current[noz.idx + 1];
-                                          if (nextEl) {
-                                            nextEl.focus();
-                                            nextEl.select();
-                                          } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                            saveReadingsMutation.mutate();
-                                          }
-                                        }}
-                                        className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[13px] select-text"
-                                      />
+                                  {chunks.map((rowNozzles, chunkIdx) => (
+                                    <div key={`${dispName}-row-${chunkIdx}`} className={chunkIdx > 0 ? "mt-2 pt-1 border-t border-dashed border-[#A33A32]/20" : ""}>
+                                      {/* Row 1: Nozzle Names */}
+                                      <div className={`grid ${gridClass} h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold`}>
+                                        {rowNozzles.map((noz) => (
+                                          <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center">
+                                            {noz.nozzle_name}
+                                          </div>
+                                        ))}
+                                        {Array.from({ length: Math.max(0, perRow - rowNozzles.length) }).map((_, i) => (
+                                          <div key={`ph1-${i}`} className="h-full" />
+                                        ))}
+                                      </div>
+
+                                      {/* Row 2 (Upper): Editable Opening Readings */}
+                                      <div className={`grid ${gridClass} h-[20px] items-center text-center pl-handwritten text-[#103F91]`}>
+                                        {rowNozzles.map((noz) => (
+                                          <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                            <input
+                                              ref={(el) => {
+                                                openingInputRefs.current[noz.idx] = el;
+                                              }}
+                                              type="number"
+                                              inputMode="decimal"
+                                              step="0.01"
+                                              disabled={isLocked}
+                                              value={noz.opening_str}
+                                              placeholder="Opening"
+                                              title="Opening reading (Enter → next nozzle opening)"
+                                              onChange={(e) =>
+                                                handleNozzleFieldChange(
+                                                  noz.nozzle_uuid,
+                                                  "opening",
+                                                  e.target.value,
+                                                  noz.opening_reading,
+                                                  noz.meter_capacity
+                                                )
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key !== "Enter") return;
+                                                e.preventDefault();
+                                                const nextEl = openingInputRefs.current[noz.idx + 1];
+                                                if (nextEl) {
+                                                  nextEl.focus();
+                                                  nextEl.select();
+                                                }
+                                              }}
+                                              className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/25 text-center text-[#103F91] outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten text-[12px] select-text"
+                                            />
+                                          </div>
+                                        ))}
+                                        {Array.from({ length: Math.max(0, perRow - rowNozzles.length) }).map((_, i) => (
+                                          <div key={`ph3-${i}`} className="h-full" />
+                                        ))}
+                                      </div>
+
+                                      {/* Optional Row: 6 AM Interim Reading */}
+                                      {rateChanged6am && (
+                                        <div className={`grid ${gridClass} h-[20px] items-center text-center pl-handwritten text-[#A33A32] text-[11px]`}>
+                                          {rowNozzles.map((noz) => (
+                                            <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                              <input
+                                                type="number"
+                                                inputMode="decimal"
+                                                step="0.01"
+                                                disabled={isLocked}
+                                                value={noz.interim_str}
+                                                placeholder="6 AM"
+                                                onChange={(e) =>
+                                                  handleNozzleFieldChange(
+                                                    noz.nozzle_uuid,
+                                                    "interim6am",
+                                                    e.target.value,
+                                                    noz.opening_reading,
+                                                    noz.meter_capacity
+                                                  )
+                                                }
+                                                className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#A33A32]/40 text-center text-[#A33A32] outline-none focus:bg-yellow-50/70 text-[11px] select-text"
+                                              />
+                                            </div>
+                                          ))}
+                                          {Array.from({ length: Math.max(0, perRow - rowNozzles.length) }).map((_, i) => (
+                                            <div key={`ph6-${i}`} className="h-full" />
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {/* Row 3 (Below Opening): Editable Closing Readings */}
+                                      <div className={`grid ${gridClass} h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold`}>
+                                        {rowNozzles.map((noz) => (
+                                          <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                            <input
+                                              ref={(el) => {
+                                                closingInputRefs.current[noz.idx] = el;
+                                              }}
+                                              type="number"
+                                              inputMode="decimal"
+                                              step="0.01"
+                                              disabled={isLocked}
+                                              value={noz.closing_str}
+                                              placeholder="Closing"
+                                              title="Closing reading (Enter → next nozzle closing)"
+                                              onChange={(e) =>
+                                                handleNozzleFieldChange(
+                                                  noz.nozzle_uuid,
+                                                  "closing",
+                                                  e.target.value,
+                                                  noz.opening_reading,
+                                                  noz.meter_capacity
+                                                )
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key !== "Enter") return;
+                                                e.preventDefault();
+                                                const nextEl = closingInputRefs.current[noz.idx + 1];
+                                                if (nextEl) {
+                                                  nextEl.focus();
+                                                  nextEl.select();
+                                                } else if (!isLocked && !saveReadingsMutation.isPending) {
+                                                  saveReadingsMutation.mutate();
+                                                }
+                                              }}
+                                              className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[13px] select-text"
+                                            />
+                                          </div>
+                                        ))}
+                                        {Array.from({ length: Math.max(0, perRow - rowNozzles.length) }).map((_, i) => (
+                                          <div key={`ph2-${i}`} className="h-full" />
+                                        ))}
+                                      </div>
+
+                                      {/* Row 4: Editable Net Liters Sold */}
+                                      <div className={`grid ${gridClass} h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold`}>
+                                        {rowNozzles.map((noz) => (
+                                          <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
+                                            <input
+                                              ref={(el) => {
+                                                netInputRefs.current[noz.idx] = el;
+                                              }}
+                                              type="number"
+                                              inputMode="decimal"
+                                              step="0.01"
+                                              min="0"
+                                              disabled={isLocked}
+                                              value={noz.net_str}
+                                              placeholder="Net L"
+                                              title="Net liters sold — typing Net auto-computes Closing!"
+                                              onChange={(e) =>
+                                                handleNozzleFieldChange(
+                                                  noz.nozzle_uuid,
+                                                  "net",
+                                                  e.target.value,
+                                                  noz.opening_reading,
+                                                  noz.meter_capacity
+                                                )
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key !== "Enter") return;
+                                                e.preventDefault();
+                                                const nextEl = netInputRefs.current[noz.idx + 1];
+                                                if (nextEl) {
+                                                  nextEl.focus();
+                                                  nextEl.select();
+                                                } else if (!isLocked && !saveReadingsMutation.isPending) {
+                                                  saveReadingsMutation.mutate();
+                                                }
+                                              }}
+                                              className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-emerald-800 font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[12px] select-text"
+                                            />
+                                          </div>
+                                        ))}
+                                        {Array.from({ length: Math.max(0, perRow - rowNozzles.length) }).map((_, i) => (
+                                          <div key={`ph4-${i}`} className="h-full" />
+                                        ))}
+                                      </div>
                                     </div>
-                                  ))}
-                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                                    <div key={`ph2-${i}`} className="h-full" />
                                   ))}
                                 </div>
 
-                                {/* Row 4: Editable Net Liters Sold */}
-                                <div className="grid grid-cols-4 h-[20px] items-center text-center pl-handwritten-strong text-[#103F91] font-bold">
-                                  {dispNozzles.map((noz) => (
-                                    <div key={noz.nozzle_uuid} className="h-full flex items-center justify-center px-1">
-                                      <input
-                                        ref={(el) => {
-                                          netInputRefs.current[noz.idx] = el;
-                                        }}
-                                        type="number"
-                                        inputMode="decimal"
-                                        step="0.01"
-                                        min="0"
-                                        disabled={isLocked}
-                                        value={noz.net_str}
-                                        placeholder="Net L"
-                                        title="Net liters sold — typing Net auto-computes Closing!"
-                                        onChange={(e) =>
-                                          handleNozzleFieldChange(
-                                            noz.nozzle_uuid,
-                                            "net",
-                                            e.target.value,
-                                            noz.opening_reading,
-                                            noz.meter_capacity
-                                          )
-                                        }
-                                        onKeyDown={(e) => {
-                                          if (e.key !== "Enter") return;
-                                          e.preventDefault();
-                                          const nextEl = netInputRefs.current[noz.idx + 1];
-                                          if (nextEl) {
-                                            nextEl.focus();
-                                            nextEl.select();
-                                          } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                            saveReadingsMutation.mutate();
-                                          }
-                                        }}
-                                        className="w-full max-w-[92px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-emerald-800 font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[12px] select-text"
-                                      />
-                                    </div>
-                                  ))}
-                                  {Array.from({ length: Math.max(0, 4 - dispNozzles.length) }).map((_, i) => (
-                                    <div key={`ph4-${i}`} className="h-full" />
-                                  ))}
-                                </div>
-                              </div>
-
-                              {dispIdx < arr.length - 1 && <div className="h-[20px]" />}
-                            </React.Fragment>
-                          ))
+                                {dispIdx < arr.length - 1 && <div className="h-[20px]" />}
+                              </React.Fragment>
+                            );
+                          })
                         )}
                       </div>
 
@@ -3918,98 +4036,10 @@ export default function RegisterPage() {
             <UpiCollectionBreakdown date={date} />
           </div>
 
-          {/* Floating Mobile Summary & 1-Tap Close Strip (above floating dock) */}
-          {!isBookFullscreen && (
-            <div className="lg:hidden fixed bottom-[calc(5.15rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
-              <div className="min-w-0 text-[11px] leading-tight">
-                <div className="font-bold text-ink truncate tabular-nums">
-                  {formatCurrency(totalCalculatedFuelSales)}
-                </div>
-                <div
-                  className={`font-mono text-[10px] truncate tabular-nums ${Math.abs(cashVariance) <= 10
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : cashVariance < 0
-                      ? "text-rose-600 dark:text-rose-400"
-                      : "text-amber-600 dark:text-amber-400"
-                    }`}
-                >
-                  Var {cashVariance >= 0 ? "+" : ""}
-                  {formatCurrency(cashVariance)}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Button
-                  size="sm"
-                  type="button"
-                  onClick={() => setMobileCloseSheetOpen(true)}
-                  className="min-h-[44px] px-3.5 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white"
-                >
-                  <Lock className="h-3.5 w-3.5 mr-1" />
-                  {isLocked ? t("Locked") : "8 PM Close"}
-                </Button>
-                <Button
-                  size="sm"
-                  type="button"
-                  variant={isLocked ? "default" : "outline"}
-                  onClick={handleSendWhatsAppSummary}
-                  className={`min-h-[44px] px-3 text-xs font-bold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
-                    }`}
-                >
-                  <MessageCircle className="h-3.5 w-3.5 mr-1" />
-                  WA
-                </Button>
-              </div>
-            </div>
-          )}
-
           {/* Per-UPI Account Breakdown (Paytm, PhonePe, GPay, etc.) */}
           <UpiCollectionBreakdown date={date} />
         </div>
       </div>
-
-      {/* Floating Mobile Summary & 1-Tap Close Strip (above floating dock) */}
-      {!isBookFullscreen && (
-        <div className="lg:hidden fixed bottom-[calc(5.15rem+env(safe-area-inset-bottom))] left-3 right-3 z-30 rounded-2xl border border-hairline-strong bg-surface-1/95 backdrop-blur-md px-3 py-2 shadow-xl flex items-center justify-between gap-2 no-print">
-          <div className="min-w-0 text-[11px] leading-tight">
-            <div className="font-bold text-ink truncate tabular-nums">
-              {formatCurrency(totalCalculatedFuelSales)}
-            </div>
-            <div
-              className={`font-mono text-[10px] truncate tabular-nums ${Math.abs(cashVariance) <= 10
-                ? "text-emerald-600 dark:text-emerald-400"
-                : cashVariance < 0
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-amber-600 dark:text-amber-400"
-                }`}
-            >
-              Var {cashVariance >= 0 ? "+" : ""}
-              {formatCurrency(cashVariance)}
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button
-              size="sm"
-              type="button"
-              onClick={() => setMobileCloseSheetOpen(true)}
-              className="min-h-[44px] px-3.5 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white"
-            >
-              <Lock className="h-3.5 w-3.5 mr-1" />
-              {isLocked ? t("Locked") : "8 PM Close"}
-            </Button>
-            <Button
-              size="sm"
-              type="button"
-              variant={isLocked ? "default" : "outline"}
-              onClick={handleSendWhatsAppSummary}
-              className={`min-h-[44px] px-3 text-xs font-bold ${isLocked ? "bg-emerald-600 hover:bg-emerald-700 text-white" : ""
-                }`}
-            >
-              <MessageCircle className="h-3.5 w-3.5 mr-1" />
-              WA
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* Mobile 8 PM Closing & Summary Bottom Sheet */}
       <ResponsiveSheet
@@ -4074,6 +4104,98 @@ export default function RegisterPage() {
               Send 8 PM Summary on WhatsApp
             </Button>
           </div>
+        </div>
+      </ResponsiveSheet>
+
+      {/* Arrange Nozzles Order & Layout Sheet (saved per pump) */}
+      <ResponsiveSheet
+        open={arrangeNozzlesOpen}
+        onOpenChange={setArrangeNozzlesOpen}
+        title="Arrange Register Nozzles"
+        description="Choose 2×2 (first 2 on top, next 2 below) or 4 across, and move nozzles into your paper register order."
+      >
+        <div className="space-y-4 py-1 max-h-[70dvh] overflow-y-auto">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setArrangeDraft((p) => ({ ...p, columns: 2 }))}
+              className={`h-11 rounded-xl border text-xs font-bold cursor-pointer ${
+                arrangeDraft.columns === 2
+                  ? "bg-[#C2410C] border-[#C2410C] text-white"
+                  : "bg-white border-[#D1D5DB] text-[#111827]"
+              }`}
+            >
+              2 × 2 Grid (2 top, 2 below)
+            </button>
+            <button
+              type="button"
+              onClick={() => setArrangeDraft((p) => ({ ...p, columns: 4 }))}
+              className={`h-11 rounded-xl border text-xs font-bold cursor-pointer ${
+                arrangeDraft.columns === 4
+                  ? "bg-[#C2410C] border-[#C2410C] text-white"
+                  : "bg-white border-[#D1D5DB] text-[#111827]"
+              }`}
+            >
+              4 Across (1 row)
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {Object.entries(groupedDispensers).map(([dispName, list]) => {
+              const orderedUuids = arrangeDraft.order[dispName] ?? list.map((n) => n.nozzle_uuid);
+              const byUuid = new Map(list.map((n) => [n.nozzle_uuid, n]));
+              return (
+                <div key={dispName} className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-3 space-y-1.5">
+                  <p className="text-xs font-bold text-[#A33A32]">{dispName}</p>
+                  {orderedUuids.map((u, idx) => {
+                    const noz = byUuid.get(u);
+                    if (!noz) return null;
+                    return (
+                      <div
+                        key={u}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-white border border-[#E5E7EB] px-3 py-2 text-xs"
+                      >
+                        <span className="font-semibold text-[#111827]">
+                          <span className="font-mono text-[#6B7280] mr-1.5">{idx + 1}.</span>
+                          {noz.nozzle_name}
+                          <span className="ml-1.5 text-[10px] text-[#6B7280]">{noz.fuel_type}</span>
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveDraftNozzle(dispName, u, -1)}
+                            className="h-8 w-8 rounded-lg border border-[#D1D5DB] bg-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                            aria-label="Move up"
+                          >
+                            <ChevronUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === orderedUuids.length - 1}
+                            onClick={() => moveDraftNozzle(dispName, u, 1)}
+                            className="h-8 w-8 rounded-lg border border-[#D1D5DB] bg-white flex items-center justify-center disabled:opacity-30 cursor-pointer"
+                            aria-label="Move down"
+                          >
+                            <ChevronDown size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+
+          <Button
+            type="button"
+            disabled={saveNozzleLayoutMutation.isPending}
+            onClick={() => saveNozzleLayoutMutation.mutate(arrangeDraft)}
+            className="w-full min-h-[44px] bg-[#0F2744] hover:bg-[#1E3A5F] text-white font-bold text-sm"
+          >
+            {saveNozzleLayoutMutation.isPending ? "Saving..." : "Save Layout"}
+          </Button>
         </div>
       </ResponsiveSheet>
     </div>
