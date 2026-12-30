@@ -64,6 +64,16 @@ export async function login(
   return response.data;
 }
 
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  await api.post("/v1/auth/change-password", {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+}
+
 export function logout(): void {
   localStorage.removeItem("token");
   localStorage.removeItem(USER_KEY);

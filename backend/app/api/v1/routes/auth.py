@@ -91,6 +91,7 @@ def change_password(
             user=current_user,
             current_password=data.current_password,
             new_password=data.new_password,
+            actor_id=current_user.id,
         )
 
     except InvalidPasswordError as exc:

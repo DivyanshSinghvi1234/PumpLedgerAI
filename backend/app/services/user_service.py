@@ -245,20 +245,63 @@ class UserService:
         new_password: str,
         actor_id: int | None = None,
     ) -> None:
+        from datetime import datetime, timezone
 
         if not verify_password(current_password, user.password_hash):
             raise InvalidPasswordError()
 
+        now = datetime.now(timezone.utc)
         user.password_hash = hash_password(new_password)
+        user.password_changed_at = now
 
         self.repository.update(db, user)
 
-        # Log audit log
+        # Log audit log (never log password values)
         self.audit_service.log_action(
             db,
             action="Changed Password",
             target_table="users",
             target_id=str(user.id),
-            actor_id=actor_id,
+            actor_id=actor_id or user.id,
+            new_values={
+                "username": user.username,
+                "full_name": user.full_name,
+                "role": user.role.value,
+                "changed_at": now.isoformat(),
+            },
         )
+
+    def admin_reset_password(
+        self,
+        db: Session,
+        user_uuid: str,
+        new_password: str,
+        actor_id: int | None = None,
+    ) -> User:
+        from datetime import datetime, timezone
+
+        user = self.repository.get_by_uuid(db, user_uuid)
+        if user is None:
+            raise UserNotFoundError(user_uuid)
+
+        now = datetime.now(timezone.utc)
+        user.password_hash = hash_password(new_password)
+        user.password_changed_at = now
+
+        user = self.repository.update(db, user)
+
+        self.audit_service.log_action(
+            db,
+            action="Admin Reset Password",
+            target_table="users",
+            target_id=str(user.id),
+            actor_id=actor_id,
+            new_values={
+                "username": user.username,
+                "full_name": user.full_name,
+                "role": user.role.value,
+                "changed_at": now.isoformat(),
+            },
+        )
+        return self._enrich_with_pumps(db, user)
 

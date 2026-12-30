@@ -53,6 +53,11 @@ class User(
         nullable=True,
     )
 
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     # Relationships
     pump_assignments = relationship(
         "UserPumpAccess",

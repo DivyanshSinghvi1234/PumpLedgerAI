@@ -8,12 +8,14 @@ import {
   ShieldAlert,
   Trash2,
   Pencil,
+  KeyRound,
   Building2,
   Download,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import api, { extractApiError } from "@/api/client";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import userService from "./services/userService";
 
 import UserDialog from "./components/UserDialog";
@@ -49,6 +51,25 @@ export default function UserManagementPage() {
   const [brandingOpen, setBrandingOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User>();
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [resetUser, setResetUser] = useState<User | null>(null);
+  const [resetPwd, setResetPwd] = useState("");
+  const [resetSaving, setResetSaving] = useState(false);
+
+  async function confirmResetPassword() {
+    if (!resetUser || resetPwd.length < 6) return;
+    setResetSaving(true);
+    try {
+      await userService.resetPassword(resetUser.uuid, resetPwd);
+      toast.success(`Password reset for ${resetUser.full_name}.`);
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      setResetUser(null);
+      setResetPwd("");
+    } catch (err) {
+      toast.error(extractApiError(err, "Failed to reset password."));
+    } finally {
+      setResetSaving(false);
+    }
+  }
 
   const pageError = isError
     ? extractApiError(queryError, "Failed to load users.")
@@ -304,15 +325,32 @@ export default function UserManagementPage() {
                         {(() => {
                           const statusInfo = getUserStatus(user);
                           return (
-                            <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${statusInfo.className}`}>
-                              <span className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`} />
-                              {statusInfo.label}
-                            </span>
+                            <div className="flex flex-col gap-0.5">
+                              <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${statusInfo.className}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`} />
+                                {statusInfo.label}
+                              </span>
+                              {user.password_changed_at && (
+                                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                                  Pwd changed: {new Date(user.password_changed_at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}
+                                </span>
+                              )}
+                            </div>
                           );
                         })()}
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => {
+                              setResetUser(user);
+                              setResetPwd("");
+                            }}
+                            className="rounded-lg p-1.5 text-ink-subtle hover:text-amber-600 hover:bg-amber-500/10 transition cursor-pointer"
+                            title="Reset password"
+                          >
+                            <KeyRound size={14} />
+                          </button>
                           <button
                             onClick={() => handleEdit(user)}
                             className="rounded-lg p-1.5 text-ink-subtle hover:text-fuel-amber hover:bg-fuel-amber/10 transition cursor-pointer"
@@ -357,6 +395,36 @@ export default function UserManagementPage() {
         confirmLabel="Delete User"
         onConfirm={confirmDeleteUser}
       />
+      <ResponsiveSheet
+        open={Boolean(resetUser)}
+        onOpenChange={(open) => {
+          if (!open) setResetUser(null);
+        }}
+        title={`Reset Password — ${resetUser?.full_name ?? ""}`}
+        dialogClassName="max-w-sm bg-surface-1 p-5"
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-xs text-ink-muted">
+            Passwords are stored securely hashed and cannot be viewed. Set a new temporary password for{" "}
+            <strong className="text-ink">{resetUser?.username}</strong>.
+          </p>
+          <input
+            type="password"
+            placeholder="New password (min 6 chars)"
+            value={resetPwd}
+            onChange={(e) => setResetPwd(e.target.value)}
+            className="w-full h-11 rounded-lg border border-hairline bg-surface-2 px-3 text-ink"
+          />
+          <button
+            type="button"
+            disabled={resetPwd.length < 6 || resetSaving}
+            onClick={confirmResetPassword}
+            className="w-full min-h-[46px] rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold disabled:opacity-40 cursor-pointer"
+          >
+            {resetSaving ? "Resetting..." : "Set New Password"}
+          </button>
+        </div>
+      </ResponsiveSheet>
     </div>
   );
 }

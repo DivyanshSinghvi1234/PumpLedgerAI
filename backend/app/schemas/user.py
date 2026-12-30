@@ -30,11 +30,16 @@ class UserResponse(BaseModel):
     is_active: bool
     pump_access: list[PumpResponse] = []
     last_active_at: datetime | None = None
+    password_changed_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class PasswordChange(BaseModel):
     current_password: str = Field(..., min_length=6, max_length=100)
+    new_password: str = Field(..., min_length=6, max_length=100)
+
+
+class AdminPasswordReset(BaseModel):
     new_password: str = Field(..., min_length=6, max_length=100)
 

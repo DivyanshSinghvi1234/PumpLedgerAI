@@ -226,6 +226,7 @@ def check_and_update_schema() -> None:
             ("day_closings", "cash_deposited_to_bank", "NUMERIC(12,2) NOT NULL DEFAULT 0.00"),
             ("day_closings", "synced_bank_txn_ids", "JSON"),
             ("draw_winners", "photo_url", "VARCHAR(1000)"),
+            ("users", "password_changed_at", "TIMESTAMP WITH TIME ZONE"),
         ):
             try:
                 db.execute(text(f"SELECT {column} FROM {table} LIMIT 1"))

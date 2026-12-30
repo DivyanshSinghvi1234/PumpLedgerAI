@@ -12,6 +12,7 @@ from app.core.exceptions import (
     SoleAdminConstraintError,
 )
 from app.schemas.user import (
+    AdminPasswordReset,
     UserCreate,
     UserResponse,
     UserUpdate,
@@ -96,6 +97,30 @@ def update_user(
     except SoleAdminConstraintError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        )
+
+
+@router.post(
+    "/{user_uuid}/reset-password",
+    response_model=UserResponse,
+)
+def admin_reset_password(
+    user_uuid: str,
+    data: AdminPasswordReset,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return service.admin_reset_password(
+            db,
+            user_uuid,
+            data.new_password,
+            actor_id=current_user.id,
+        )
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         )
 

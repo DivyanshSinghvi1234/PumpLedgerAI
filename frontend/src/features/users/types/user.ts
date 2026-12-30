@@ -10,6 +10,7 @@ export interface User {
   is_active: boolean;
   pump_access: Pump[];
   last_active_at?: string;
+  password_changed_at?: string | null;
 }
 
 export interface CreateUserRequest {

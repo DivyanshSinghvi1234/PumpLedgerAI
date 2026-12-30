@@ -31,6 +31,13 @@ class UserService {
   async deleteUser(uuid: string): Promise<void> {
     await api.delete(`/v1/users/${uuid}`);
   }
+
+  async resetPassword(uuid: string, newPassword: string): Promise<User> {
+    const response = await api.post<User>(`/v1/users/${uuid}/reset-password`, {
+      new_password: newPassword,
+    });
+    return response.data;
+  }
 }
 
 const userService = new UserService();

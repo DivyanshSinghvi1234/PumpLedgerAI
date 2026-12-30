@@ -8,12 +8,16 @@ import {
   Camera,
   ChevronDown,
   ClipboardCheck,
+  KeyRound,
   LogOut,
   Search,
   User,
 } from "lucide-react";
+import { toast } from "sonner";
 
-import { logout } from "@/features/auth/services/authService";
+import { extractApiError } from "@/api/client";
+import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import { changePassword, logout } from "@/features/auth/services/authService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLanguage } from "@/i18n/LanguageContext";
 import { confirmLeaveWithUnsavedDraft } from "@/lib/draftGuard";
@@ -76,6 +80,35 @@ export default function Navbar({
       : formatIsoToDisplay(workingDateIso);
 
   const [openMenu, setOpenMenu] = useState<"date" | "alerts" | "profile" | "cash" | null>(null);
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [curPwd, setCurPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confirmPwd, setConfirmPwd] = useState("");
+  const [pwdSaving, setPwdSaving] = useState(false);
+
+  async function handleChangePassword() {
+    if (newPwd.length < 6) {
+      toast.error("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+    setPwdSaving(true);
+    try {
+      await changePassword(curPwd, newPwd);
+      toast.success("Password updated successfully.");
+      setPwdOpen(false);
+      setCurPwd("");
+      setNewPwd("");
+      setConfirmPwd("");
+    } catch (err) {
+      toast.error(extractApiError(err, "Could not change password."));
+    } finally {
+      setPwdSaving(false);
+    }
+  }
   const [calcNotes, setCalcNotes] = useState({ n500: 0, n200: 0, n100: 0, n50: 0, n20: 0, n10: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -329,7 +362,17 @@ export default function Navbar({
             </button>
           </div>
 
-          <div className="border-t border-[#F3F4F6] pt-2 flex items-center gap-2">
+          <div className="border-t border-[#F3F4F6] pt-2 flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                setPwdOpen(true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#D1D5DB] bg-white text-[#111827] py-2 font-semibold hover:bg-[#F9FAFB] cursor-pointer"
+            >
+              <KeyRound size={12} /> Change Password
+            </button>
             <button
               type="button"
               onClick={handleLogout}
@@ -385,6 +428,44 @@ export default function Navbar({
           </div>
         </div>
       )}
+      <ResponsiveSheet
+        open={pwdOpen}
+        onOpenChange={setPwdOpen}
+        title="Change Password"
+        dialogClassName="max-w-sm bg-white p-5"
+      >
+        <div className="space-y-3 text-sm">
+          <input
+            type="password"
+            placeholder="Current password"
+            value={curPwd}
+            onChange={(e) => setCurPwd(e.target.value)}
+            className="w-full h-11 rounded-lg border border-[#D1D5DB] px-3 text-[#111827]"
+          />
+          <input
+            type="password"
+            placeholder="New password (min 6 chars)"
+            value={newPwd}
+            onChange={(e) => setNewPwd(e.target.value)}
+            className="w-full h-11 rounded-lg border border-[#D1D5DB] px-3 text-[#111827]"
+          />
+          <input
+            type="password"
+            placeholder="Confirm new password"
+            value={confirmPwd}
+            onChange={(e) => setConfirmPwd(e.target.value)}
+            className="w-full h-11 rounded-lg border border-[#D1D5DB] px-3 text-[#111827]"
+          />
+          <button
+            type="button"
+            disabled={!curPwd || newPwd.length < 6 || !confirmPwd || pwdSaving}
+            onClick={handleChangePassword}
+            className="w-full min-h-[46px] rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold disabled:opacity-40 cursor-pointer"
+          >
+            {pwdSaving ? "Updating..." : "Update Password"}
+          </button>
+        </div>
+      </ResponsiveSheet>
     </header>
   );
 }
