@@ -393,3 +393,59 @@ def test_nozzle_meter_rollover_and_replacement(db_session):
             ),
         )
 
+
+def test_same_nozzle_name_allowed_across_dispensers(db_session):
+    from app.database.scoping import active_pump_id
+    from app.schemas.nozzle import NozzleCreate, NozzleUpdate
+
+    pump = db_session.query(Pump).first()
+    if not pump:
+        pump = Pump(name="Test Pump", code="TST2", address="Test Address")
+        db_session.add(pump)
+        db_session.commit()
+        db_session.refresh(pump)
+
+    token = active_pump_id.set(pump.id)
+    try:
+        d1 = FuelDispenser(name="MPD Test 1", status=NozzleStatus.ACTIVE, pump_id=pump.id)
+        d2 = FuelDispenser(name="MPD Test 2", status=NozzleStatus.ACTIVE, pump_id=pump.id)
+        db_session.add_all([d1, d2])
+        db_session.commit()
+        db_session.refresh(d1)
+        db_session.refresh(d2)
+
+        service = NozzleService()
+        n1 = service.create_nozzle(
+            db_session,
+            d1.uuid,
+            NozzleCreate(name="N1", fuel_type=FuelType.DIESEL, last_reading=0.0),
+        )
+        # Same name "N1" on a different dispenser MUST succeed.
+        n2 = service.create_nozzle(
+            db_session,
+            d2.uuid,
+            NozzleCreate(name="N1", fuel_type=FuelType.PETROL, last_reading=0.0),
+        )
+        assert n1.name == "N1" and n2.name == "N1"
+
+        # Duplicate "N1" on the SAME dispenser is still rejected.
+        with pytest.raises(ValueError, match="already exists on this dispenser"):
+            service.create_nozzle(
+                db_session,
+                d1.uuid,
+                NozzleCreate(name="N1", fuel_type=FuelType.PETROL, last_reading=0.0),
+            )
+
+        # Renaming another nozzle on d2 to "N1" is rejected, renaming to "N2" succeeds.
+        n3 = service.create_nozzle(
+            db_session,
+            d2.uuid,
+            NozzleCreate(name="Temp", fuel_type=FuelType.PETROL, last_reading=0.0),
+        )
+        with pytest.raises(ValueError, match="already exists on this dispenser"):
+            service.update_nozzle(db_session, n3.uuid, NozzleUpdate(name="N1"))
+        updated = service.update_nozzle(db_session, n3.uuid, NozzleUpdate(name="N2"))
+        assert updated.name == "N2"
+    finally:
+        active_pump_id.reset(token)
+

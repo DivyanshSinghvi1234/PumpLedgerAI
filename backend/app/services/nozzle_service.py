@@ -147,10 +147,13 @@ class NozzleService:
         if len(existing_nozzles) >= 4:
             raise ValueError("A fuel dispenser cannot have more than 4 nozzles")
 
-        # Unique name constraint
-        name_exists = self.nozzle_repo.get_by_name(db, data.name)
+        # Unique name per dispenser (allows N1/N2/N3/N4 on each MPD separately)
+        cleaned_name = data.name.strip()
+        if not cleaned_name:
+            raise ValueError("Nozzle name cannot be empty")
+        name_exists = self.nozzle_repo.get_by_name_and_dispenser(db, cleaned_name, dispenser.id)
         if name_exists:
-            raise ValueError(f"Nozzle with name '{data.name}' already exists")
+            raise ValueError(f"Nozzle with name '{cleaned_name}' already exists on this dispenser")
         tank_id = None
         if data.tank_uuid:
             tank = db.scalar(select(FuelTank).where(FuelTank.uuid == data.tank_uuid, FuelTank.is_active == True))
@@ -162,7 +165,7 @@ class NozzleService:
 
         nozzle = Nozzle(
             dispenser_id=dispenser.id,
-            name=data.name,
+            name=cleaned_name,
             fuel_type=data.fuel_type,
             last_reading=data.last_reading,
             tank_id=tank_id,
@@ -208,9 +211,9 @@ class NozzleService:
             if not cleaned_name:
                 raise ValueError("Nozzle name cannot be empty")
             if cleaned_name != nozzle.name:
-                existing = self.nozzle_repo.get_by_name(db, cleaned_name)
+                existing = self.nozzle_repo.get_by_name_and_dispenser(db, cleaned_name, nozzle.dispenser_id)
                 if existing:
-                    raise ValueError(f"Nozzle with name '{cleaned_name}' already exists")
+                    raise ValueError(f"Nozzle with name '{cleaned_name}' already exists on this dispenser")
             nozzle.name = cleaned_name
         if data.meter_capacity is not None:
             if data.meter_capacity <= nozzle.last_reading:
