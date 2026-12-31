@@ -589,6 +589,46 @@ class BankAccountService:
             "accounts": accounts,
         }
 
+    def adjust_cash_available(
+        self,
+        db: Session,
+        pump_id: int,
+        target_amount: Decimal,
+        reason: str | None = None,
+        actor_id: int | None = None,
+    ) -> dict:
+        """Set Total Cash Available to target_amount by recording an audited Cash Adjustment entry."""
+        if target_amount < Decimal("0.00"):
+            raise ValueError("Cash available cannot be negative.")
+        current = Decimal(str(self.get_liquid_funds_summary(db, pump_id)["total_cash_available"]))
+        delta = (target_amount - current).quantize(Decimal("0.01"))
+        if delta == Decimal("0.00"):
+            return self.get_liquid_funds_summary(db, pump_id)
+
+        adj = Income(
+            kind=IncomeKind.INCOME if delta > 0 else IncomeKind.EXPENSE,
+            income_date=date.today(),
+            amount=abs(delta),
+            category="Cash Adjustment",
+            description=reason.strip() if reason and reason.strip() else "Opening / manual cash drawer adjustment",
+            payment_mode=PaymentMode.CASH,
+            pump_id=pump_id,
+        )
+        db.add(adj)
+        db.flush()
+
+        self.audit_service.log_action(
+            db,
+            action="Adjusted Cash Available",
+            target_table="incomes",
+            target_id=str(adj.id),
+            actor_id=actor_id,
+            old_values={"total_cash_available": str(current)},
+            new_values={"total_cash_available": str(target_amount), "delta": str(delta), "reason": adj.description},
+        )
+        db.commit()
+        return self.get_liquid_funds_summary(db, pump_id)
+
     def list_transactions(self, db: Session, pump_id: int, limit: int = 50) -> list[dict]:
         txns = db.scalars(
             select(BankTransaction)

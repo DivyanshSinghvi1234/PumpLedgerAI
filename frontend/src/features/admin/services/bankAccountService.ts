@@ -18,6 +18,14 @@ class BankAccountService {
     return res.data;
   }
 
+  async adjustCashAvailable(targetAmount: number, reason?: string): Promise<LiquidFundsSummary> {
+    const res = await api.post<LiquidFundsSummary>("/v1/bank-accounts/adjust-cash", {
+      target_amount: targetAmount,
+      reason: reason?.trim() || undefined,
+    });
+    return res.data;
+  }
+
   async createBankAccount(data: BankAccountCreate): Promise<BankAccount> {
     const res = await api.post<BankAccount>("/v1/bank-accounts", data);
     return res.data;

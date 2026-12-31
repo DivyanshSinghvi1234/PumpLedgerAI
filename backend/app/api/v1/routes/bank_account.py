@@ -71,6 +71,36 @@ def get_liquid_funds_summary(
     return service.get_liquid_funds_summary(db, pump_id)
 
 
+@router.post(
+    "/adjust-cash",
+    response_model=LiquidFundsSummaryResponse,
+    dependencies=manager_required,
+)
+def adjust_cash_available(
+    body: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from decimal import Decimal, InvalidOperation
+
+    pump_id = _get_active_pump_id(db)
+    raw = body.get("target_amount")
+    try:
+        target = Decimal(str(raw)).quantize(Decimal("0.01"))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a valid cash amount.") from exc
+    try:
+        return service.adjust_cash_available(
+            db,
+            pump_id=pump_id,
+            target_amount=target,
+            reason=body.get("reason"),
+            actor_id=current_user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.get(
     "/unsettled-digital",
     dependencies=manager_required,

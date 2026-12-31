@@ -68,6 +68,26 @@ export default function BankAccountsPage() {
   const [editIfsc, setEditIfsc] = useState("");
   const [editAccType, setEditAccType] = useState("CURRENT");
 
+  // Edit Cash Available State
+  const [editCashOpen, setEditCashOpen] = useState(false);
+  const [editCashAmount, setEditCashAmount] = useState("");
+  const [editCashReason, setEditCashReason] = useState("");
+
+  const adjustCashMutation = useMutation({
+    mutationFn: () => bankAccountService.adjustCashAvailable(Number(editCashAmount), editCashReason),
+    onSuccess: () => {
+      toast.success("Cash available updated!");
+      setEditCashOpen(false);
+      setEditCashReason("");
+      queryClient.invalidateQueries({ queryKey: ["liquid-funds-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["incomes"] });
+      queryClient.invalidateQueries({ queryKey: ["command-center"] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || "Could not update cash balance.");
+    },
+  });
+
   // Reconcile CSV State
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [reconcileBankUuid, setReconcileBankUuid] = useState("");
@@ -437,8 +457,22 @@ export default function BankAccountsPage() {
         <Card className="surface-card border-t-2 border-t-amber-500">
           <CardHeader className="pb-2">
             <CardTitle className="pl-micro-label flex items-center justify-between">
-              Total Cash Available
-              <Wallet size={17} className="text-amber-500" />
+              <span>Total Cash Available</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditCashAmount(String(summary?.total_cash_available ?? 0));
+                    setEditCashReason("");
+                    setEditCashOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-ink hover:text-amber-600 cursor-pointer"
+                  title="Edit Cash Available"
+                >
+                  <Pencil size={11} /> Edit
+                </button>
+                <Wallet size={17} className="text-amber-500" />
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -1454,6 +1488,60 @@ export default function BankAccountsPage() {
         confirmLabel={confirmAction?.confirmLabel || "Confirm"}
         onConfirm={() => confirmAction?.onConfirm()}
       />
+
+      {/* Edit Cash Available Dialog */}
+      <Dialog open={editCashOpen} onOpenChange={setEditCashOpen}>
+        <DialogContent className="bg-surface-1 border-hairline text-ink max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Edit Cash Available</DialogTitle>
+            <DialogDescription className="text-xs text-ink-muted">
+              Set the actual cash in hand (safe / drawer). Posts an audited Cash Adjustment entry synced with the Register Book.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (editCashAmount === "" || Number(editCashAmount) < 0) return;
+              adjustCashMutation.mutate();
+            }}
+            className="space-y-3 py-2 text-xs"
+          >
+            <div className="space-y-1">
+              <Label className="text-xs font-bold text-ink-muted">Cash Available (₹) *</Label>
+              <Input
+                type="number"
+                min={0}
+                step="0.01"
+                value={editCashAmount}
+                onChange={(e) => setEditCashAmount(e.target.value)}
+                className="h-10 font-mono font-bold text-right"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-bold text-ink-muted">Reason (optional)</Label>
+              <Input
+                placeholder="e.g. Opening cash count / correction"
+                value={editCashReason}
+                onChange={(e) => setEditCashReason(e.target.value)}
+                className="h-9"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setEditCashOpen(false)} className="h-9 text-xs cursor-pointer">
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={adjustCashMutation.isPending || editCashAmount === "" || Number(editCashAmount) < 0}
+                className="h-9 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+              >
+                {adjustCashMutation.isPending ? "Saving..." : "Save Cash Balance"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

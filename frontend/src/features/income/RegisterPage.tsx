@@ -105,6 +105,9 @@ export default function RegisterPage() {
   const [newUpiEntryDesc, setNewUpiEntryDesc] = useState("");
   const [newUpiEntryAmt, setNewUpiEntryAmt] = useState("");
   const [newUpiEntryAccountUuid, setNewUpiEntryAccountUuid] = useState("");
+  const [directUpiDrafts, setDirectUpiDrafts] = useState<
+    Record<string, { qty: string; amt: string }>
+  >({});
   const [newUpiAccName, setNewUpiAccName] = useState("");
   const [newUpiAccProvider, setNewUpiAccProvider] = useState("PHONEPE");
   const [newUpiAccId, setNewUpiAccId] = useState("");
@@ -118,7 +121,6 @@ export default function RegisterPage() {
   const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [isFlipping, setIsFlipping] = useState(false);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
   const [mobileBookView, setMobileBookView] = useState<"cards" | "right" | "left" | "book">("book");
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [isBookFullscreen, setIsBookFullscreen] = useState(false);
@@ -225,18 +227,18 @@ export default function RegisterPage() {
   };
   const onNozzleEnter =
     (row: "open" | "close" | "interim" | "net", idx: number, saveAtEnd: boolean) =>
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      const next = document.querySelector<HTMLInputElement>(
-        `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
-      );
-      if (next) {
-        focusAndScroll(next, true);
-      } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
-        saveReadingsMutation.mutate();
-      }
-    };
+      (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const next = document.querySelector<HTMLInputElement>(
+          `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
+        );
+        if (next) {
+          focusAndScroll(next, true);
+        } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
+          saveReadingsMutation.mutate();
+        }
+      };
 
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
@@ -255,6 +257,10 @@ export default function RegisterPage() {
   const leftQtyRef = useRef<HTMLInputElement | null>(null);
   const leftParticularsRef = useRef<HTMLInputElement | null>(null);
   const leftAmtRef = useRef<HTMLInputElement | null>(null);
+
+  // Dead-simple Left Page Quick Expense row (Name -> ₹ Amount -> Save)
+  const [quickExpName, setQuickExpName] = useState("");
+  const [quickExpAmt, setQuickExpAmt] = useState("");
 
   // Right Page inline Cash Income / Money Lended entry
   const [rightMode, setRightMode] = useState<RightEntryMode>("INCOME");
@@ -403,6 +409,12 @@ export default function RegisterPage() {
   const { data: bankAccounts } = useQuery({
     queryKey: ["bank-accounts"],
     queryFn: () => bankAccountService.getBankAccounts(),
+    enabled: !isOperator,
+  });
+
+  const { data: liquidSummary } = useQuery({
+    queryKey: ["liquid-funds-summary"],
+    queryFn: () => bankAccountService.getLiquidFundsSummary(),
     enabled: !isOperator,
   });
 
@@ -729,7 +741,6 @@ export default function RegisterPage() {
   const msRate = getDynamicFuelRate("PETROL", 96.5);
   const msRate2 = getDynamicFuelRate("SPEED", 103.0);
 
-  const ROWS_PER_PAGE = 14;
 
   // Save Left Page entry (Voucher OR Expense OR Money Lended) and auto-advance sheet if full
   const saveLeftBookEntryMutation = useMutation({
@@ -825,14 +836,7 @@ export default function RegisterPage() {
       if (leftMode === "INC_CASH" || leftMode === "CASH") {
         toast.success("Added to Cash Income below nozzle readings on Right Page!");
       } else {
-        const nextCount = combinedLeftRows.length + 1;
-        const nextLastPage = Math.max(0, Math.ceil(nextCount / ROWS_PER_PAGE) - 1);
-        if (nextLastPage > currentPageIndex) {
-          setPageIndex(nextLastPage);
-          toast.success(`Saved! Sheet full — moved to Sheet ${nextLastPage + 1}.`);
-        } else {
-          toast.success("Entry added to register!");
-        }
+        toast.success("Entry added to register!");
       }
       setLeftQty("");
       setLeftParticulars("");
@@ -910,6 +914,65 @@ export default function RegisterPage() {
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || "Could not remove slip");
+    },
+  });
+
+  const saveQuickExpenseMutation = useMutation({
+    mutationFn: async () => {
+      const desc = quickExpName.trim();
+      const amt = Number(quickExpAmt);
+      if (!desc) throw new Error("Enter expense name.");
+      if (!amt || amt <= 0) throw new Error("Enter a valid positive amount.");
+      return incomeService.createIncome({
+        kind: "EXPENSE",
+        income_date: date,
+        description: desc,
+        amount: amt,
+        category: "Daily Expense",
+        payment_mode: "CASH",
+      });
+    },
+    onSuccess: () => {
+      toast.success("Expense added!");
+      setQuickExpName("");
+      setQuickExpAmt("");
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not add expense");
+    },
+  });
+
+  const saveDirectUpiMutation = useMutation({
+    mutationFn: async ({ upiUuid, qtyStr, amtStr }: { upiUuid: string; qtyStr: string; amtStr: string }) => {
+      const amt = Number(amtStr);
+      if (!amt || amt <= 0) throw new Error("Enter a valid positive amount.");
+      const selectedUpi = upiAccounts?.find((u) => u.uuid === upiUuid);
+      if (!selectedUpi) throw new Error("UPI account not found.");
+      const activeRate = leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate;
+      const typedQty = qtyStr.trim() ? Number(qtyStr) : 0;
+      const qtyNum = typedQty > 0 ? typedQty : Number((amt / activeRate).toFixed(2));
+      const rateNum = typedQty > 0 ? Number((amt / typedQty).toFixed(2)) : activeRate;
+      return voucherService.createVoucher({
+        invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
+        invoice_date: date,
+        customer_name: `${selectedUpi.name} (${selectedUpi.provider})`,
+        fuel_type: leftFuel,
+        quantity_liters: qtyNum,
+        rate_per_liter: rateNum,
+        total_amount: amt,
+        payment_mode: "UPI",
+        bank_account_uuid: selectedUpi.bank_account_uuid || settlementBankUuid || undefined,
+        remarks: `${selectedUpi.provider}:${selectedUpi.name}`,
+      });
+    },
+    onSuccess: (_, vars) => {
+      toast.success("UPI entry saved!");
+      setDirectUpiDrafts((prev) => ({ ...prev, [vars.upiUuid]: { qty: "", amt: "" } }));
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not save UPI entry");
     },
   });
 
@@ -1264,7 +1327,13 @@ export default function RegisterPage() {
   });
 
   const realExpenses = rawIncomesChrono
-    .filter((item) => item.kind === "EXPENSE")
+    .filter(
+      (item) =>
+        item.kind === "EXPENSE" &&
+        (item.category || "").toLowerCase() !== "procurement" &&
+        (item.category || "").toLowerCase() !== "cash adjustment" &&
+        !(item.description || "").startsWith("Procurement of ")
+    )
     .map((item) => ({
       uuid: item.uuid,
       kind: "EXPENSE" as const,
@@ -1279,7 +1348,12 @@ export default function RegisterPage() {
     }));
 
   const realCashOtherIncomes = rawIncomesChrono
-    .filter((item) => item.kind === "INCOME" && item.payment_mode === "CASH")
+    .filter(
+      (item) =>
+        item.kind === "INCOME" &&
+        item.payment_mode === "CASH" &&
+        (item.category || "").toLowerCase() !== "cash adjustment"
+    )
     .map((item) => ({
       uuid: item.uuid,
       customer_name: `${item.description} [CASH]`,
@@ -1352,7 +1426,7 @@ export default function RegisterPage() {
     return 0;
   });
 
-  // Unified Left-Page pagination: slip records & expenses first, then UPI accounts income, then UPI detail lines.
+  // All Left-Page rows stay on one expandable sheet (no Sheet 1/2 pagination).
   // Note: realUpiOtherIncomes and upiPaymentsForDate are display-only detail lines (already counted in autoUpiRows).
   const combinedLeftRows = [
     ...orderedEntryRows,
@@ -1360,12 +1434,7 @@ export default function RegisterPage() {
     ...realUpiOtherIncomes,
     ...upiPaymentsForDate,
   ];
-  const totalPages = Math.max(1, Math.ceil(combinedLeftRows.length / ROWS_PER_PAGE));
-  const currentPageIndex = Math.min(pageIndex, totalPages - 1);
-  const visibleLeftRows = combinedLeftRows.slice(
-    currentPageIndex * ROWS_PER_PAGE,
-    (currentPageIndex + 1) * ROWS_PER_PAGE
-  );
+  const visibleLeftRows = combinedLeftRows;
 
   function triggerPageTurn(dir: "next" | "prev") {
     if (isFlipping) return;
@@ -1373,31 +1442,12 @@ export default function RegisterPage() {
     setFlipDirection(dir);
 
     setTimeout(() => {
-      if (dir === "next") {
-        if (currentPageIndex < totalPages - 1) {
-          setPageIndex(currentPageIndex + 1);
-        } else {
-          const [y, m, dayVal] = date.split("-").map(Number);
-          const d = new Date(y, m - 1, dayVal + 1);
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, "0");
-          const dd = String(d.getDate()).padStart(2, "0");
-          setDate(`${yyyy}-${mm}-${dd}`);
-          setPageIndex(0);
-        }
-      } else {
-        if (currentPageIndex > 0) {
-          setPageIndex(currentPageIndex - 1);
-        } else {
-          const [y, m, dayVal] = date.split("-").map(Number);
-          const d = new Date(y, m - 1, dayVal - 1);
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, "0");
-          const dd = String(d.getDate()).padStart(2, "0");
-          setDate(`${yyyy}-${mm}-${dd}`);
-          setPageIndex(999);
-        }
-      }
+      const [y, m, dayVal] = date.split("-").map(Number);
+      const d = new Date(y, m - 1, dayVal + (dir === "next" ? 1 : -1));
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      setDate(`${yyyy}-${mm}-${dd}`);
     }, 350);
 
     setTimeout(() => {
@@ -1413,22 +1463,22 @@ export default function RegisterPage() {
   // Sort nozzles within each dispenser naturally so idx (Enter order) matches visual N1→N2→N3→N4 order.
   const orderedNozzleItems = nozzleData?.items?.length
     ? (() => {
-        const dispOrder: string[] = [];
-        const byDisp = new Map<string, typeof nozzleData.items>();
-        for (const item of nozzleData.items) {
-          const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
-          if (!byDisp.has(dName)) {
-            byDisp.set(dName, []);
-            dispOrder.push(dName);
-          }
-          byDisp.get(dName)!.push(item);
+      const dispOrder: string[] = [];
+      const byDisp = new Map<string, typeof nozzleData.items>();
+      for (const item of nozzleData.items) {
+        const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
+        if (!byDisp.has(dName)) {
+          byDisp.set(dName, []);
+          dispOrder.push(dName);
         }
-        return dispOrder.flatMap((dName) =>
-          [...(byDisp.get(dName) || [])].sort((a, b) =>
-            a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
-          )
-        );
-      })()
+        byDisp.get(dName)!.push(item);
+      }
+      return dispOrder.flatMap((dName) =>
+        [...(byDisp.get(dName) || [])].sort((a, b) =>
+          a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
+        )
+      );
+    })()
     : [];
 
   const activeNozzles = orderedNozzleItems.length
@@ -1758,7 +1808,6 @@ export default function RegisterPage() {
                 value={date}
                 onChange={(e) => {
                   setDate(e.target.value);
-                  setPageIndex(0);
                 }}
                 className="bg-transparent text-[11px] font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-[116px] flex-1 cursor-pointer"
               />
@@ -1870,7 +1919,6 @@ export default function RegisterPage() {
                   value={date}
                   onChange={(e) => {
                     setDate(e.target.value);
-                    setPageIndex(0);
                   }}
                   className="bg-transparent text-xs font-mono font-bold text-ink outline-none px-1 text-center border-none focus:ring-0 w-28 sm:w-32 cursor-pointer"
                 />
@@ -2109,7 +2157,7 @@ export default function RegisterPage() {
                 <div className="flex flex-1 items-center gap-1 rounded-xl border border-hairline bg-surface-2 p-1 overflow-x-auto no-scrollbar">
                   {([
                     { step: 1 as const, label: "1. Nozzles" },
-                    { step: 2 as const, label: "2. Slips & Exp" },
+                    { step: 2 as const, label: "2. Slips, Credit & Exp" },
                     { step: 3 as const, label: "3. Cash & Close" },
                   ]).map((s) => (
                     <button
@@ -2220,7 +2268,7 @@ export default function RegisterPage() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">2</span>
-                    <h2 className="text-sm font-bold text-ink">{t("Slips, UPI & Expenses")}</h2>
+                    <h2 className="text-sm font-bold text-ink">{t("Slips, Credit, UPI & Expenses")}</h2>
                   </div>
                   <div className="flex items-center gap-2">
                     <Link
@@ -2337,6 +2385,46 @@ export default function RegisterPage() {
                         className="h-10 px-4 shrink-0"
                       >
                         {t("+ Add")}
+                      </Button>
+                    </div>
+
+                    {/* Quick Expense: just name + amount */}
+                    <div className="flex items-center gap-2 pt-2 border-t border-hairline">
+                      <Input
+                        value={quickExpName}
+                        placeholder="Expense name (e.g. Tea, Oil)..."
+                        onChange={(e) => setQuickExpName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            (e.currentTarget.nextElementSibling as HTMLInputElement | null)?.focus();
+                          }
+                        }}
+                        className="h-9 flex-1 text-xs"
+                      />
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        value={quickExpAmt}
+                        placeholder="₹ Amt"
+                        onChange={(e) => setQuickExpAmt(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            saveQuickExpenseMutation.mutate();
+                          }
+                        }}
+                        className="h-9 w-24 font-mono text-xs text-right"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={saveQuickExpenseMutation.isPending || !quickExpName.trim() || !(Number(quickExpAmt) > 0)}
+                        onClick={() => saveQuickExpenseMutation.mutate()}
+                        className="h-9 px-3 shrink-0 bg-[#A33A32] hover:bg-[#8c2e27] text-white text-xs"
+                      >
+                        + Exp
                       </Button>
                     </div>
                   </div>
@@ -2681,29 +2769,6 @@ export default function RegisterPage() {
                           </span>
                           <div className="text-[10px] font-mono font-bold inline-flex items-center gap-2 px-2 sm:px-4 text-neutral-800">
                             <span>{formattedDateHeader}</span>
-                            {totalPages > 1 && (
-                              <span className="inline-flex items-center gap-1 no-print">
-                                <button
-                                  type="button"
-                                  disabled={currentPageIndex === 0}
-                                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                                  className="px-1 rounded border border-[#A33A32]/30 disabled:opacity-30 cursor-pointer"
-                                >
-                                  ‹
-                                </button>
-                                <span>
-                                  Sheet {currentPageIndex + 1}/{totalPages}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={currentPageIndex >= totalPages - 1}
-                                  onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-                                  className="px-1 rounded border border-[#A33A32]/30 disabled:opacity-30 cursor-pointer"
-                                >
-                                  ›
-                                </button>
-                              </span>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -2784,10 +2849,10 @@ export default function RegisterPage() {
                                         setNewUpiAccBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
                                         setUpiSheetOpen(true);
                                       }}
-                                      className="inline-flex items-center gap-0.5 opacity-80 lg:opacity-0 lg:group-hover:opacity-100 text-emerald-800 hover:text-emerald-950 ml-1 shrink-0 no-print cursor-pointer"
-                                      title="Edit UPI entries or add new UPI"
+                                      className="inline-flex items-center gap-0.5 text-[10px] font-sans font-bold text-emerald-800 hover:text-emerald-950 ml-1 shrink-0 no-print cursor-pointer rounded border border-emerald-700/30 bg-emerald-50/80 px-1"
+                                      title="Add / Edit UPI amount & qty"
                                     >
-                                      <Pencil size={12} />
+                                      + UPI
                                     </button>
                                   )}
                                 </div>
@@ -3026,6 +3091,49 @@ export default function RegisterPage() {
                                   className="h-7 sm:h-5 px-3 sm:px-2 rounded bg-[#A33A32] text-white font-semibold hover:bg-[#8c2e27] cursor-pointer disabled:opacity-50"
                                 >
                                   {saveLeftBookEntryMutation.isPending ? "..." : "+ Add"}
+                                </button>
+                              </div>
+
+                              {/* Dead-simple inline Expense row: Name + Value */}
+                              <div className="flex items-center gap-1.5 pt-1 border-t border-dashed border-[#A33A32]/25 text-[11px]">
+                                <span className="text-[10px] font-mono font-bold text-[#A33A32] shrink-0 pl-1">
+                                  Exp:
+                                </span>
+                                <input
+                                  type="text"
+                                  value={quickExpName}
+                                  placeholder="Expense name (e.g. Tea, Oil)..."
+                                  onChange={(e) => setQuickExpName(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      (e.currentTarget.nextElementSibling as HTMLInputElement | null)?.focus();
+                                    }
+                                  }}
+                                  className="flex-1 min-w-0 h-7 sm:h-5 bg-transparent border-b border-dashed border-[#A33A32]/40 text-[#A33A32] placeholder:text-[#A33A32]/45 pl-handwritten-red text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text"
+                                />
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  step="0.01"
+                                  value={quickExpAmt}
+                                  placeholder="₹ Amt"
+                                  onChange={(e) => setQuickExpAmt(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      saveQuickExpenseMutation.mutate();
+                                    }
+                                  }}
+                                  className="w-20 h-7 sm:h-5 bg-transparent border-b border-dashed border-[#A33A32]/40 text-right text-[#A33A32] placeholder:text-[#A33A32]/45 pl-handwritten-red font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={saveQuickExpenseMutation.isPending || !quickExpName.trim() || !(Number(quickExpAmt) > 0)}
+                                  onClick={() => saveQuickExpenseMutation.mutate()}
+                                  className="h-7 sm:h-5 px-2 rounded bg-[#A33A32] text-white font-sans font-semibold text-[10px] hover:bg-[#8c2e27] cursor-pointer disabled:opacity-40 shrink-0"
+                                >
+                                  + Exp
                                 </button>
                               </div>
                             </div>
@@ -3321,9 +3429,8 @@ export default function RegisterPage() {
                                 {dispPairs.map((pair, pairIdx) => (
                                   <div
                                     key={`disp-pair-${pairIdx}`}
-                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${
-                                      pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
-                                    }`}
+                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
+                                      }`}
                                   >
                                     {pair.map(([dispName, dispNozzles], slotIdx) => {
                                       const rows: (typeof dispNozzles)[] = [];
@@ -3688,6 +3795,25 @@ export default function RegisterPage() {
                             {grandTotalRight.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                           </span>
                         </div>
+                        <div className="flex flex-wrap justify-between items-center gap-1 text-[11px] font-mono border-t border-dashed border-[#A33A32]/30 pt-1 mt-0.5 text-emerald-900">
+                          <Link
+                            to="/dashboard/bank-accounts"
+                            className="font-sans font-bold hover:underline"
+                            title="Edit in Cash & Bank"
+                          >
+                            Cash Available (Cash &amp; Bank):
+                          </Link>
+                          <span className="font-bold pr-1">
+                            {formatLedgerAmount(
+                              liquidSummary?.total_cash_available ?? totalCashCounted
+                            )}
+                            {totalCashCounted > 0 && (
+                              <span className="ml-2 text-[10px] text-neutral-600">
+                                (Drawer Notes: {formatLedgerAmount(totalCashCounted)})
+                              </span>
+                            )}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -3736,7 +3862,7 @@ export default function RegisterPage() {
               {(
                 [
                   { id: "meters", label: t("Meter Readings (Open / Close / Net)") },
-                  { id: "entries", label: t("Add Slip, UPI, Income, Expense or Loan") },
+                  { id: "entries", label: t("Add Slip, Credit, UPI, Income, Expense or Loan") },
                   { id: "cash", label: t("Notes & Bank Deposit") },
                 ] as const
               ).map((tab) => (
@@ -4364,6 +4490,76 @@ export default function RegisterPage() {
           dialogClassName="max-w-lg bg-surface-1 p-5 shadow-xl"
         >
           <div className="space-y-5 text-sm">
+            {/* Simple Direct UPI Entry: Qty + Amount per handle (PhonePe / Paytm) */}
+            {(upiAccounts ?? []).length > 0 && (
+              <div className="space-y-2 rounded-xl border border-emerald-500/35 bg-emerald-500/5 p-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                  Quick Direct UPI (Qty + Amount)
+                </h4>
+                <div className="space-y-2">
+                  {(upiAccounts ?? []).map((u) => {
+                    const draft = directUpiDrafts[u.uuid] ?? { qty: "", amt: "" };
+                    return (
+                      <div key={`dupi-${u.uuid}`} className="flex items-center gap-2 text-xs">
+                        <span className="font-bold text-ink min-w-[100px] truncate">{u.name}</span>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          placeholder="Qty (L)"
+                          value={draft.qty}
+                          onChange={(e) =>
+                            setDirectUpiDrafts((prev) => ({
+                              ...prev,
+                              [u.uuid]: { qty: e.target.value, amt: draft.amt },
+                            }))
+                          }
+                          className="h-9 w-20 text-right font-mono text-xs"
+                        />
+                        <Input
+                          type="number"
+                          step="0.01"
+                          placeholder="Amount (₹)"
+                          value={draft.amt}
+                          onChange={(e) =>
+                            setDirectUpiDrafts((prev) => ({
+                              ...prev,
+                              [u.uuid]: { qty: draft.qty, amt: e.target.value },
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && Number(draft.amt) > 0) {
+                              e.preventDefault();
+                              saveDirectUpiMutation.mutate({
+                                upiUuid: u.uuid,
+                                qtyStr: draft.qty,
+                                amtStr: draft.amt,
+                              });
+                            }
+                          }}
+                          className="h-9 flex-1 text-right font-mono text-xs font-bold"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={saveDirectUpiMutation.isPending || !(Number(draft.amt) > 0)}
+                          onClick={() =>
+                            saveDirectUpiMutation.mutate({
+                              upiUuid: u.uuid,
+                              qtyStr: draft.qty,
+                              amtStr: draft.amt,
+                            })
+                          }
+                          className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Existing UPI vouchers for the day */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
