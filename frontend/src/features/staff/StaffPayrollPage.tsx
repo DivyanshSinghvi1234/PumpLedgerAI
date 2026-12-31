@@ -78,6 +78,7 @@ export default function StaffPayrollPage() {
   const [dirtyUuids, setDirtyUuids] = useState<Set<string>>(new Set());
   const [showQuickGrid, setShowQuickGrid] = useState(true);
   const [nowMeterDrafts, setNowMeterDrafts] = useState<Record<string, string>>({});
+  const [initialMeterDrafts, setInitialMeterDrafts] = useState<Record<string, string>>({});
 
   // Nozzle Pairs (e.g., Side A = N1+N3, Side B = N2+N4) — stored per pump in localStorage.
   // ponytail: browser-local config; move to backend pump settings if pairs need to sync across devices.
@@ -164,18 +165,22 @@ export default function StaffPayrollPage() {
   const calcNozzleSale = (nozzleUuid: string) => {
     const n = nozzleMap.get(nozzleUuid);
     if (!n) return null;
-    const opening = Number(n.opening_reading ?? 0);
+    const typedInit = initialMeterDrafts[nozzleUuid];
+    const opening =
+      typedInit !== undefined && typedInit !== ""
+        ? Number(typedInit)
+        : Number(n.opening_reading ?? 0);
     const testing = Number(n.testing ?? 0);
-    const typed = nowMeterDrafts[nozzleUuid];
+    const typedClose = nowMeterDrafts[nozzleUuid];
     const hasSavedClosing = n.closing_reading !== null && n.closing_reading !== undefined;
     const closing =
-      typed !== undefined && typed !== ""
-        ? Number(typed)
+      typedClose !== undefined && typedClose !== ""
+        ? Number(typedClose)
         : hasSavedClosing
           ? Number(n.closing_reading)
           : null;
     const liters =
-      closing !== null && !Number.isNaN(closing) && closing >= opening
+      closing !== null && !Number.isNaN(closing) && !Number.isNaN(opening) && closing >= opening
         ? Math.max(0, closing - opening - testing)
         : null;
     const rate = rateForFuel(n.fuel_type);
@@ -190,6 +195,21 @@ export default function StaffPayrollPage() {
       amount,
       fuel_type: n.fuel_type,
     };
+  };
+
+  const calcEmployeeNozzleTotal = (emp: EmployeeItem) => {
+    const assigned = emp.assigned_nozzle_uuids ?? [];
+    const calcs = assigned
+      .map((id) => ({ id, info: calcNozzleSale(id) }))
+      .filter(
+        (x): x is { id: string; info: NonNullable<ReturnType<typeof calcNozzleSale>> } =>
+          Boolean(x.info)
+      );
+    const closedCount = calcs.filter((c) => c.info.amount !== null).length;
+    const allReady = calcs.length > 0 && closedCount === calcs.length;
+    const totalAmt = calcs.reduce((s, c) => s + (c.info.amount ?? 0), 0);
+    const totalLiters = calcs.reduce((s, c) => s + (c.info.liters ?? 0), 0);
+    return { calcs, closedCount, allReady, totalAmt, totalLiters };
   };
 
   const { data: dailySummary } = useQuery({
@@ -209,17 +229,29 @@ export default function StaffPayrollPage() {
 
   useEffect(() => {
     const next: Record<string, QuickDraft> = {};
+    const autoDirty = new Set<string>();
     for (const r of dailySummary?.rows ?? []) {
+      const empObj = employees.find((e) => e.uuid === r.employee_uuid);
+      const savedSale =
+        r.sale_amount !== null && r.sale_amount !== undefined ? String(r.sale_amount) : "";
+      let saleVal = savedSale;
+      // Auto-populate Sale from all assigned nozzles when all have initial & closing readings
+      if (!saleVal && empObj && !dailySummary?.is_day_locked) {
+        const res = calcEmployeeNozzleTotal(empObj);
+        if (res.allReady && res.totalAmt > 0) {
+          saleVal = res.totalAmt.toFixed(2);
+          autoDirty.add(r.employee_uuid);
+        }
+      }
       next[r.employee_uuid] = {
-        sale_amount:
-          r.sale_amount !== null && r.sale_amount !== undefined ? String(r.sale_amount) : "",
+        sale_amount: saleVal,
         cash_handed_over: r.cash_handed_over ? String(r.cash_handed_over) : "",
         personal_upi_amount: r.personal_upi_amount ? String(r.personal_upi_amount) : "",
       };
     }
     setQuickDrafts(next);
-    setDirtyUuids(new Set());
-  }, [dailySummary, summaryDate]);
+    setDirtyUuids(autoDirty);
+  }, [dailySummary, summaryDate, employees, nozzleForm, priceSchedules]);
 
   const updateQuickField = (empUuid: string, field: keyof QuickDraft, value: string) => {
     setQuickDrafts((prev) => ({
@@ -374,12 +406,7 @@ export default function StaffPayrollPage() {
     const labels = assigned
       .map((id) => nozzleMap.get(id)?.nozzle_name)
       .filter((x): x is string => Boolean(x));
-    const calcs = assigned
-      .map((id) => calcNozzleSale(id))
-      .filter((x): x is NonNullable<ReturnType<typeof calcNozzleSale>> => Boolean(x));
-    const totalAmt = calcs.reduce((s, c) => s + (c.amount ?? 0), 0);
-    const totalLiters = calcs.reduce((s, c) => s + (c.liters ?? 0), 0);
-    const hasAnyDiff = calcs.some((c) => c.liters !== null);
+    const { calcs, closedCount, allReady, totalAmt, totalLiters } = calcEmployeeNozzleTotal(emp);
     return (
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
         <button
@@ -394,24 +421,23 @@ export default function StaffPayrollPage() {
           <Fuel size={10} />
           {labels.length > 0 ? labels.join(" + ") : "Set nozzles"}
         </button>
-        {hasAnyDiff && (
-          <span className="text-[10px] font-mono text-ink-muted">
-            {totalLiters.toFixed(1)} L
-          </span>
-        )}
-        {totalAmt > 0 && !dailySummary?.is_day_locked ? (
+        {allReady && totalAmt > 0 && !dailySummary?.is_day_locked ? (
           <button
             type="button"
             onClick={() => updateQuickField(emp.uuid, "sale_amount", totalAmt.toFixed(2))}
             className="inline-flex h-6 items-center rounded bg-emerald-600/15 border border-emerald-500/35 px-1.5 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25 cursor-pointer"
-            title="Fill calculated sale from last closing → today's closing"
+            title="Sum of all assigned nozzles' (Closing − Initial) × Rate"
           >
-            Use {formatCurrency(totalAmt)}
+            {totalLiters.toFixed(1)} L = {formatCurrency(totalAmt)}
           </button>
         ) : calcs.length > 0 ? (
-          <span className="text-[10px] font-mono text-ink-subtle">
-            Last: {calcs.map((c) => c.opening.toLocaleString("en-IN")).join(" / ")}
-          </span>
+          <button
+            type="button"
+            onClick={() => setNozzleSheetEmp(emp)}
+            className="text-[10px] font-mono text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
+          >
+            {closedCount}/{calcs.length} closed — enter readings
+          </button>
         ) : null}
       </div>
     );
@@ -759,26 +785,22 @@ export default function StaffPayrollPage() {
                         );
                       })}
                       {!dailySummary?.is_day_locked &&
-                        quickEmployees.some((emp) =>
-                          (emp.assigned_nozzle_uuids ?? []).some(
-                            (id) => (calcNozzleSale(id)?.amount ?? 0) > 0
-                          )
-                        ) && (
+                        quickEmployees.some((emp) => {
+                          const r = calcEmployeeNozzleTotal(emp);
+                          return r.allReady && r.totalAmt > 0;
+                        }) && (
                           <button
                             type="button"
                             onClick={() => {
                               let filled = 0;
                               for (const emp of quickEmployees) {
-                                const sum = (emp.assigned_nozzle_uuids ?? []).reduce(
-                                  (s, id) => s + (calcNozzleSale(id)?.amount ?? 0),
-                                  0
-                                );
-                                if (sum > 0) {
-                                  updateQuickField(emp.uuid, "sale_amount", sum.toFixed(2));
+                                const r = calcEmployeeNozzleTotal(emp);
+                                if (r.allReady && r.totalAmt > 0) {
+                                  updateQuickField(emp.uuid, "sale_amount", r.totalAmt.toFixed(2));
                                   filled++;
                                 }
                               }
-                              if (filled > 0) toast.success(`Filled sales from closing for ${filled} staff!`);
+                              if (filled > 0) toast.success(`Filled sales from both nozzles for ${filled} staff!`);
                             }}
                             className="rounded-lg bg-emerald-600/15 border border-emerald-500/40 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
                           >
@@ -817,14 +839,31 @@ export default function StaffPayrollPage() {
                         cash_handed_over: "",
                         personal_upi_amount: "",
                       };
+                      const nozCalc = calcEmployeeNozzleTotal(emp);
                       const effectiveSale =
-                        d.sale_amount !== "" ? Number(d.sale_amount) || 0 : null;
+                        d.sale_amount !== ""
+                          ? Number(d.sale_amount) || 0
+                          : nozCalc.allReady && nozCalc.totalAmt > 0
+                            ? nozCalc.totalAmt
+                            : null;
                       const cashVal = Number(d.cash_handed_over) || 0;
                       const upiVal = Number(d.personal_upi_amount) || 0;
                       const total = cashVal + upiVal;
                       const diff = effectiveSale !== null ? total - effectiveSale : null;
+                      const isShort = diff !== null && diff < -0.5;
+                      const isExtra = diff !== null && diff > 0.5;
+                      const isMatched = diff !== null && !isShort && !isExtra;
                       return (
-                        <tr key={`qg-${emp.uuid}`}>
+                        <tr
+                          key={`qg-${emp.uuid}`}
+                          className={
+                            isShort
+                              ? "bg-rose-500/8"
+                              : isExtra
+                                ? "bg-amber-500/8"
+                                : ""
+                          }
+                        >
                           <td className="px-3 py-2 font-semibold text-ink whitespace-nowrap">
                             <div>{emp.full_name}</div>
                             {upiAccounts.length > 0 && (
@@ -863,6 +902,11 @@ export default function StaffPayrollPage() {
                               onKeyDown={onQuickEnter}
                               className="h-9 w-28 rounded-md border border-hairline bg-surface-2 px-2 text-right font-mono text-ink disabled:opacity-50"
                             />
+                            {nozCalc.totalLiters > 0 && (
+                              <div className="text-[10px] font-mono text-ink-muted pr-0.5 mt-0.5">
+                                Net: {nozCalc.totalLiters.toFixed(2)} L
+                              </div>
+                            )}
                           </td>
                           <td className="px-1.5 py-1.5 text-right">
                             <input
@@ -898,14 +942,18 @@ export default function StaffPayrollPage() {
                           <td
                             className={`px-3 py-2 text-right font-mono font-bold whitespace-nowrap ${diff === null
                               ? "text-ink-subtle"
-                              : diff < 0
+                              : isShort
                                 ? "text-rose-600"
-                                : diff > 0
-                                  ? "text-emerald-600"
-                                  : "text-ink"
+                                : isExtra
+                                  ? "text-amber-600"
+                                  : "text-emerald-600"
                               }`}
                           >
-                            {diff === null ? "—" : `${diff >= 0 ? "+" : ""}${formatCurrency(diff)}`}
+                            {diff === null
+                              ? "—"
+                              : isMatched
+                                ? "✓ ₹0"
+                                : `${diff > 0 ? "+" : ""}${formatCurrency(diff)}`}
                           </td>
                         </tr>
                       );
@@ -958,32 +1006,52 @@ export default function StaffPayrollPage() {
                     cash_handed_over: "",
                     personal_upi_amount: "",
                   };
+                  const nozCalc = calcEmployeeNozzleTotal(emp);
                   const effectiveSale =
-                    d.sale_amount !== "" ? Number(d.sale_amount) || 0 : null;
+                    d.sale_amount !== ""
+                      ? Number(d.sale_amount) || 0
+                      : nozCalc.allReady && nozCalc.totalAmt > 0
+                        ? nozCalc.totalAmt
+                        : null;
                   const cashVal = Number(d.cash_handed_over) || 0;
                   const upiVal = Number(d.personal_upi_amount) || 0;
                   const total = cashVal + upiVal;
                   const diff = effectiveSale !== null ? total - effectiveSale : null;
+                  const isShort = diff !== null && diff < -0.5;
+                  const isExtra = diff !== null && diff > 0.5;
+                  const isMatched = diff !== null && !isShort && !isExtra;
                   return (
                     <div
                       key={`qgm-${emp.uuid}`}
-                      className="rounded-xl border border-hairline bg-surface-2/50 p-3 space-y-2 text-xs"
+                      className={`rounded-xl border p-3 space-y-2 text-xs ${
+                        isShort
+                          ? "border-rose-500/60 bg-rose-500/8"
+                          : isExtra
+                            ? "border-amber-500/60 bg-amber-500/8"
+                            : isMatched
+                              ? "border-emerald-500/50 bg-emerald-500/5"
+                              : "border-hairline bg-surface-2/50"
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-ink truncate">{emp.full_name}</span>
-                        <span
-                          className={`font-mono font-bold shrink-0 ${diff === null
-                            ? "text-ink-subtle"
-                            : diff < 0
-                              ? "text-rose-600"
-                              : diff > 0
-                                ? "text-emerald-600"
-                                : "text-ink"
+                        {diff !== null && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-mono font-bold shrink-0 ${
+                              isShort
+                                ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                                : isExtra
+                                  ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                                  : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                             }`}
-                        >
-                          Total {formatCurrency(total)}
-                          {diff !== null && ` (${diff >= 0 ? "+" : ""}${formatCurrency(diff)})`}
-                        </span>
+                          >
+                            {isShort
+                              ? `Short ${formatCurrency(diff)}`
+                              : isExtra
+                                ? `Extra +${formatCurrency(diff)}`
+                                : "Matched ✓"}
+                          </span>
+                        )}
                       </div>
                       {upiAccounts.length > 0 && (
                         <select
@@ -1010,13 +1078,19 @@ export default function StaffPayrollPage() {
                       <div className="grid grid-cols-3 gap-2">
                         {(
                           [
-                            ["sale_amount", "Sale", "0"],
-                            ["cash_handed_over", "Cash", "0"],
-                            ["personal_upi_amount", "UPI", "0"],
+                            [
+                              "sale_amount",
+                              nozCalc.totalLiters > 0
+                                ? `Sale (${nozCalc.totalLiters.toFixed(1)} L)`
+                                : "Sale (₹)",
+                              "0",
+                            ],
+                            ["cash_handed_over", "Cash (₹)", "0"],
+                            ["personal_upi_amount", "UPI (₹)", "0"],
                           ] as const
                         ).map(([field, label, ph]) => (
                           <label key={field} className="space-y-0.5">
-                            <span className="text-[10px] text-ink-muted block">{label}</span>
+                            <span className="text-[10px] text-ink-muted block truncate">{label}</span>
                             <input
                               type="number"
                               min={0}
@@ -1031,6 +1105,39 @@ export default function StaffPayrollPage() {
                             />
                           </label>
                         ))}
+                      </div>
+                      {/* Mobile clear Cash+UPI vs Net Sale diff bar */}
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-hairline/70 font-mono text-[11px]">
+                        <div>
+                          <span className="block text-[9px] font-sans uppercase text-ink-muted">Net Sale</span>
+                          <span className="font-bold text-ink">
+                            {effectiveSale !== null ? formatCurrency(effectiveSale) : "—"}
+                          </span>
+                        </div>
+                        <div className="text-center">
+                          <span className="block text-[9px] font-sans uppercase text-ink-muted">Cash+UPI</span>
+                          <span className="font-bold text-ink">{formatCurrency(total)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[9px] font-sans uppercase text-ink-muted">Diff</span>
+                          <span
+                            className={`font-bold ${
+                              diff === null
+                                ? "text-ink-subtle"
+                                : isShort
+                                  ? "text-rose-600"
+                                  : isExtra
+                                    ? "text-amber-700 dark:text-amber-300"
+                                    : "text-emerald-600"
+                            }`}
+                          >
+                            {diff === null
+                              ? "—"
+                              : isMatched
+                                ? "₹0 ✓"
+                                : `${diff > 0 ? "+" : ""}${formatCurrency(diff)}`}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );
@@ -1580,44 +1687,70 @@ export default function StaffPayrollPage() {
                 </div>
               </div>
 
-              {calcs.length > 0 && (
-                <div className="rounded-xl border border-hairline bg-surface-2/60 p-3 space-y-2">
-                  <p className="font-bold text-ink">Sale from last closing</p>
+              {calcs.length > 0 && (() => {
+                const closedCount = calcs.filter((c) => c.info.amount !== null).length;
+                const allReady = closedCount === calcs.length;
+                return (
+                <div className="rounded-xl border border-hairline bg-surface-2/60 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="font-bold text-ink">Sale from Initial &amp; Closing readings</p>
+                    <span className="text-[10px] font-mono text-ink-muted">
+                      {closedCount}/{calcs.length} ready
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-12 gap-1 text-[10px] font-semibold uppercase text-ink-muted">
+                    <span className="col-span-4">Nozzle</span>
+                    <span className="col-span-3 text-right">Initial</span>
+                    <span className="col-span-3 text-right">Closing</span>
+                    <span className="col-span-2 text-right">Sale</span>
+                  </div>
                   {calcs.map(({ id, info }) => (
-                    <div key={id} className="flex flex-wrap items-center justify-between gap-2 font-mono">
-                      <div>
-                        <span className="font-bold text-ink">{info.label}</span>
-                        <span className="text-[10px] text-ink-muted ml-1.5">
-                          ({info.fuel_type} ₹{info.rate.toFixed(2)}/L) · Last {info.opening.toLocaleString("en-IN")}
-                        </span>
+                    <div key={id} className="grid grid-cols-12 gap-1 items-center font-mono text-[11px]">
+                      <div className="col-span-4 min-w-0">
+                        <div className="font-bold text-ink truncate">{info.label}</div>
+                        <div className="text-[9px] text-ink-muted">
+                          {info.fuel_type} ₹{info.rate.toFixed(2)}/L
+                          {info.liters !== null && ` · ${info.liters.toFixed(1)}L`}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {info.hasSavedClosing ? (
-                          <span>
-                            → {Number(info.closing).toLocaleString("en-IN")}
-                            {info.liters !== null && (
-                              <span className="text-ink-muted ml-1">({info.liters.toFixed(1)} L)</span>
-                            )}
-                          </span>
-                        ) : (
-                          <input
-                            type="number"
-                            step="0.01"
-                            placeholder="Now meter"
-                            value={nowMeterDrafts[id] ?? ""}
-                            onChange={(e) =>
-                              setNowMeterDrafts((prev) => ({ ...prev, [id]: e.target.value }))
-                            }
-                            className="h-7 w-24 rounded border border-hairline bg-surface-1 px-2 text-right text-ink"
-                          />
-                        )}
-                        <span className="font-bold text-emerald-600 min-w-[68px] text-right">
-                          {info.amount !== null ? formatCurrency(info.amount) : "—"}
-                        </span>
-                      </div>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={initialMeterDrafts[id] ?? String(info.opening)}
+                        onChange={(e) =>
+                          setInitialMeterDrafts((prev) => ({ ...prev, [id]: e.target.value }))
+                        }
+                        className="col-span-3 h-7 rounded border border-hairline bg-surface-1 px-1.5 text-right text-ink"
+                        title="Initial / last closing reading"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        placeholder="Close"
+                        value={
+                          nowMeterDrafts[id] !== undefined
+                            ? nowMeterDrafts[id]
+                            : info.hasSavedClosing
+                              ? String(info.closing)
+                              : ""
+                        }
+                        onChange={(e) =>
+                          setNowMeterDrafts((prev) => ({ ...prev, [id]: e.target.value }))
+                        }
+                        className="col-span-3 h-7 rounded border border-hairline bg-surface-1 px-1.5 text-right text-ink"
+                        title="Today's closing reading"
+                      />
+                      <span className="col-span-2 font-bold text-emerald-600 text-right">
+                        {info.amount !== null ? formatCurrency(info.amount) : "—"}
+                      </span>
                     </div>
                   ))}
-                  {totalAmt > 0 && !dailySummary?.is_day_locked && (
+                  {!allReady && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                      Enter Initial &amp; Closing reading for all {calcs.length} nozzles to calculate the full sale.
+                    </p>
+                  )}
+                  {allReady && totalAmt > 0 && !dailySummary?.is_day_locked && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1626,11 +1759,12 @@ export default function StaffPayrollPage() {
                       }}
                       className="w-full min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
                     >
-                      Use {formatCurrency(totalAmt)} as Sale
+                      Use Combined Sale {formatCurrency(totalAmt)}
                     </button>
                   )}
                 </div>
-              )}
+                );
+              })()}
             </div>
           );
         })()}
