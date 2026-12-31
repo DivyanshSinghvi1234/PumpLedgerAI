@@ -283,7 +283,6 @@ export default function RegisterPage() {
   const [depositAmountInput, setDepositAmountInput] = useState("");
   const [depositRef, setDepositRef] = useState("");
   const [depositRemarks, setDepositRemarks] = useState("");
-  const [depositAddToRegister, setDepositAddToRegister] = useState(false);
 
   // Right Page inline Cash Income / Money Lended entry
   const [rightMode, setRightMode] = useState<RightEntryMode>("INCOME");
@@ -455,6 +454,12 @@ export default function RegisterPage() {
     enabled: !isOperator,
   });
 
+  const { data: bankTransactions } = useQuery({
+    queryKey: ["bank-transactions"],
+    queryFn: () => bankAccountService.getTransactions(200),
+    enabled: !isOperator,
+  });
+
   const { data: upiAccounts } = useQuery({
     queryKey: ["upi-accounts"],
     queryFn: () => bankAccountService.getUpiAccounts(),
@@ -622,6 +627,7 @@ export default function RegisterPage() {
     queryClient.invalidateQueries({ queryKey: ["tanks"] });
     queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
     queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["bank-transactions"] });
     queryClient.invalidateQueries({ queryKey: ["upi-collection-summary"] });
     queryClient.invalidateQueries({ queryKey: ["report-pnl"] });
     queryClient.invalidateQueries({ queryKey: ["vouchers"] });
@@ -983,10 +989,9 @@ export default function RegisterPage() {
 
   const openDepositSheet = () => {
     setDepositBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
-    setDepositAmountInput(prevDeposit > 0 ? String(prevDeposit) : "");
+    setDepositAmountInput("");
     setDepositRef("");
     setDepositRemarks("");
-    setDepositAddToRegister(prevDeposit === 0);
     setDepositSheetOpen(true);
   };
 
@@ -1070,14 +1075,8 @@ export default function RegisterPage() {
       return amt;
     },
     onSuccess: (amt) => {
-      if (depositAddToRegister) {
-        const updated = Math.round((Number(prevDeposit || 0) + amt) * 100) / 100;
-        setPrevDeposit(updated);
-        saveDenominations(notes, cashHome, updated, ledgerInterest);
-      }
       toast.success(`Deposited ${formatCurrency(amt)} to bank!`);
       setDepositSheetOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["bank-transactions"] });
       invalidateAll();
     },
     onError: (err: any) => {
@@ -1257,7 +1256,7 @@ export default function RegisterPage() {
         coins: 0,
         physical_cash_counted: totalCashCounted,
         cash_to_next_day: Number(cashToNextDay) || 0,
-        cash_deposited_to_bank: Number(prevDeposit) || 0,
+        cash_deposited_to_bank: Number(effectiveDeposit) || 0,
         settlement_bank_account_uuid: settlementBankUuid || null,
         tank_dips: parsedTankDips,
         auto_balance_cash: true,
@@ -1560,23 +1559,89 @@ export default function RegisterPage() {
   const totalAutoUpiAmount = autoUpiRows.reduce((sum, item) => sum + item.amount, 0);
   const totalVouchersAndUpi = totalNonUpiVouchers + totalAutoUpiAmount;
 
-  // Keep exact insertion sequence across vouchers & expenses (oldest first, newest appended below).
-  const orderedEntryRows = [...nonUpiVouchers, ...realExpenses].sort((a, b) => {
-    if (a.createdAtMs !== null && b.createdAtMs !== null) {
-      return a.createdAtMs - b.createdAtMs;
-    }
-    return 0;
-  });
+  // Link cash deposits recorded in Cash & Bank for this business date.
+  const bankDepositsForDate = (bankTransactions ?? [])
+    .filter(
+      (t) =>
+        t.transaction_type === "DEPOSIT" &&
+        String(t.transaction_date).slice(0, 10) === date
+    )
+    .map((t) => ({
+      uuid: `bank-dep-${t.uuid}`,
+      kind: "BANK_DEPOSIT" as const,
+      typeLabel: "Dep",
+      quantity_liters: 0,
+      customer_name: `${t.bank_account_name || "Bank"}${t.reference_number ? ` · Ref: ${t.reference_number}` : ""}`,
+      amount: Number(t.amount ?? 0),
+      isLoan: false,
+    }));
+  const bankDepositsTotal = bankDepositsForDate.reduce((sum, d) => sum + d.amount, 0);
+  // Automatically use linked Cash & Bank deposits when present; otherwise use manual prevDeposit.
+  const effectiveDeposit = bankDepositsTotal > 0 ? bankDepositsTotal : prevDeposit;
 
   // All Left-Page rows stay on one expandable sheet (no Sheet 1/2 pagination).
+  // Grouped cleanly: Slips & Credit | UPI Accounts | Expenses & Loans | Bank Deposits.
   // Note: realUpiOtherIncomes and upiPaymentsForDate are display-only detail lines (already counted in autoUpiRows).
   const combinedLeftRows = [
-    ...orderedEntryRows,
+    ...nonUpiVouchers,
+    ...realExpenses,
     ...autoUpiRows,
     ...realUpiOtherIncomes,
     ...upiPaymentsForDate,
+    ...bankDepositsForDate,
   ];
-  const visibleLeftRows = combinedLeftRows;
+  const visibleLeftRows = [
+    ...(nonUpiVouchers.length > 0
+      ? [
+          {
+            uuid: "sec-slips",
+            kind: "SECTION" as const,
+            label: "Slips & Credit",
+            total: totalNonUpiVouchers,
+            tone: "blue" as const,
+          },
+          ...nonUpiVouchers,
+        ]
+      : []),
+    ...(autoUpiRows.length > 0 || realUpiOtherIncomes.length > 0 || upiPaymentsForDate.length > 0
+      ? [
+          {
+            uuid: "sec-upi",
+            kind: "SECTION" as const,
+            label: "UPI Accounts",
+            total: totalAutoUpiAmount,
+            tone: "emerald" as const,
+          },
+          ...autoUpiRows,
+          ...realUpiOtherIncomes,
+          ...upiPaymentsForDate,
+        ]
+      : []),
+    ...(realExpenses.length > 0
+      ? [
+          {
+            uuid: "sec-exp",
+            kind: "SECTION" as const,
+            label: "Expenses & Loans",
+            total: totalExpensesAmount,
+            tone: "red" as const,
+          },
+          ...realExpenses,
+        ]
+      : []),
+    ...(bankDepositsForDate.length > 0
+      ? [
+          {
+            uuid: "sec-dep",
+            kind: "SECTION" as const,
+            label: "Cash Deposits (Cash & Bank)",
+            total: bankDepositsTotal,
+            tone: "teal" as const,
+          },
+          ...bankDepositsForDate,
+        ]
+      : []),
+  ];
 
   function triggerPageTurn(dir: "next" | "prev") {
     if (isFlipping) return;
@@ -1599,7 +1664,7 @@ export default function RegisterPage() {
   }
 
   const grandTotalLeft =
-    totalCashCounted + totalVouchersAndUpi + totalExpensesAmount + cashHome + prevDeposit;
+    totalCashCounted + totalVouchersAndUpi + totalExpensesAmount + cashHome + effectiveDeposit;
 
   // Map Nozzles using live editable drafts (Opening, Closing, Net)
   // Sort nozzles within each dispenser naturally so idx (Enter order) matches visual N1→N2→N3→N4 order.
@@ -1740,8 +1805,17 @@ export default function RegisterPage() {
   const totalCalculatedFuelSales = hsdAmt + msAmt + speedAmt;
   const totalLitersLive = hsdSummary.netVol + msSummary.netVol + speedSummary.netVol;
   const otherCashIncomeTotal = realCashOtherIncomes.reduce((s, r) => s + r.amount, 0);
+  // Single source of truth for Cash Available displayed above & included in Right Page Grand Total.
+  const cashAvailableForRegister = Math.round(
+    Number(liquidSummary?.total_cash_available ?? totalCashCounted)
+  );
+  // Right Page Grand Total matches every visible Right Page line above it (not bank deposits, which are Left Page outflows).
   const grandTotalRight =
-    totalCalculatedFuelSales + ledgerInterest + prevDeposit + totalCashPayments + otherCashIncomeTotal;
+    totalCalculatedFuelSales +
+    ledgerInterest +
+    totalCashPayments +
+    otherCashIncomeTotal +
+    cashAvailableForRegister;
 
   const expectedCash = pipelineSnapshot?.cash_proof?.expected_drawer_cash ?? 0;
   const cashVariance = Math.round((totalCashCounted - expectedCash) * 100) / 100;
@@ -1760,7 +1834,7 @@ export default function RegisterPage() {
       `• Credit Slips: ${formatCurrency(creditTotal)}`,
       `• UPI / Card: ${formatCurrency(digitalTotal)}`,
       `• Expenses & Loans: ${formatCurrency(expensesTotal)}`,
-      `• Bank Deposit: ${formatCurrency(prevDeposit)}`,
+      `• Bank Deposit: ${formatCurrency(effectiveDeposit)}`,
       `• Cash Counted: ${formatCurrency(totalCashCounted)} (Expected ${formatCurrency(expectedCash)} | ${varianceStr})`,
       `• Net Profit: ${formatCurrency(profit?.net_profit ?? 0)}`,
     ];
@@ -2580,24 +2654,33 @@ export default function RegisterPage() {
                       </Button>
                     </div>
 
-                    {/* Quick Cash Deposited (synced with Deposited to Bank below) */}
+                    {/* Quick Cash Deposited (auto-linked from Cash & Bank when recorded there) */}
                     <div className="flex items-center gap-1.5 pt-1.5 border-t border-hairline/70">
                       <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                         Deposit:
                       </span>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        value={prevDeposit || ""}
-                        placeholder="Cash deposited (₹)"
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value) || 0;
-                          setPrevDeposit(val);
-                          saveDenominations(notes, cashHome, val, ledgerInterest);
-                        }}
-                        className="h-9 flex-1 font-mono text-xs text-right"
-                      />
+                      {bankDepositsTotal > 0 ? (
+                        <Link
+                          to="/dashboard/bank-accounts"
+                          className="flex-1 text-right font-mono text-xs font-bold text-teal-700 dark:text-teal-400 hover:underline px-2"
+                        >
+                          ₹{Math.round(bankDepositsTotal).toLocaleString("en-IN")} (Cash &amp; Bank)
+                        </Link>
+                      ) : (
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={prevDeposit || ""}
+                          placeholder="Cash deposited (₹)"
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value) || 0;
+                            setPrevDeposit(val);
+                            saveDenominations(notes, cashHome, val, ledgerInterest);
+                          }}
+                          className="h-9 flex-1 font-mono text-xs text-right"
+                        />
+                      )}
                       <Button
                         type="button"
                         size="sm"
@@ -2611,43 +2694,55 @@ export default function RegisterPage() {
                   </div>
                 )}
 
-                {combinedLeftRows.length > 0 && (
-                  <div className="divide-y divide-hairline max-h-72 overflow-y-auto text-xs">
-                    {combinedLeftRows.map((row) => (
-                      <div key={`mc-row-${row.uuid}`} className="py-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-bold text-fuel-amber shrink-0">
-                            {row.typeLabel}
-                          </span>
-                          <span className="truncate text-ink font-medium">{row.customer_name}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {row.kind === "VOUCHER" && "voucher" in row && row.voucher.image_path && (
-                            <button
-                              type="button"
-                              onClick={() => setImageVoucher(row.voucher)}
-                              className="p-1 rounded border border-hairline text-ink-muted hover:text-fuel-amber"
-                              title="View slip image"
-                            >
-                              <ImageIcon size={12} />
-                            </button>
-                          )}
-                          {row.kind === "VOUCHER" && "voucher" in row && canManageSlips && !isLocked && (
-                            <button
-                              type="button"
-                              onClick={() => setEditingVoucher(row.voucher)}
-                              className="p-1 rounded border border-hairline text-ink hover:text-fuel-amber"
-                              title="Edit slip"
-                            >
-                              <Pencil size={12} />
-                            </button>
-                          )}
-                          <span className="font-mono font-bold text-ink shrink-0">
-                            {formatCurrency(row.amount)}
+                {visibleLeftRows.length > 0 && (
+                  <div className="divide-y divide-hairline max-h-80 overflow-y-auto text-xs">
+                    {visibleLeftRows.map((row) =>
+                      row.kind === "SECTION" ? (
+                        <div
+                          key={`mc-${row.uuid}`}
+                          className="sticky top-0 flex items-center justify-between bg-surface-2/95 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted"
+                        >
+                          <span>{row.label}</span>
+                          <span className="font-mono text-ink">
+                            ₹{Math.round(row.total).toLocaleString("en-IN")}
                           </span>
                         </div>
-                      </div>
-                    ))}
+                      ) : (
+                        <div key={`mc-row-${row.uuid}`} className="py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-bold text-fuel-amber shrink-0">
+                              {row.typeLabel}
+                            </span>
+                            <span className="truncate text-ink font-medium">{row.customer_name}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {row.kind === "VOUCHER" && "voucher" in row && row.voucher.image_path && (
+                              <button
+                                type="button"
+                                onClick={() => setImageVoucher(row.voucher)}
+                                className="p-1 rounded border border-hairline text-ink-muted hover:text-fuel-amber"
+                                title="View slip image"
+                              >
+                                <ImageIcon size={12} />
+                              </button>
+                            )}
+                            {row.kind === "VOUCHER" && "voucher" in row && canManageSlips && !isLocked && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingVoucher(row.voucher)}
+                                className="p-1 rounded border border-hairline text-ink hover:text-fuel-amber"
+                                title="Edit slip"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                            )}
+                            <span className="font-mono font-bold text-ink shrink-0">
+                              {formatCurrency(row.amount)}
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
               </div>
@@ -2965,7 +3060,46 @@ export default function RegisterPage() {
 
                         <div className="space-y-[0px]">
                           {visibleLeftRows.map((row) =>
-                            row.kind === "VOUCHER" ? (
+                            row.kind === "SECTION" ? (
+                              <div
+                                key={row.uuid}
+                                className={`flex items-center justify-between min-h-[20px] px-1.5 border-t border-b border-[#A33A32]/30 text-[10px] font-sans font-bold uppercase tracking-wide ${
+                                  row.tone === "blue"
+                                    ? "bg-blue-900/5 text-[#103F91]"
+                                    : row.tone === "emerald"
+                                      ? "bg-emerald-900/5 text-emerald-900"
+                                      : row.tone === "teal"
+                                        ? "bg-teal-900/5 text-teal-900"
+                                        : "bg-[#A33A32]/5 text-[#A33A32]"
+                                }`}
+                              >
+                                <span className="truncate">{row.label}</span>
+                                <span className="font-mono pr-0.5 shrink-0">
+                                  {formatLedgerAmount(row.total)}
+                                </span>
+                              </div>
+                            ) : row.kind === "BANK_DEPOSIT" ? (
+                              <div key={row.uuid} className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-teal-800">
+                                  Dep
+                                </div>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[11px] text-neutral-500">
+                                  —
+                                </div>
+                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
+                                  <Link
+                                    to="/dashboard/bank-accounts"
+                                    className="pl-handwritten text-teal-900 truncate hover:underline"
+                                    title="View / manage in Cash & Bank"
+                                  >
+                                    {row.customer_name}
+                                  </Link>
+                                </div>
+                                <div className="text-right font-bold pr-1 pl-handwritten-strong text-teal-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                  {formatLedgerAmount(row.amount)}
+                                </div>
+                              </div>
+                            ) : row.kind === "VOUCHER" ? (
                               <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-semibold text-[#103F91]">
                                   {row.typeLabel}
@@ -3327,24 +3461,34 @@ export default function RegisterPage() {
                                 </button>
                               </div>
 
-                              {/* Inline Cash Deposited (synced with Deposited to Bank below) */}
+                              {/* Inline Cash Deposited (auto-linked from Cash & Bank when recorded there) */}
                               <div className="flex items-center gap-1.5 pt-0.5 text-[11px]">
                                 <span className="text-[10px] font-mono font-bold text-emerald-800 shrink-0 pl-1">
                                   Deposit:
                                 </span>
-                                <input
-                                  type="number"
-                                  inputMode="numeric"
-                                  min={0}
-                                  value={prevDeposit || ""}
-                                  placeholder="Cash deposited to bank (₹)..."
-                                  onChange={(e) => {
-                                    const val = parseInt(e.target.value) || 0;
-                                    setPrevDeposit(val);
-                                    saveDenominations(notes, cashHome, val, ledgerInterest);
-                                  }}
-                                  className="flex-1 min-w-0 h-7 sm:h-5 bg-transparent border-b border-dashed border-emerald-800/40 text-right text-emerald-900 placeholder:text-emerald-800/45 pl-handwritten font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text pr-1"
-                                />
+                                {bankDepositsTotal > 0 ? (
+                                  <Link
+                                    to="/dashboard/bank-accounts"
+                                    className="flex-1 min-w-0 text-right font-mono font-bold text-teal-900 hover:underline pr-1"
+                                    title="Linked automatically from Cash & Bank deposits for this date"
+                                  >
+                                    ₹{Math.round(bankDepositsTotal).toLocaleString("en-IN")} (from Cash &amp; Bank)
+                                  </Link>
+                                ) : (
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    value={prevDeposit || ""}
+                                    placeholder="Cash deposited to bank (₹)..."
+                                    onChange={(e) => {
+                                      const val = parseInt(e.target.value) || 0;
+                                      setPrevDeposit(val);
+                                      saveDenominations(notes, cashHome, val, ledgerInterest);
+                                    }}
+                                    className="flex-1 min-w-0 h-7 sm:h-5 bg-transparent border-b border-dashed border-emerald-800/40 text-right text-emerald-900 placeholder:text-emerald-800/45 pl-handwritten font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text pr-1"
+                                  />
+                                )}
                                 <button
                                   type="button"
                                   onClick={openDepositSheet}
@@ -3418,10 +3562,16 @@ export default function RegisterPage() {
                               {totalCashCounted.toLocaleString("en-IN")}
                             </span>
                           </div>
-                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/25 h-6 sm:h-[20px]">
-                            <span className="text-[#A33A32] truncate">Slips, Credit &amp; Expenses:</span>
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 h-6 sm:h-[20px]">
+                            <span className="text-[#103F91] truncate">Slips &amp; Credit{totalAutoUpiAmount > 0 ? " (incl. UPI)" : ""}:</span>
                             <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
-                              {(totalVouchersAndUpi + totalExpensesAmount).toLocaleString("en-IN")}
+                              {Math.round(totalVouchersAndUpi).toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/25 h-6 sm:h-[20px]">
+                            <span className="text-[#A33A32] truncate">Expenses:</span>
+                            <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
+                              {Math.round(totalExpensesAmount).toLocaleString("en-IN")}
                             </span>
                           </div>
 
@@ -3443,20 +3593,39 @@ export default function RegisterPage() {
                           </div>
 
                           <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/20 h-7 sm:h-[20px]">
-                            <span className="truncate">Deposited to Bank:</span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              disabled={isLocked}
-                              value={prevDeposit || ""}
-                              placeholder="0"
-                              onChange={(e) => {
-                                const val = parseInt(e.target.value) || 0;
-                                setPrevDeposit(val);
-                                saveDenominations(notes, cashHome, val, ledgerInterest);
-                              }}
-                              className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-right w-24 h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
-                            />
+                            <span className="truncate">
+                              Deposited to Bank:
+                              {bankDepositsTotal > 0 && (
+                                <Link
+                                  to="/dashboard/bank-accounts"
+                                  className="ml-1 text-[9px] font-sans font-semibold text-teal-800 underline"
+                                >
+                                  (Cash &amp; Bank)
+                                </Link>
+                              )}
+                            </span>
+                            {bankDepositsTotal > 0 ? (
+                              <span
+                                className="pl-handwritten-strong font-bold text-teal-900 text-[13px] text-right"
+                                title="Linked automatically from Cash & Bank deposits for this date"
+                              >
+                                {Math.round(bankDepositsTotal).toLocaleString("en-IN")}
+                              </span>
+                            ) : (
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                disabled={isLocked}
+                                value={prevDeposit || ""}
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const val = parseInt(e.target.value) || 0;
+                                  setPrevDeposit(val);
+                                  saveDenominations(notes, cashHome, val, ledgerInterest);
+                                }}
+                                className="bg-transparent border-b border-dashed border-[#1C2B4A]/25 text-black font-bold text-right w-24 h-6 sm:h-4 outline-none hover:bg-yellow-50/50 focus:bg-yellow-50 focus:border-solid pl-handwritten text-[13px] select-text"
+                              />
+                            )}
                           </div>
 
                           <div className="grid grid-cols-[1fr_auto] items-center gap-1 font-bold text-red-800 border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px]">
@@ -4008,27 +4177,36 @@ export default function RegisterPage() {
 
                         <div className="h-2 sm:h-[20px]" />
 
-                        <div className="flex justify-between text-red-800 font-bold text-sm border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px] items-center">
-                          <span className="pl-handwritten-red">Grand Total:</span>
-                          <span className="pl-handwritten-strong underline decoration-double decoration-[#A33A32] text-neutral-900 text-[14px] pr-1">
-                            {grandTotalRight.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap justify-between items-center gap-1 text-[11px] font-mono border-t border-dashed border-[#A33A32]/30 pt-1 mt-0.5 text-emerald-900">
+                        {ledgerInterest > 0 && (
+                          <div className="flex justify-between items-center text-[12px] pl-handwritten h-6 sm:h-[20px]">
+                            <span className="truncate pr-2">Ledger Interest</span>
+                            <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                              {formatLedgerAmount(ledgerInterest)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex flex-wrap justify-between items-center gap-1 text-[12px] border-t border-dashed border-[#A33A32]/30 pt-0.5 text-emerald-900 min-h-[22px] sm:h-[20px]">
                           <Link
                             to="/dashboard/bank-accounts"
                             className="font-sans font-bold hover:underline"
                             title="Edit in Cash & Bank"
                           >
-                            Cash Available (Cash &amp; Bank):
-                          </Link>
-                          <span className="font-bold pr-1">
-                            ₹{Math.round(Number(liquidSummary?.total_cash_available ?? totalCashCounted)).toLocaleString("en-IN")}
+                            Cash Available (Cash &amp; Bank)
                             {totalCashCounted > 0 && (
-                              <span className="ml-2 text-[10px] text-neutral-600">
-                                (Drawer Notes: ₹{Math.round(totalCashCounted).toLocaleString("en-IN")})
+                              <span className="ml-1.5 text-[10px] font-normal text-neutral-600">
+                                (Drawer: ₹{Math.round(totalCashCounted).toLocaleString("en-IN")})
                               </span>
                             )}
+                          </Link>
+                          <span className="font-mono font-bold text-[13px] pr-1">
+                            ₹{cashAvailableForRegister.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between text-red-800 font-bold text-sm border-t-2 border-double border-[#A33A32]/50 h-7 sm:h-[20px] items-center">
+                          <span className="pl-handwritten-red">Grand Total:</span>
+                          <span className="pl-handwritten-strong underline decoration-double decoration-[#A33A32] text-neutral-900 text-[14px] pr-1">
+                            {grandTotalRight.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                           </span>
                         </div>
                       </div>
@@ -5206,20 +5384,10 @@ export default function RegisterPage() {
               </label>
             </div>
 
-            <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-2/60 p-2.5 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={depositAddToRegister}
-                onChange={(e) => setDepositAddToRegister(e.target.checked)}
-                className="mt-0.5 accent-emerald-600"
-              />
-              <span>
-                Also add to this day&apos;s Register <strong>Deposited to Bank</strong> total
-                <span className="block text-[11px] text-ink-muted">
-                  Current Register deposit: {formatCurrency(prevDeposit)} (uncheck if already entered on Register)
-                </span>
-              </span>
-            </label>
+            <p className="rounded-lg border border-hairline bg-surface-2/60 p-2.5 text-[11px] text-ink-muted">
+              This deposit automatically appears on the Register Book under{" "}
+              <strong>Cash Deposits (Cash &amp; Bank)</strong> and updates your Cash &amp; Bank balance.
+            </p>
 
             <Button
               type="button"
