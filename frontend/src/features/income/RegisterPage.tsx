@@ -227,18 +227,18 @@ export default function RegisterPage() {
   };
   const onNozzleEnter =
     (row: "open" | "close" | "interim" | "net", idx: number, saveAtEnd: boolean) =>
-      (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key !== "Enter") return;
-        e.preventDefault();
-        const next = document.querySelector<HTMLInputElement>(
-          `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
-        );
-        if (next) {
-          focusAndScroll(next, true);
-        } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
-          saveReadingsMutation.mutate();
-        }
-      };
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const next = document.querySelector<HTMLInputElement>(
+        `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
+      );
+      if (next) {
+        focusAndScroll(next, true);
+      } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
+        saveReadingsMutation.mutate();
+      }
+    };
 
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
@@ -1463,22 +1463,22 @@ export default function RegisterPage() {
   // Sort nozzles within each dispenser naturally so idx (Enter order) matches visual N1→N2→N3→N4 order.
   const orderedNozzleItems = nozzleData?.items?.length
     ? (() => {
-      const dispOrder: string[] = [];
-      const byDisp = new Map<string, typeof nozzleData.items>();
-      for (const item of nozzleData.items) {
-        const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
-        if (!byDisp.has(dName)) {
-          byDisp.set(dName, []);
-          dispOrder.push(dName);
+        const dispOrder: string[] = [];
+        const byDisp = new Map<string, typeof nozzleData.items>();
+        for (const item of nozzleData.items) {
+          const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
+          if (!byDisp.has(dName)) {
+            byDisp.set(dName, []);
+            dispOrder.push(dName);
+          }
+          byDisp.get(dName)!.push(item);
         }
-        byDisp.get(dName)!.push(item);
-      }
-      return dispOrder.flatMap((dName) =>
-        [...(byDisp.get(dName) || [])].sort((a, b) =>
-          a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
-        )
-      );
-    })()
+        return dispOrder.flatMap((dName) =>
+          [...(byDisp.get(dName) || [])].sort((a, b) =>
+            a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
+          )
+        );
+      })()
     : [];
 
   const activeNozzles = orderedNozzleItems.length
@@ -3429,8 +3429,9 @@ export default function RegisterPage() {
                                 {dispPairs.map((pair, pairIdx) => (
                                   <div
                                     key={`disp-pair-${pairIdx}`}
-                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
-                                      }`}
+                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${
+                                      pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
+                                    }`}
                                   >
                                     {pair.map(([dispName, dispNozzles], slotIdx) => {
                                       const rows: (typeof dispNozzles)[] = [];
