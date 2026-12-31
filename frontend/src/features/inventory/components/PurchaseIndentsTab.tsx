@@ -35,12 +35,13 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   const [deliverDialogOpen, setDeliverDialogOpen] = useState(false);
   const [selectedIndent, setSelectedIndent] = useState<PurchaseIndent | null>(null);
 
-  // Form Fields - Create (supports 1 or more fuel items: Petrol, Diesel, Speed)
+  // Form Fields - Create (supports 1 or more fuel items with one combined purchasing cost)
   const [omcCompany, setOmcCompany] = useState<OMCCompany>("BPCL");
   const [terminalName, setTerminalName] = useState("Kota Depot");
   const [orderItems, setOrderItems] = useState<
-    { fuel_type: FuelType; ordered_liters: string; total_cost: string }[]
-  >([{ fuel_type: "DIESEL", ordered_liters: "", total_cost: "" }]);
+    { fuel_type: FuelType; ordered_liters: string }[]
+  >([{ fuel_type: "DIESEL", ordered_liters: "" }]);
+  const [totalPurchaseCost, setTotalPurchaseCost] = useState("");
   const [expectedDate, setExpectedDate] = useState(todayStr);
   const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("BANK");
   const [createBankUuid, setCreateBankUuid] = useState("");
@@ -61,7 +62,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   useEffect(() => {
     const orderFuel = searchParams.get("order_fuel");
     if (orderFuel === "PETROL" || orderFuel === "DIESEL" || orderFuel === "SPEED") {
-      setOrderItems([{ fuel_type: orderFuel, ordered_liters: "", total_cost: "" }]);
+      setOrderItems([{ fuel_type: orderFuel, ordered_liters: "" }]);
       setCreateDialogOpen(true);
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("order_fuel");
@@ -95,7 +96,8 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
           : "OMC Purchase Indent created successfully!"
       );
       setCreateDialogOpen(false);
-      setOrderItems([{ fuel_type: "DIESEL", ordered_liters: "", total_cost: "" }]);
+      setOrderItems([{ fuel_type: "DIESEL", ordered_liters: "" }]);
+      setTotalPurchaseCost("");
       setCreateRemarks("");
       queryClient.invalidateQueries({ queryKey: ["purchase-indents"] });
     },
@@ -392,7 +394,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                 toast.error("Enter terminal / depot name.");
                 return;
               }
-              const payloads: PurchaseIndentCreate[] = [];
+              const parsedQtys: { fuel_type: FuelType; qty: number }[] = [];
               for (let i = 0; i < orderItems.length; i++) {
                 const it = orderItems[i];
                 const qty = parseFloat(it.ordered_liters);
@@ -400,24 +402,26 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                   toast.error(`Item ${i + 1}: enter a valid ordered volume (Liters).`);
                   return;
                 }
-                const totalCost = it.total_cost.trim() ? parseFloat(it.total_cost) : undefined;
-                const costPerLiter =
-                  totalCost !== undefined && !isNaN(totalCost) && totalCost > 0
-                    ? Number((totalCost / qty).toFixed(4))
-                    : undefined;
-                payloads.push({
-                  omc_company: omcCompany,
-                  terminal_name: terminalName.trim(),
-                  fuel_type: it.fuel_type,
-                  ordered_liters: qty,
-                  expected_delivery_date: expectedDate,
-                  procurement_cost_per_liter: costPerLiter,
-                  payment_mode: createPaymentMode,
-                  bank_account_uuid:
-                    createPaymentMode !== "CREDIT" && createBankUuid ? createBankUuid : undefined,
-                  remarks: createRemarks.trim() || undefined,
-                });
+                parsedQtys.push({ fuel_type: it.fuel_type, qty });
               }
+              const totalLiters = parsedQtys.reduce((s, p) => s + p.qty, 0);
+              const totalCost = totalPurchaseCost.trim() ? parseFloat(totalPurchaseCost) : undefined;
+              const blendedRate =
+                totalCost !== undefined && !isNaN(totalCost) && totalCost > 0 && totalLiters > 0
+                  ? Number((totalCost / totalLiters).toFixed(4))
+                  : undefined;
+              const payloads: PurchaseIndentCreate[] = parsedQtys.map((p) => ({
+                omc_company: omcCompany,
+                terminal_name: terminalName.trim(),
+                fuel_type: p.fuel_type,
+                ordered_liters: p.qty,
+                expected_delivery_date: expectedDate,
+                procurement_cost_per_liter: blendedRate,
+                payment_mode: createPaymentMode,
+                bank_account_uuid:
+                  createPaymentMode !== "CREDIT" && createBankUuid ? createBankUuid : undefined,
+                remarks: createRemarks.trim() || undefined,
+              }));
               createIndentMutation.mutate(payloads);
             }}
             className="space-y-4 py-2"
@@ -451,7 +455,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
               </div>
             </div>
 
-            {/* Multi-item Fuel Lines (Petrol / Diesel / Speed) */}
+            {/* Multi-item Fuel Lines (Petrol / Diesel / Speed) with one combined cost */}
             <div className="space-y-2 rounded-xl border border-hairline bg-surface-2/40 p-3">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-bold text-ink">Fuel Items</Label>
@@ -466,7 +470,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                         : "SPEED";
                     setOrderItems([
                       ...orderItems,
-                      { fuel_type: nextFuel, ordered_liters: "", total_cost: "" },
+                      { fuel_type: nextFuel, ordered_liters: "" },
                     ]);
                   }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
@@ -474,99 +478,92 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                   <Plus size={13} /> Add fuel item
                 </button>
               </div>
-              {orderItems.map((it, idx) => {
-                const qty = Number(it.ordered_liters) || 0;
-                const cost = Number(it.total_cost) || 0;
-                return (
-                  <div key={idx} className="space-y-1 border-t border-hairline/70 pt-2 first:border-t-0 first:pt-0">
-                    <div className="grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-4 space-y-1">
-                        {idx === 0 && <span className="text-[10px] font-semibold text-ink-muted block">Fuel</span>}
-                        <select
-                          value={it.fuel_type}
-                          onChange={(e) => {
-                            const next = [...orderItems];
-                            next[idx] = { ...next[idx], fuel_type: e.target.value as FuelType };
-                            setOrderItems(next);
-                          }}
-                          className="w-full h-9 bg-surface-1 border border-hairline rounded-md px-2 text-xs text-ink outline-none"
-                        >
-                          <option value="PETROL">Petrol (MS)</option>
-                          <option value="DIESEL">Diesel (HSD)</option>
-                          <option value="SPEED">Speed</option>
-                        </select>
-                      </div>
-                      <div className="col-span-3 space-y-1">
-                        {idx === 0 && <span className="text-[10px] font-semibold text-ink-muted block">Liters *</span>}
-                        <Input
-                          type="number"
-                          step="100"
-                          placeholder="e.g. 8000"
-                          value={it.ordered_liters}
-                          onChange={(e) => {
-                            const next = [...orderItems];
-                            next[idx] = { ...next[idx], ordered_liters: e.target.value };
-                            setOrderItems(next);
-                          }}
-                          className="h-9 bg-surface-1 border-hairline text-xs text-ink font-semibold"
-                          required
-                        />
-                      </div>
-                      <div className={orderItems.length > 1 ? "col-span-4 space-y-1" : "col-span-5 space-y-1"}>
-                        {idx === 0 && <span className="text-[10px] font-semibold text-ink-muted block">Total Cost (₹)</span>}
-                        <Input
-                          type="number"
-                          step="0.01"
-                          placeholder="Optional"
-                          value={it.total_cost}
-                          onChange={(e) => {
-                            const next = [...orderItems];
-                            next[idx] = { ...next[idx], total_cost: e.target.value };
-                            setOrderItems(next);
-                          }}
-                          className="h-9 bg-surface-1 border-hairline text-xs text-ink"
-                        />
-                      </div>
-                      {orderItems.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setOrderItems(orderItems.filter((_, i) => i !== idx))}
-                          className="col-span-1 h-9 flex items-center justify-center rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-                          title="Remove item"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                    {qty > 0 && cost > 0 && (
-                      <p className="text-[10px] font-mono font-semibold text-fuel-amber text-right">
-                        Rate: ₹{(cost / qty).toLocaleString("en-IN", { maximumFractionDigits: 2 })}/L
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-              {orderItems.length > 1 && (() => {
-                const sumL = orderItems.reduce((s, it) => s + (Number(it.ordered_liters) || 0), 0);
-                const sumCost = orderItems.reduce((s, it) => s + (Number(it.total_cost) || 0), 0);
-                return (
-                  <div className="flex items-center justify-between pt-2 border-t border-hairline text-[11px] font-mono font-bold text-ink">
-                    <span>Total: {sumL.toLocaleString("en-IN")} L</span>
-                    {sumCost > 0 && <span>₹{sumCost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>}
-                  </div>
-                );
-              })()}
+              {orderItems.map((it, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <select
+                    value={it.fuel_type}
+                    onChange={(e) => {
+                      const next = [...orderItems];
+                      next[idx] = { ...next[idx], fuel_type: e.target.value as FuelType };
+                      setOrderItems(next);
+                    }}
+                    className="col-span-6 h-9 bg-surface-1 border border-hairline rounded-md px-2 text-xs text-ink outline-none"
+                  >
+                    <option value="PETROL">Petrol (MS)</option>
+                    <option value="DIESEL">Diesel (HSD)</option>
+                    <option value="SPEED">Speed</option>
+                  </select>
+                  <Input
+                    type="number"
+                    step="100"
+                    placeholder="Liters (e.g. 8000)"
+                    value={it.ordered_liters}
+                    onChange={(e) => {
+                      const next = [...orderItems];
+                      next[idx] = { ...next[idx], ordered_liters: e.target.value };
+                      setOrderItems(next);
+                    }}
+                    className={`${orderItems.length > 1 ? "col-span-5" : "col-span-6"} h-9 bg-surface-1 border-hairline text-xs text-ink font-semibold`}
+                    required
+                  />
+                  {orderItems.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setOrderItems(orderItems.filter((_, i) => i !== idx))}
+                      className="col-span-1 h-9 flex items-center justify-center rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      title="Remove item"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {orderItems.length > 1 && (
+                <p className="text-[11px] font-mono font-bold text-ink text-right pt-1 border-t border-hairline">
+                  Total Volume:{" "}
+                  {orderItems
+                    .reduce((s, it) => s + (Number(it.ordered_liters) || 0), 0)
+                    .toLocaleString("en-IN")}{" "}
+                  L
+                </p>
+              )}
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-ink-muted">Expected Delivery Date</Label>
-              <Input
-                type="date"
-                value={expectedDate}
-                onChange={(e) => setExpectedDate(e.target.value)}
-                className="bg-surface-2 border-hairline text-xs text-ink"
-                required
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold text-ink-muted">Expected Delivery Date</Label>
+                <Input
+                  type="date"
+                  value={expectedDate}
+                  onChange={(e) => setExpectedDate(e.target.value)}
+                  className="bg-surface-2 border-hairline text-xs text-ink"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-bold text-ink-muted">
+                  Total Purchasing Cost (₹){" "}
+                  <span className="font-normal text-ink-subtle">(all items)</span>
+                </Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g. 1062000"
+                  value={totalPurchaseCost}
+                  onChange={(e) => setTotalPurchaseCost(e.target.value)}
+                  className="bg-surface-2 border-hairline text-xs text-ink"
+                />
+                {(() => {
+                  const sumL = orderItems.reduce((s, it) => s + (Number(it.ordered_liters) || 0), 0);
+                  const cost = Number(totalPurchaseCost) || 0;
+                  if (sumL <= 0 || cost <= 0) return null;
+                  return (
+                    <p className="text-[11px] font-mono font-semibold text-fuel-amber">
+                      Avg rate: ₹{(cost / sumL).toLocaleString("en-IN", { maximumFractionDigits: 2 })}/L
+                    </p>
+                  );
+                })()}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
