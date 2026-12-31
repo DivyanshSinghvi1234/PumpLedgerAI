@@ -217,6 +217,11 @@ class PurchaseIndentService:
                 tank = db.scalar(select(FuelTank).where(FuelTank.uuid == s["tank_uuid"]))
                 if not tank:
                     raise ValueError(f"Destination tank '{s['tank_uuid']}' not found.")
+                if float(tank.current_stock_liters) + s["liters"] > float(tank.capacity_liters):
+                    free = max(0.0, float(tank.capacity_liters) - float(tank.current_stock_liters))
+                    raise ValueError(
+                        f"{tank.name} only has {free:,.1f} L free space (capacity {float(tank.capacity_liters):,.0f} L); cannot add {s['liters']:,.1f} L."
+                    )
                 resolved_splits.append((tank, s["liters"]))
 
             indent.decanted_tank_id = resolved_splits[0][0].id
@@ -251,7 +256,7 @@ class PurchaseIndentService:
                     + (f" [Split {qty:g}L]" if len(resolved_splits) > 1 else ""),
                     procurement_rate=landed_rate,
                     payment_mode=pay_mode_enum,
-                    ignore_capacity=True,
+                    ignore_capacity=False,
                 )
 
             # Auto-debit BankAccount if paid by BANK / UPI and bank_account_uuid is provided

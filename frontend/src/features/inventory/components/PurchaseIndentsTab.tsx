@@ -149,8 +149,17 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
 
   const openDeliver = (indent: PurchaseIndent) => {
     setSelectedIndent(indent);
-    const matching = (tanks ?? []).filter((t) => t.fuel_type === indent.fuel_type);
-    setTransferTankUuid(matching[0]?.uuid ?? "");
+    const matching = (tanks ?? [])
+      .filter((t) => t.fuel_type === indent.fuel_type)
+      .sort(
+        (a, b) =>
+          (Number(b.capacity_liters) - Number(b.current_stock_liters)) -
+          (Number(a.capacity_liters) - Number(a.current_stock_liters))
+      );
+    const firstWithSpace = matching.find(
+      (t) => Number(t.capacity_liters) - Number(t.current_stock_liters) >= Number(indent.ordered_liters)
+    );
+    setTransferTankUuid((firstWithSpace ?? matching[0])?.uuid ?? "");
     setIsSplitTransfer(false);
     setSplitRows(
       matching.length >= 2
@@ -670,12 +679,28 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
             const hasDuplicateTank =
               new Set(splitRows.map((r) => r.tank_uuid).filter(Boolean)).size !==
               splitRows.filter((r) => r.tank_uuid).length;
+            const singleTankObj = matchingTanks.find((t) => t.uuid === transferTankUuid);
+            const singleOverflows =
+              Boolean(singleTankObj) &&
+              Number(singleTankObj!.current_stock_liters) + targetLiters >
+                Number(singleTankObj!.capacity_liters);
+            const splitOverflows = splitRows.some((r) => {
+              const t = matchingTanks.find((x) => x.uuid === r.tank_uuid);
+              return (
+                Boolean(t) &&
+                Number(r.liters) > 0 &&
+                Number(t!.current_stock_liters) + Number(r.liters) > Number(t!.capacity_liters)
+              );
+            });
             const splitValid =
               splitRows.length >= 2 &&
               !hasDuplicateTank &&
+              !splitOverflows &&
               splitRows.every((r) => r.tank_uuid && Number(r.liters) > 0) &&
               Math.abs(splitTotal - targetLiters) <= 0.5;
-            const canSubmit = isSplitTransfer ? splitValid : Boolean(transferTankUuid);
+            const canSubmit = isSplitTransfer
+              ? splitValid
+              : Boolean(transferTankUuid) && !singleOverflows;
 
             return (
               <div className="space-y-4 py-2 text-xs">
@@ -707,6 +732,17 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                         );
                       })}
                     </select>
+                    {singleTankObj && singleOverflows && (
+                      <p className="text-[11px] font-semibold text-rose-600">
+                        Not enough space in {singleTankObj.name}: only{" "}
+                        {Math.max(
+                          0,
+                          Number(singleTankObj.capacity_liters) -
+                            Number(singleTankObj.current_stock_liters)
+                        ).toLocaleString("en-IN")}{" "}
+                        L free. Enable &ldquo;Split across multiple tanks&rdquo; or pick another tank.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
