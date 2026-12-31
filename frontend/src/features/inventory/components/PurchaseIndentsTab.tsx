@@ -667,8 +667,12 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
             );
             const targetLiters = Number(selectedIndent.ordered_liters) || 0;
             const splitTotal = splitRows.reduce((s, r) => s + (Number(r.liters) || 0), 0);
+            const hasDuplicateTank =
+              new Set(splitRows.map((r) => r.tank_uuid).filter(Boolean)).size !==
+              splitRows.filter((r) => r.tank_uuid).length;
             const splitValid =
               splitRows.length >= 2 &&
+              !hasDuplicateTank &&
               splitRows.every((r) => r.tank_uuid && Number(r.liters) > 0) &&
               Math.abs(splitTotal - targetLiters) <= 0.5;
             const canSubmit = isSplitTransfer ? splitValid : Boolean(transferTankUuid);
@@ -706,8 +710,14 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {splitRows.map((row, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
+                    {splitRows.map((row, idx) => {
+                      const chosenTank = matchingTanks.find((t) => t.uuid === row.tank_uuid);
+                      const addL = Number(row.liters) || 0;
+                      const curL = Number(chosenTank?.current_stock_liters ?? 0);
+                      const capL = Number(chosenTank?.capacity_liters ?? 0);
+                      return (
+                      <div key={idx} className="space-y-1">
+                      <div className="flex items-center gap-2">
                         <select
                           value={row.tank_uuid}
                           onChange={(e) => {
@@ -718,11 +728,16 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                           className="flex-1 h-9 rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink"
                         >
                           <option value="">-- Tank --</option>
-                          {matchingTanks.map((t) => (
-                            <option key={t.uuid} value={t.uuid}>
-                              {t.name} ({Math.max(0, Number(t.capacity_liters) - Number(t.current_stock_liters)).toLocaleString("en-IN")} L free)
-                            </option>
-                          ))}
+                          {matchingTanks.map((t) => {
+                            const pickedElsewhere = splitRows.some(
+                              (other, oi) => oi !== idx && other.tank_uuid === t.uuid
+                            );
+                            return (
+                              <option key={t.uuid} value={t.uuid} disabled={pickedElsewhere}>
+                                {t.name} ({Math.max(0, Number(t.capacity_liters) - Number(t.current_stock_liters)).toLocaleString("en-IN")} L free){pickedElsewhere ? " — picked" : ""}
+                              </option>
+                            );
+                          })}
                         </select>
                         <Input
                           type="number"
@@ -748,7 +763,24 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                           </button>
                         )}
                       </div>
-                    ))}
+                      {chosenTank && addL > 0 && (
+                        <p
+                          className={`text-[10px] font-mono pl-1 ${
+                            curL + addL > capL ? "text-amber-600 font-bold" : "text-ink-muted"
+                          }`}
+                        >
+                          {curL.toLocaleString("en-IN")} → {(curL + addL).toLocaleString("en-IN")} / {capL.toLocaleString("en-IN")} L
+                          {curL + addL > capL ? " (exceeds capacity!)" : ""}
+                        </p>
+                      )}
+                      </div>
+                      );
+                    })}
+                    {hasDuplicateTank && (
+                      <p className="text-[11px] font-semibold text-rose-600">
+                        Pick a different tank for each split row.
+                      </p>
+                    )}
                     <div className="flex items-center justify-between pt-1">
                       <button
                         type="button"

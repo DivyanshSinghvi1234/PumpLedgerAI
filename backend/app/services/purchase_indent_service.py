@@ -207,9 +207,13 @@ class PurchaseIndentService:
                         f"Split liters ({split_total:g} L) must equal ordered volume ({float(indent.ordered_liters):g} L)."
                     )
 
-            # Validate every destination tank before committing any delivery.
+            # Validate every destination tank (and disallow duplicate tanks) before committing any delivery.
+            seen_tanks: set[str] = set()
             resolved_splits: list[tuple[FuelTank, float]] = []
             for s in raw_splits:
+                if s["tank_uuid"] in seen_tanks:
+                    raise ValueError("Cannot select the same tank twice in a split transfer.")
+                seen_tanks.add(s["tank_uuid"])
                 tank = db.scalar(select(FuelTank).where(FuelTank.uuid == s["tank_uuid"]))
                 if not tank:
                     raise ValueError(f"Destination tank '{s['tank_uuid']}' not found.")
