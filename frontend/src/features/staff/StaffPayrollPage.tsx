@@ -376,8 +376,11 @@ export default function StaffPayrollPage() {
         )}
       </div>
 
-      {/* Quick Daily Entry Grid — all active staff on one screen */}
-      {statusFilter === "active" && employees.length > 0 && (
+      {/* Quick Daily Entry Grid — all active attendants/non-managers on one screen */}
+      {(() => {
+        const quickEmployees = employees.filter((e) => e.role.toUpperCase() !== "MANAGER");
+        if (statusFilter !== "active" || quickEmployees.length === 0) return null;
+        return (
         <div className="rounded-2xl border border-hairline bg-surface-1 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
@@ -430,7 +433,7 @@ export default function StaffPayrollPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline">
-                    {employees.map((emp) => {
+                    {quickEmployees.map((emp) => {
                       const d = quickDrafts[emp.uuid] ?? {
                         sale_amount: "",
                         cash_handed_over: "",
@@ -534,7 +537,7 @@ export default function StaffPayrollPage() {
                       let sumSale = 0;
                       let sumCash = 0;
                       let sumUpi = 0;
-                      for (const emp of employees) {
+                      for (const emp of quickEmployees) {
                         const d = quickDrafts[emp.uuid];
                         sumSale += d?.sale_amount ? Number(d.sale_amount) || 0 : 0;
                         sumCash += Number(d?.cash_handed_over) || 0;
@@ -570,7 +573,7 @@ export default function StaffPayrollPage() {
 
               {/* Mobile cards (360px): Sale / Cash / UPI + Total / Diff */}
               <div className="md:hidden space-y-2.5">
-                {employees.map((emp) => {
+                {quickEmployees.map((emp) => {
                   const d = quickDrafts[emp.uuid] ?? {
                     sale_amount: "",
                     cash_handed_over: "",
@@ -661,7 +664,7 @@ export default function StaffPayrollPage() {
                   byUpi.set(u.uuid, { label: u.name, total: 0 });
                 }
                 let unassigned = 0;
-                for (const emp of employees) {
+                for (const emp of quickEmployees) {
                   const val = Number(quickDrafts[emp.uuid]?.personal_upi_amount) || 0;
                   if (emp.upi_account_uuid && byUpi.has(emp.upi_account_uuid)) {
                     byUpi.get(emp.upi_account_uuid)!.total += val;
@@ -693,7 +696,8 @@ export default function StaffPayrollPage() {
             </>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Staff Cards (mobile-first 360px & desktop) */}
       {isLoading ? (
