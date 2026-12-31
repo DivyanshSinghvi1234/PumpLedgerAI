@@ -261,6 +261,29 @@ export default function RegisterPage() {
   // Dead-simple Left Page Quick Expense row (Name -> ₹ Amount -> Save)
   const [quickExpName, setQuickExpName] = useState("");
   const [quickExpAmt, setQuickExpAmt] = useState("");
+  const quickExpNameRef = useRef<HTMLInputElement | null>(null);
+
+  // Fast Bulk Expenses Sheet (type many rows with Enter, Save All in 1 click)
+  type BulkExpRow = { id: number; name: string; amount: string; mode: "CASH" | "BANK" };
+  const makeBlankExpRows = (startId: number, count = 5): BulkExpRow[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: startId + i,
+      name: "",
+      amount: "",
+      mode: "CASH" as const,
+    }));
+  const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
+  const [bulkExpRows, setBulkExpRows] = useState<BulkExpRow[]>(() => makeBlankExpRows(1, 5));
+  const bulkExpNextId = useRef(6);
+  const bulkExpInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Left Page Cash Deposit to Bank sheet
+  const [depositSheetOpen, setDepositSheetOpen] = useState(false);
+  const [depositBankUuid, setDepositBankUuid] = useState("");
+  const [depositAmountInput, setDepositAmountInput] = useState("");
+  const [depositRef, setDepositRef] = useState("");
+  const [depositRemarks, setDepositRemarks] = useState("");
+  const [depositAddToRegister, setDepositAddToRegister] = useState(false);
 
   // Right Page inline Cash Income / Money Lended entry
   const [rightMode, setRightMode] = useState<RightEntryMode>("INCOME");
@@ -334,12 +357,17 @@ export default function RegisterPage() {
     }
   }, [cashSheetQuery.data, cashSheetQuery.isFetched, cacheKey]);
 
+  const cashSheetReqRef = useRef(0);
+
   const saveDenominations = (
     updatedNotes: typeof notes,
     updatedHome = cashHome,
     updatedDeposit = prevDeposit,
     updatedInterest = ledgerInterest
   ) => {
+    const sheetDate = date;
+    const reqId = ++cashSheetReqRef.current;
+
     localStorage.setItem(
       cacheKey,
       JSON.stringify({
@@ -352,7 +380,7 @@ export default function RegisterPage() {
 
     api
       .post("/v1/income/cash-sheet", {
-        sheet_date: date,
+        sheet_date: sheetDate,
         notes_500: updatedNotes.n500,
         notes_200: updatedNotes.n200,
         notes_100: updatedNotes.n100,
@@ -363,8 +391,17 @@ export default function RegisterPage() {
         prev_deposit: updatedDeposit,
         ledger_interest: updatedInterest,
       })
+      .then((res) => {
+        if (reqId === cashSheetReqRef.current) {
+          queryClient.setQueryData(["dailyCashSheet", sheetDate], res.data);
+        }
+      })
       .catch((err) => {
         console.error("Failed to sync cash sheet to backend:", err);
+        toast.error(
+          err?.response?.data?.detail || "Could not save cash sheet (is this day locked?)",
+          { id: "cash-sheet-save-err" }
+        );
       });
   };
 
@@ -937,9 +974,114 @@ export default function RegisterPage() {
       setQuickExpName("");
       setQuickExpAmt("");
       invalidateAll();
+      setTimeout(() => quickExpNameRef.current?.focus(), 30);
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.detail || err?.message || "Could not add expense");
+    },
+  });
+
+  const openDepositSheet = () => {
+    setDepositBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
+    setDepositAmountInput(prevDeposit > 0 ? String(prevDeposit) : "");
+    setDepositRef("");
+    setDepositRemarks("");
+    setDepositAddToRegister(prevDeposit === 0);
+    setDepositSheetOpen(true);
+  };
+
+  const filledBulkExpRows = bulkExpRows.filter(
+    (r) => r.name.trim() !== "" && Number(r.amount) > 0
+  );
+  const bulkExpTotal = filledBulkExpRows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+
+  const saveBulkExpensesMutation = useMutation({
+    mutationFn: async () => {
+      const partial = bulkExpRows.find(
+        (r) =>
+          (r.name.trim() !== "" && !(Number(r.amount) > 0)) ||
+          (r.name.trim() === "" && Number(r.amount) > 0)
+      );
+      if (partial) {
+        throw new Error("Complete both Name and Amount for every started row.");
+      }
+      if (filledBulkExpRows.length === 0) {
+        throw new Error("Enter at least one expense row.");
+      }
+      const savedIds: number[] = [];
+      let firstError: any = null;
+      for (const row of filledBulkExpRows) {
+        try {
+          await incomeService.createIncome({
+            kind: "EXPENSE",
+            income_date: date,
+            description: row.name.trim(),
+            amount: Number(row.amount),
+            category: "Daily Expense",
+            payment_mode: row.mode,
+            bank_account_uuid: row.mode === "BANK" ? settlementBankUuid || null : null,
+          });
+          savedIds.push(row.id);
+        } catch (err) {
+          firstError = err;
+          break;
+        }
+      }
+      return { savedIds, firstError };
+    },
+    onSuccess: ({ savedIds, firstError }) => {
+      if (savedIds.length > 0) {
+        invalidateAll();
+      }
+      if (firstError) {
+        if (savedIds.length > 0) {
+          setBulkExpRows((prev) => prev.filter((r) => !savedIds.includes(r.id)));
+        }
+        toast.error(
+          `${savedIds.length > 0 ? `Saved ${savedIds.length}, stopped: ` : ""}${
+            firstError?.response?.data?.detail || firstError?.message || "Could not save expense"
+          }`
+        );
+        return;
+      }
+      toast.success(`Added ${savedIds.length} expense${savedIds.length === 1 ? "" : "s"}!`);
+      const start = bulkExpNextId.current;
+      bulkExpNextId.current += 5;
+      setBulkExpRows(makeBlankExpRows(start, 5));
+      setExpenseSheetOpen(false);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not save expenses");
+    },
+  });
+
+  const recordBankDepositMutation = useMutation({
+    mutationFn: async () => {
+      const amt = Number(depositAmountInput);
+      if (!depositBankUuid) throw new Error("Select a bank account.");
+      if (!amt || amt <= 0) throw new Error("Enter a valid positive deposit amount.");
+      await bankAccountService.depositCashToBank({
+        bank_account_uuid: depositBankUuid,
+        amount: amt,
+        deposit_date: date,
+        reference_number: depositRef.trim() || undefined,
+        remarks: depositRemarks.trim() || `Cash deposited from register (${date})`,
+      });
+      return amt;
+    },
+    onSuccess: (amt) => {
+      if (depositAddToRegister) {
+        const updated = Math.round((Number(prevDeposit || 0) + amt) * 100) / 100;
+        setPrevDeposit(updated);
+        saveDenominations(notes, cashHome, updated, ledgerInterest);
+      }
+      toast.success(`Deposited ${formatCurrency(amt)} to bank!`);
+      setDepositSheetOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["bank-transactions"] });
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not record deposit");
     },
   });
 
@@ -2388,8 +2530,8 @@ export default function RegisterPage() {
                       </Button>
                     </div>
 
-                    {/* Quick Expense: just name + amount */}
-                    <div className="flex items-center gap-2 pt-2 border-t border-hairline">
+                    {/* Quick Expense: just name + amount + Fast Bulk button */}
+                    <div className="flex items-center gap-1.5 pt-2 border-t border-hairline">
                       <Input
                         value={quickExpName}
                         placeholder="Expense name (e.g. Tea, Oil)..."
@@ -2400,7 +2542,7 @@ export default function RegisterPage() {
                             (e.currentTarget.nextElementSibling as HTMLInputElement | null)?.focus();
                           }
                         }}
-                        className="h-9 flex-1 text-xs"
+                        className="h-9 flex-1 min-w-0 text-xs"
                       />
                       <Input
                         type="number"
@@ -2415,16 +2557,55 @@ export default function RegisterPage() {
                             saveQuickExpenseMutation.mutate();
                           }
                         }}
-                        className="h-9 w-24 font-mono text-xs text-right"
+                        className="h-9 w-20 font-mono text-xs text-right"
                       />
                       <Button
                         type="button"
                         size="sm"
                         disabled={saveQuickExpenseMutation.isPending || !quickExpName.trim() || !(Number(quickExpAmt) > 0)}
                         onClick={() => saveQuickExpenseMutation.mutate()}
-                        className="h-9 px-3 shrink-0 bg-[#A33A32] hover:bg-[#8c2e27] text-white text-xs"
+                        className="h-9 px-2.5 shrink-0 bg-[#A33A32] hover:bg-[#8c2e27] text-white text-xs"
                       >
                         + Exp
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setExpenseSheetOpen(true)}
+                        className="h-9 px-2.5 shrink-0 text-xs font-semibold"
+                        title="Open fast multi-row expense form"
+                      >
+                        Bulk
+                      </Button>
+                    </div>
+
+                    {/* Quick Cash Deposited (synced with Deposited to Bank below) */}
+                    <div className="flex items-center gap-1.5 pt-1.5 border-t border-hairline/70">
+                      <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                        Deposit:
+                      </span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        value={prevDeposit || ""}
+                        placeholder="Cash deposited (₹)"
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value) || 0;
+                          setPrevDeposit(val);
+                          saveDenominations(notes, cashHome, val, ledgerInterest);
+                        }}
+                        className="h-9 flex-1 font-mono text-xs text-right"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={openDepositSheet}
+                        className="h-9 px-2.5 shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-600/30"
+                      >
+                        To Bank
                       </Button>
                     </div>
                   </div>
@@ -3094,12 +3275,13 @@ export default function RegisterPage() {
                                 </button>
                               </div>
 
-                              {/* Dead-simple inline Expense row: Name + Value */}
+                              {/* Dead-simple inline Expense row: Name + Value + Bulk form */}
                               <div className="flex items-center gap-1.5 pt-1 border-t border-dashed border-[#A33A32]/25 text-[11px]">
                                 <span className="text-[10px] font-mono font-bold text-[#A33A32] shrink-0 pl-1">
                                   Exp:
                                 </span>
                                 <input
+                                  ref={quickExpNameRef}
                                   type="text"
                                   value={quickExpName}
                                   placeholder="Expense name (e.g. Tea, Oil)..."
@@ -3134,6 +3316,42 @@ export default function RegisterPage() {
                                   className="h-7 sm:h-5 px-2 rounded bg-[#A33A32] text-white font-sans font-semibold text-[10px] hover:bg-[#8c2e27] cursor-pointer disabled:opacity-40 shrink-0"
                                 >
                                   + Exp
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpenseSheetOpen(true)}
+                                  className="h-7 sm:h-5 px-2 rounded border border-[#A33A32]/40 bg-white/80 text-[#A33A32] font-sans font-semibold text-[10px] hover:bg-[#A33A32]/10 cursor-pointer shrink-0"
+                                  title="Open fast multi-row expense form"
+                                >
+                                  Bulk
+                                </button>
+                              </div>
+
+                              {/* Inline Cash Deposited (synced with Deposited to Bank below) */}
+                              <div className="flex items-center gap-1.5 pt-0.5 text-[11px]">
+                                <span className="text-[10px] font-mono font-bold text-emerald-800 shrink-0 pl-1">
+                                  Deposit:
+                                </span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  value={prevDeposit || ""}
+                                  placeholder="Cash deposited to bank (₹)..."
+                                  onChange={(e) => {
+                                    const val = parseInt(e.target.value) || 0;
+                                    setPrevDeposit(val);
+                                    saveDenominations(notes, cashHome, val, ledgerInterest);
+                                  }}
+                                  className="flex-1 min-w-0 h-7 sm:h-5 bg-transparent border-b border-dashed border-emerald-800/40 text-right text-emerald-900 placeholder:text-emerald-800/45 pl-handwritten font-bold text-[12px] outline-none focus:bg-yellow-50/70 focus:border-solid select-text pr-1"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={openDepositSheet}
+                                  className="h-7 sm:h-5 px-2 rounded border border-emerald-700/40 bg-white/80 text-emerald-800 font-sans font-semibold text-[10px] hover:bg-emerald-50 cursor-pointer shrink-0"
+                                  title="Record cash deposit into a bank account"
+                                >
+                                  To Bank
                                 </button>
                               </div>
                             </div>
@@ -3201,7 +3419,7 @@ export default function RegisterPage() {
                             </span>
                           </div>
                           <div className="grid grid-cols-[1fr_auto] items-center gap-1 border-b border-[#A33A32]/25 h-6 sm:h-[20px]">
-                            <span className="text-[#A33A32] truncate">Slips &amp; Expenses:</span>
+                            <span className="text-[#A33A32] truncate">Slips, Credit &amp; Expenses:</span>
                             <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
                               {(totalVouchersAndUpi + totalExpensesAmount).toLocaleString("en-IN")}
                             </span>
@@ -4776,6 +4994,248 @@ export default function RegisterPage() {
                 <Plus size={14} className="mr-1" /> Save New UPI Handle
               </Button>
             </div>
+          </div>
+        </ResponsiveSheet>
+      )}
+
+      {/* Fast Multi-Row Expense Entry Sheet */}
+      {expenseSheetOpen && (
+        <ResponsiveSheet
+          open={expenseSheetOpen}
+          onOpenChange={setExpenseSheetOpen}
+          title={`Fast Expenses (${date})`}
+          description="Type all expenses fast — press Enter to jump to Amount, then next row. Save All once."
+        >
+          <div className="space-y-3">
+            <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-0.5">
+              {bulkExpRows.map((row, idx) => (
+                <div key={row.id} className="flex items-center gap-1.5">
+                  <span className="w-5 text-[11px] font-mono text-ink-muted text-right shrink-0">
+                    {idx + 1}.
+                  </span>
+                  <Input
+                    ref={(el) => {
+                      bulkExpInputRefs.current[`name-${row.id}`] = el;
+                    }}
+                    placeholder="Expense name (e.g. Tea, Bike fuel)"
+                    value={row.name}
+                    onChange={(e) =>
+                      setBulkExpRows((prev) =>
+                        prev.map((r) => (r.id === row.id ? { ...r, name: e.target.value } : r))
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        saveBulkExpensesMutation.mutate();
+                        return;
+                      }
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        bulkExpInputRefs.current[`amt-${row.id}`]?.focus();
+                      }
+                    }}
+                    className="h-9 flex-1 min-w-0 text-xs"
+                  />
+                  <Input
+                    ref={(el) => {
+                      bulkExpInputRefs.current[`amt-${row.id}`] = el;
+                    }}
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    placeholder="₹ Amt"
+                    value={row.amount}
+                    onChange={(e) =>
+                      setBulkExpRows((prev) =>
+                        prev.map((r) => (r.id === row.id ? { ...r, amount: e.target.value } : r))
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        saveBulkExpensesMutation.mutate();
+                        return;
+                      }
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const next = bulkExpRows[idx + 1];
+                        if (next) {
+                          bulkExpInputRefs.current[`name-${next.id}`]?.focus();
+                        } else {
+                          const newId = bulkExpNextId.current++;
+                          setBulkExpRows((prev) => [
+                            ...prev,
+                            { id: newId, name: "", amount: "", mode: "CASH" },
+                          ]);
+                          setTimeout(() => bulkExpInputRefs.current[`name-${newId}`]?.focus(), 20);
+                        }
+                      }
+                    }}
+                    className="h-9 w-24 font-mono text-xs text-right shrink-0"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkExpRows((prev) =>
+                        prev.map((r) =>
+                          r.id === row.id
+                            ? { ...r, mode: r.mode === "CASH" ? "BANK" : "CASH" }
+                            : r
+                        )
+                      )
+                    }
+                    className={`h-9 px-2 rounded-md border text-[10px] font-mono font-bold shrink-0 cursor-pointer ${
+                      row.mode === "BANK"
+                        ? "border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                        : "border-hairline bg-surface-2 text-ink-muted"
+                    }`}
+                    title="Toggle Cash / Bank"
+                  >
+                    {row.mode}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkExpRows((prev) =>
+                        prev.length > 1 ? prev.filter((r) => r.id !== row.id) : makeBlankExpRows(bulkExpNextId.current++, 1)
+                      )
+                    }
+                    className="h-9 w-7 flex items-center justify-center rounded-md text-ink-muted hover:text-rose-500 shrink-0 cursor-pointer"
+                    title="Remove row"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-hairline">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const newId = bulkExpNextId.current++;
+                  setBulkExpRows((prev) => [...prev, { id: newId, name: "", amount: "", mode: "CASH" }]);
+                  setTimeout(() => bulkExpInputRefs.current[`name-${newId}`]?.focus(), 20);
+                }}
+                className="text-xs font-semibold"
+              >
+                <Plus size={13} className="mr-1" /> Add Row
+              </Button>
+              <div className="text-right">
+                <p className="text-[11px] text-ink-muted">
+                  {filledBulkExpRows.length} item{filledBulkExpRows.length === 1 ? "" : "s"}
+                </p>
+                <p className="text-sm font-mono font-bold text-[#A33A32]">
+                  {formatCurrency(bulkExpTotal)}
+                </p>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              disabled={saveBulkExpensesMutation.isPending || filledBulkExpRows.length === 0}
+              onClick={() => saveBulkExpensesMutation.mutate()}
+              className="w-full h-10 bg-[#A33A32] hover:bg-[#8c2e27] text-white font-semibold"
+            >
+              <Save size={14} className="mr-1.5" />
+              {saveBulkExpensesMutation.isPending
+                ? "Saving..."
+                : `Save All (${filledBulkExpRows.length})`}
+            </Button>
+          </div>
+        </ResponsiveSheet>
+      )}
+
+      {/* Cash Deposited to Bank Sheet */}
+      {depositSheetOpen && (
+        <ResponsiveSheet
+          open={depositSheetOpen}
+          onOpenChange={setDepositSheetOpen}
+          title={`Cash Deposit to Bank (${date})`}
+          description="Record cash deposited from drawer into a bank account (updates Cash & Bank balances)."
+        >
+          <div className="space-y-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink">Bank Account</span>
+              <select
+                value={depositBankUuid}
+                onChange={(e) => setDepositBankUuid(e.target.value)}
+                className="w-full h-10 rounded-md border border-hairline bg-surface-2 px-3 text-sm text-ink"
+              >
+                <option value="">-- Select Bank Account --</option>
+                {(bankAccounts ?? []).map((b) => (
+                  <option key={b.uuid} value={b.uuid}>
+                    {b.account_name} ({b.bank_name})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink">Deposit Amount (₹)</span>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                placeholder="e.g. 50000"
+                value={depositAmountInput}
+                onChange={(e) => setDepositAmountInput(e.target.value)}
+                className="h-10 font-mono text-sm"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-ink">Slip / Ref # (optional)</span>
+                <Input
+                  placeholder="e.g. DEP-102"
+                  value={depositRef}
+                  onChange={(e) => setDepositRef(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-ink">Remarks (optional)</span>
+                <Input
+                  placeholder="e.g. Evening bank drop"
+                  value={depositRemarks}
+                  onChange={(e) => setDepositRemarks(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </label>
+            </div>
+
+            <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-2/60 p-2.5 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={depositAddToRegister}
+                onChange={(e) => setDepositAddToRegister(e.target.checked)}
+                className="mt-0.5 accent-emerald-600"
+              />
+              <span>
+                Also add to this day&apos;s Register <strong>Deposited to Bank</strong> total
+                <span className="block text-[11px] text-ink-muted">
+                  Current Register deposit: {formatCurrency(prevDeposit)} (uncheck if already entered on Register)
+                </span>
+              </span>
+            </label>
+
+            <Button
+              type="button"
+              disabled={
+                recordBankDepositMutation.isPending ||
+                !depositBankUuid ||
+                !(Number(depositAmountInput) > 0)
+              }
+              onClick={() => recordBankDepositMutation.mutate()}
+              className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+            >
+              <Save size={14} className="mr-1.5" />
+              {recordBankDepositMutation.isPending ? "Recording..." : "Record Bank Deposit"}
+            </Button>
           </div>
         </ResponsiveSheet>
       )}
