@@ -450,7 +450,7 @@ export default function RegisterPage() {
   });
 
   const { data: liquidSummary } = useQuery({
-    queryKey: ["liquid-funds-summary"],
+    queryKey: ["bank-accounts-summary"],
     queryFn: () => bankAccountService.getLiquidFundsSummary(),
     enabled: !isOperator,
   });
@@ -621,7 +621,7 @@ export default function RegisterPage() {
     queryClient.invalidateQueries({ queryKey: ["incomes"] });
     queryClient.invalidateQueries({ queryKey: ["tanks"] });
     queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
-    queryClient.invalidateQueries({ queryKey: ["liquid-funds-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
     queryClient.invalidateQueries({ queryKey: ["upi-collection-summary"] });
     queryClient.invalidateQueries({ queryKey: ["report-pnl"] });
     queryClient.invalidateQueries({ queryKey: ["vouchers"] });
@@ -4023,12 +4023,10 @@ export default function RegisterPage() {
                             Cash Available (Cash &amp; Bank):
                           </Link>
                           <span className="font-bold pr-1">
-                            {formatLedgerAmount(
-                              liquidSummary?.total_cash_available ?? totalCashCounted
-                            )}
+                            ₹{Math.round(Number(liquidSummary?.total_cash_available ?? totalCashCounted)).toLocaleString("en-IN")}
                             {totalCashCounted > 0 && (
                               <span className="ml-2 text-[10px] text-neutral-600">
-                                (Drawer Notes: {formatLedgerAmount(totalCashCounted)})
+                                (Drawer Notes: ₹{Math.round(totalCashCounted).toLocaleString("en-IN")})
                               </span>
                             )}
                           </span>

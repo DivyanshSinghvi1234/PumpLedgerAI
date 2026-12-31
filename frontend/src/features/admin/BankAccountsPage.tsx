@@ -74,12 +74,17 @@ export default function BankAccountsPage() {
   const [editCashReason, setEditCashReason] = useState("");
 
   const adjustCashMutation = useMutation({
-    mutationFn: () => bankAccountService.adjustCashAvailable(Number(editCashAmount), editCashReason),
-    onSuccess: () => {
+    mutationFn: () =>
+      bankAccountService.adjustCashAvailable(
+        Math.round(Number(editCashAmount)),
+        editCashReason
+      ),
+    onSuccess: (updatedSummary) => {
       toast.success("Cash available updated!");
       setEditCashOpen(false);
       setEditCashReason("");
-      queryClient.invalidateQueries({ queryKey: ["liquid-funds-summary"] });
+      queryClient.setQueryData(["bank-accounts-summary"], updatedSummary);
+      queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
       queryClient.invalidateQueries({ queryKey: ["incomes"] });
       queryClient.invalidateQueries({ queryKey: ["command-center"] });
     },
@@ -462,7 +467,7 @@ export default function BankAccountsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setEditCashAmount(String(summary?.total_cash_available ?? 0));
+                    setEditCashAmount(String(Math.round(Number(summary?.total_cash_available ?? 0))));
                     setEditCashReason("");
                     setEditCashOpen(true);
                   }}
@@ -477,7 +482,7 @@ export default function BankAccountsPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 font-mono">
-              {formatCurrency(summary?.total_cash_available || 0)}
+              ₹{Math.round(Number(summary?.total_cash_available || 0)).toLocaleString("en-IN")}
             </div>
             <p className="text-[11px] text-ink-subtle mt-1">
               Forecourt register &amp; safe cash drawer
@@ -1510,10 +1515,11 @@ export default function BankAccountsPage() {
               <Label className="text-xs font-bold text-ink-muted">Cash Available (₹) *</Label>
               <Input
                 type="number"
+                inputMode="numeric"
                 min={0}
-                step="0.01"
+                step="1"
                 value={editCashAmount}
-                onChange={(e) => setEditCashAmount(e.target.value)}
+                onChange={(e) => setEditCashAmount(e.target.value.replace(/\..*$/, ""))}
                 className="h-10 font-mono font-bold text-right"
                 required
               />
