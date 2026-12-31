@@ -19,6 +19,7 @@ export interface EmployeeItem {
   upi_account_uuid?: string | null;
   upi_account_name?: string | null;
   upi_account_provider?: string | null;
+  assigned_nozzle_uuids?: string[] | null;
   created_at: string;
 }
 
@@ -31,6 +32,7 @@ export interface EmployeeCreateInput {
   commission_rate_per_liter: number;
   user_uuid?: string | null;
   upi_account_uuid?: string | null;
+  assigned_nozzle_uuids?: string[] | null;
 }
 
 export interface OffboardingCheck {

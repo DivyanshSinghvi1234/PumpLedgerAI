@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -98,6 +98,11 @@ class Employee(
         ForeignKey("upi_accounts.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
+    )
+
+    assigned_nozzle_uuids: Mapped[list[str] | None] = mapped_column(
+        JSON,
+        nullable=True,
     )
 
     user = relationship("User")

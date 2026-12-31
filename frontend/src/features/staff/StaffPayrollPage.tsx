@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight,
+  Fuel,
   Lock,
   MessageCircle,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -21,6 +23,7 @@ import BankAccountSelect from "@/components/common/BankAccountSelect";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import bankAccountService from "@/features/admin/services/bankAccountService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import inventoryService from "@/features/inventory/services/inventoryService";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
 import staffService, {
   formatLeftDate,
@@ -74,6 +77,7 @@ export default function StaffPayrollPage() {
   const [quickDrafts, setQuickDrafts] = useState<Record<string, QuickDraft>>({});
   const [dirtyUuids, setDirtyUuids] = useState<Set<string>>(new Set());
   const [showQuickGrid, setShowQuickGrid] = useState(true);
+  const [nowMeterDrafts, setNowMeterDrafts] = useState<Record<string, string>>({});
 
   const { data: employees = [], isLoading } = useQuery({
     queryKey: ["employees", statusFilter],
@@ -84,6 +88,73 @@ export default function StaffPayrollPage() {
     queryKey: ["upi-accounts"],
     queryFn: () => bankAccountService.getUpiAccounts(),
   });
+
+  const { data: nozzleForm } = useQuery({
+    queryKey: ["nozzleReadingsBulkForm", summaryDate],
+    queryFn: () => inventoryService.getBulkReadingsForm(summaryDate),
+  });
+
+  const { data: priceSchedules = [] } = useQuery({
+    queryKey: ["priceSchedules"],
+    queryFn: () => inventoryService.getPriceSchedules(),
+    staleTime: 60_000,
+  });
+
+  const orderedNozzles = (() => {
+    const items = nozzleForm?.items ?? [];
+    const dispOrder: string[] = [];
+    const byDisp = new Map<string, typeof items>();
+    for (const it of items) {
+      const d = it.dispenser_name || "MPD";
+      if (!byDisp.has(d)) {
+        byDisp.set(d, []);
+        dispOrder.push(d);
+      }
+      byDisp.get(d)!.push(it);
+    }
+    return dispOrder.flatMap((d) =>
+      [...(byDisp.get(d) ?? [])].sort((a, b) =>
+        a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
+      )
+    );
+  })();
+  const nozzleMap = new Map(orderedNozzles.map((n) => [n.nozzle_uuid, n]));
+
+  const rateForFuel = (ft: string): number => {
+    const match = priceSchedules.find((s) => s.fuel_type === ft && s.is_applied);
+    return match ? Number(match.rate) : 0;
+  };
+
+  const calcNozzleSale = (nozzleUuid: string) => {
+    const n = nozzleMap.get(nozzleUuid);
+    if (!n) return null;
+    const opening = Number(n.opening_reading ?? 0);
+    const testing = Number(n.testing ?? 0);
+    const typed = nowMeterDrafts[nozzleUuid];
+    const hasSavedClosing = n.closing_reading !== null && n.closing_reading !== undefined;
+    const closing =
+      typed !== undefined && typed !== ""
+        ? Number(typed)
+        : hasSavedClosing
+          ? Number(n.closing_reading)
+          : null;
+    const liters =
+      closing !== null && !Number.isNaN(closing) && closing >= opening
+        ? Math.max(0, closing - opening - testing)
+        : null;
+    const rate = rateForFuel(n.fuel_type);
+    const amount = liters !== null && rate > 0 ? Number((liters * rate).toFixed(2)) : null;
+    return {
+      label: `${n.dispenser_name} · ${n.nozzle_name}`,
+      opening,
+      closing,
+      hasSavedClosing,
+      liters,
+      rate,
+      amount,
+      fuel_type: n.fuel_type,
+    };
+  };
 
   const { data: dailySummary } = useQuery({
     queryKey: ["staff-daily-summary", summaryDate],
@@ -202,6 +273,112 @@ export default function StaffPayrollPage() {
     },
     onError: (err) => toast.error(extractApiError(err, "Could not update UPI account")),
   });
+
+  const updateNozzlesMutation = useMutation({
+    mutationFn: ({ uuid, nozzleUuids }: { uuid: string; nozzleUuids: string[] }) =>
+      staffService.updateEmployee(uuid, { assigned_nozzle_uuids: nozzleUuids }),
+    onSuccess: () => {
+      toast.success("Staff nozzle assignment updated");
+      invalidateStaff();
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not update nozzles")),
+  });
+
+  const renderNozzleControl = (emp: EmployeeItem) => {
+    if (orderedNozzles.length === 0) return null;
+    const assigned = emp.assigned_nozzle_uuids ?? [];
+    const unassigned = orderedNozzles.filter((n) => !assigned.includes(n.nozzle_uuid));
+    const calcs = assigned
+      .map((id) => ({ id, info: calcNozzleSale(id) }))
+      .filter((x): x is { id: string; info: NonNullable<ReturnType<typeof calcNozzleSale>> } => Boolean(x.info));
+    const totalAmt = calcs.reduce((s, c) => s + (c.info.amount ?? 0), 0);
+    return (
+      <div className="mt-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-1">
+          {calcs.map(({ id, info }) => (
+            <span
+              key={id}
+              className="inline-flex items-center gap-1 rounded bg-blue-500/10 border border-blue-500/25 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300"
+            >
+              <Fuel size={9} /> {info.label}
+              <button
+                type="button"
+                aria-label={`Remove ${info.label}`}
+                disabled={updateNozzlesMutation.isPending}
+                onClick={() =>
+                  updateNozzlesMutation.mutate({
+                    uuid: emp.uuid,
+                    nozzleUuids: assigned.filter((x) => x !== id),
+                  })
+                }
+                className="hover:text-rose-600 cursor-pointer"
+              >
+                <X size={10} />
+              </button>
+            </span>
+          ))}
+          {unassigned.length > 0 && (
+            <select
+              aria-label={`Assign nozzle to ${emp.full_name}`}
+              value=""
+              disabled={updateNozzlesMutation.isPending}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                updateNozzlesMutation.mutate({
+                  uuid: emp.uuid,
+                  nozzleUuids: [...assigned, e.target.value],
+                });
+              }}
+              className="h-6 rounded border border-hairline bg-surface-2 px-1.5 text-[10px] font-medium text-ink-muted max-w-[140px]"
+            >
+              <option value="">+ Nozzle</option>
+              {unassigned.map((n) => (
+                <option key={n.nozzle_uuid} value={n.nozzle_uuid}>
+                  {n.dispenser_name} · {n.nozzle_name} ({n.fuel_type})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {calcs.map(({ id, info }) => (
+          <div key={`calc-${id}`} className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-ink-muted">
+            <span>Last: {info.opening.toLocaleString("en-IN")}</span>
+            {info.hasSavedClosing ? (
+              <span className="text-ink">
+                → {Number(info.closing).toLocaleString("en-IN")}
+                {info.liters !== null && ` (${info.liters.toFixed(1)} L)`}
+              </span>
+            ) : (
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Now meter"
+                value={nowMeterDrafts[id] ?? ""}
+                onChange={(e) =>
+                  setNowMeterDrafts((prev) => ({ ...prev, [id]: e.target.value }))
+                }
+                className="h-5 w-20 rounded border border-hairline bg-surface-2 px-1 text-[10px] text-right text-ink"
+              />
+            )}
+            {info.amount !== null && (
+              <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                = {formatCurrency(info.amount)}
+              </span>
+            )}
+          </div>
+        ))}
+        {totalAmt > 0 && !dailySummary?.is_day_locked && (
+          <button
+            type="button"
+            onClick={() => updateQuickField(emp.uuid, "sale_amount", totalAmt.toFixed(2))}
+            className="inline-flex items-center gap-1 rounded bg-emerald-600/15 border border-emerald-500/35 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25 cursor-pointer"
+          >
+            Use {formatCurrency(totalAmt)} as Sale
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const openMarkLeft = async (emp: EmployeeItem) => {
     setLeftTarget(emp);
@@ -470,6 +647,7 @@ export default function StaffPayrollPage() {
                                 ))}
                               </select>
                             )}
+                            {renderNozzleControl(emp)}
                           </td>
                           <td className="px-1.5 py-1.5 text-right">
                             <input
@@ -627,6 +805,7 @@ export default function StaffPayrollPage() {
                           ))}
                         </select>
                       )}
+                      {renderNozzleControl(emp)}
                       <div className="grid grid-cols-3 gap-2">
                         {(
                           [
@@ -733,6 +912,17 @@ export default function StaffPayrollPage() {
                             <Smartphone size={10} /> {emp.upi_account_name}
                           </span>
                         )}
+                        {(emp.assigned_nozzle_uuids ?? []).map((id) => {
+                          const n = nozzleMap.get(id);
+                          return n ? (
+                            <span
+                              key={id}
+                              className="inline-flex items-center gap-0.5 rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300"
+                            >
+                              <Fuel size={10} /> {n.dispenser_name}·{n.nozzle_name}
+                            </span>
+                          ) : null;
+                        })}
                       </p>
                     </div>
                     <span

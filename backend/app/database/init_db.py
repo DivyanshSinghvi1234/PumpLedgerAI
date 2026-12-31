@@ -198,6 +198,7 @@ def check_and_update_schema() -> None:
             ("employees", "reactivated_at", "TIMESTAMP WITH TIME ZONE"),
             ("employees", "reactivated_reason", "VARCHAR(300)"),
             ("employees", "upi_account_id", "INTEGER"),
+            ("employees", "assigned_nozzle_uuids", "JSON"),
             ("shift_handovers", "handed_over_at", "TIMESTAMP WITH TIME ZONE"),
             ("shift_handovers", "received_by_user_id", "INTEGER"),
             ("payments", "employee_id", "INTEGER"),

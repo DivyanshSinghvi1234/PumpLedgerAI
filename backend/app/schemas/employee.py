@@ -17,6 +17,7 @@ class EmployeeCreate(BaseModel):
     commission_rate_per_liter: Decimal = Field(default=Decimal("0.0000"), ge=0)
     user_uuid: str | None = None
     upi_account_uuid: str | None = None
+    assigned_nozzle_uuids: list[str] | None = None
 
 
 class EmployeeUpdate(BaseModel):
@@ -29,6 +30,7 @@ class EmployeeUpdate(BaseModel):
     is_active: bool | None = None
     user_uuid: str | None = None
     upi_account_uuid: str | None = None
+    assigned_nozzle_uuids: list[str] | None = None
 
 
 class EmployeeResponse(BaseModel):
@@ -50,6 +52,7 @@ class EmployeeResponse(BaseModel):
     upi_account_uuid: str | None = None
     upi_account_name: str | None = None
     upi_account_provider: str | None = None
+    assigned_nozzle_uuids: list[str] | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -79,6 +82,7 @@ class EmployeeResponse(BaseModel):
             "upi_account_uuid": str(upi.uuid) if upi is not None else None,
             "upi_account_name": upi.name if upi is not None else None,
             "upi_account_provider": upi.provider if upi is not None else None,
+            "assigned_nozzle_uuids": getattr(data, "assigned_nozzle_uuids", None) or [],
             "created_at": data.created_at,
         }
 
