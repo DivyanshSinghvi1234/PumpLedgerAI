@@ -191,8 +191,12 @@ export default function SettleVoucherDialog({
               onChange={(u, linkedBank, acc) => {
                 setUpiUuid(u);
                 if (linkedBank) setBankUuid(linkedBank);
-                if (acc && !referenceNumber) {
+                const cur = referenceNumber.trim();
+                const isHandleRef = /^(PHONEPE|PAYTM|GPAY|BHIM|UPI|OTHER):/i.test(cur);
+                if (acc && (!cur || isHandleRef)) {
                   setReferenceNumber(`${acc.provider}:${acc.name}`);
+                } else if (!acc && isHandleRef) {
+                  setReferenceNumber("");
                 }
               }}
             />

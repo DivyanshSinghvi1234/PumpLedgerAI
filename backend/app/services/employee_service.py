@@ -70,12 +70,18 @@ class EmployeeService:
                     data.email,
                 )
 
-        payload = data.model_dump(exclude={"user_uuid"})
+        payload = data.model_dump(exclude={"user_uuid", "upi_account_uuid"})
         if data.user_uuid:
             user = db.scalar(select(User).where(User.uuid == data.user_uuid))
             if user is None:
                 raise ValueError("Linked login user not found.")
             payload["user_id"] = user.id
+        if data.upi_account_uuid:
+            from app.models.bank_account import UpiAccount
+            upi = db.scalar(select(UpiAccount).where(UpiAccount.uuid == data.upi_account_uuid, UpiAccount.is_active.is_(True)))
+            if upi is None:
+                raise ValueError("UPI account not found.")
+            payload["upi_account_id"] = upi.id
 
         employee = Employee(**payload)
 
@@ -214,7 +220,7 @@ class EmployeeService:
 
         update_data = data.model_dump(
             exclude_unset=True,
-            exclude={"user_uuid"},
+            exclude={"user_uuid", "upi_account_uuid"},
         )
         if "user_uuid" in data.model_fields_set:
             if data.user_uuid:
@@ -224,6 +230,15 @@ class EmployeeService:
                 update_data["user_id"] = user.id
             else:
                 update_data["user_id"] = None
+        if "upi_account_uuid" in data.model_fields_set:
+            if data.upi_account_uuid:
+                from app.models.bank_account import UpiAccount
+                upi = db.scalar(select(UpiAccount).where(UpiAccount.uuid == data.upi_account_uuid, UpiAccount.is_active.is_(True)))
+                if upi is None:
+                    raise ValueError("UPI account not found.")
+                update_data["upi_account_id"] = upi.id
+            else:
+                update_data["upi_account_id"] = None
 
         # Duplicate Email check
         if (

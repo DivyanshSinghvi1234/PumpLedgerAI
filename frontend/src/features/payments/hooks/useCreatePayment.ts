@@ -41,6 +41,15 @@ export function useCreatePayment() {
       queryClient.invalidateQueries({
         queryKey: ["dashboard"],
       });
+      queryClient.invalidateQueries({
+        queryKey: ["registerPayments"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["upi-collection-summary"],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["pipeline"],
+      });
 
       toast.success("Payment recorded.");
     },

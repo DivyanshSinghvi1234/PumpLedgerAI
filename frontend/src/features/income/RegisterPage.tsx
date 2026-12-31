@@ -109,6 +109,9 @@ export default function RegisterPage() {
   const [newUpiAccProvider, setNewUpiAccProvider] = useState("PHONEPE");
   const [newUpiAccId, setNewUpiAccId] = useState("");
   const [newUpiAccBankUuid, setNewUpiAccBankUuid] = useState("");
+  const [newUpiPayCustUuid, setNewUpiPayCustUuid] = useState("");
+  const [newUpiPayAmt, setNewUpiPayAmt] = useState("");
+  const [newUpiPayHandleUuid, setNewUpiPayHandleUuid] = useState("");
   const queryClient = useQueryClient();
   const stationName = activePump?.name || "Shree Petroleum";
 
@@ -384,6 +387,42 @@ export default function RegisterPage() {
     queryKey: ["upi-accounts"],
     queryFn: () => bankAccountService.getUpiAccounts(),
     enabled: !isOperator,
+  });
+
+  const { data: upiCustomersData } = useQuery({
+    queryKey: ["customers", "upi-picker"],
+    queryFn: () => customerService.getCustomers({ page_size: 100 }),
+    enabled: !isOperator && upiSheetOpen,
+  });
+
+  const addCustomerUpiPaymentMutation = useMutation({
+    mutationFn: async () => {
+      const amt = Number(newUpiPayAmt);
+      if (!newUpiPayCustUuid) throw new Error("Select a customer.");
+      if (!amt || amt <= 0) throw new Error("Enter a valid positive amount.");
+      const handle = upiAccounts?.find((u) => u.uuid === newUpiPayHandleUuid);
+      return paymentService.createPayment({
+        customer_uuid: newUpiPayCustUuid,
+        amount: amt,
+        payment_mode: "UPI",
+        payment_date: date,
+        bank_account_uuid: handle?.bank_account_uuid || settlementBankUuid || undefined,
+        reference_number: handle ? `${handle.provider}:${handle.name}` : undefined,
+        remarks: handle ? `Received on ${handle.name}` : "Received via UPI",
+      });
+    },
+    onSuccess: () => {
+      toast.success("Customer UPI payment recorded!");
+      setNewUpiPayAmt("");
+      setNewUpiPayCustUuid("");
+      queryClient.invalidateQueries({ queryKey: ["registerPayments", date] });
+      queryClient.invalidateQueries({ queryKey: ["upi-collection-summary", date] });
+      queryClient.invalidateQueries({ queryKey: ["customers"] });
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not record UPI payment");
+    },
   });
 
   const { data: upiSummaryData } = useQuery({
@@ -1170,6 +1209,29 @@ export default function RegisterPage() {
 
   const totalCashPayments = cashPaymentsForDate.reduce((sum, p) => sum + p.amount, 0);
 
+  const upiPaymentsForDate = (paymentsData?.items ?? [])
+    .map((p) => {
+      const upiPart =
+        p.payment_mode === "UPI"
+          ? Number(p.amount ?? 0)
+          : p.payment_mode === "SPLIT"
+            ? Number(p.bank_amount ?? 0)
+            : 0;
+      const ref = (p.reference_number || "").trim();
+      const handleLabel = ref.includes(":") ? ref.split(":").slice(1).join(":") : ref || "UPI";
+      return {
+        uuid: p.uuid,
+        kind: "UPI_PAYMENT" as const,
+        typeLabel: "UPI",
+        quantity_liters: 0,
+        customer_name: `Jama: ${p.customer_name} [${handleLabel}]`,
+        amount: upiPart,
+        isLoan: false,
+        handleLabel,
+      };
+    })
+    .filter((p) => p.amount > 0);
+
   // Keep exact insertion sequence (income API defaults to id DESC, so reverse as fallback when created_at is absent).
   const rawIncomesChrono = [...(incomesData?.items ?? [])].reverse().sort((a, b) => {
     if (a.created_at && b.created_at) {
@@ -1201,6 +1263,18 @@ export default function RegisterPage() {
       amount: Number(item.amount ?? 0),
     }));
 
+  const realUpiOtherIncomes = rawIncomesChrono
+    .filter((item) => item.kind === "INCOME" && item.payment_mode === "UPI")
+    .map((item) => ({
+      uuid: item.uuid,
+      kind: "UPI_INCOME" as const,
+      typeLabel: "UPI+",
+      quantity_liters: 0,
+      customer_name: `${item.description} [UPI]`,
+      amount: Number(item.amount ?? 0),
+      isLoan: false,
+    }));
+
   const totalExpensesAmount = realExpenses.reduce((s, e) => s + e.amount, 0);
 
   const activeVouchers = vouchersData?.items?.length
@@ -1227,15 +1301,15 @@ export default function RegisterPage() {
     }))
     : [];
 
-  // Auto-grouped per-UPI-account rows (e.g. Paytm = 10,020, PhonePe = 2,000)
+  // Auto-grouped per-UPI-account rows (always show configured handles after slip records)
   const autoUpiRows = (upiSummaryData?.items ?? [])
-    .filter((u) => Number(u.amount ?? 0) > 0)
+    .filter((u) => u.upi_uuid !== "unassigned" || Number(u.amount ?? 0) > 0)
     .map((u) => ({
       uuid: `upi-sum-${u.upi_uuid}`,
       kind: "UPI_SUMMARY" as const,
       typeLabel: "UPI",
       quantity_liters: 0,
-      customer_name: `${u.name} (${u.provider}${u.bank_name ? ` → ${u.bank_name}` : ""}) [${u.txn_count} txns]`,
+      customer_name: `${u.name}${u.provider && u.provider !== "UPI" ? ` (${u.provider})` : ""}${u.txn_count ? ` [${u.txn_count}]` : ""}`,
       amount: Number(u.amount ?? 0),
       isLoan: false,
     }));
@@ -1255,8 +1329,14 @@ export default function RegisterPage() {
     return 0;
   });
 
-  // Unified Left-Page pagination across ordered entries + Auto UPI Account Summaries
-  const combinedLeftRows = [...orderedEntryRows, ...autoUpiRows];
+  // Unified Left-Page pagination: slip records & expenses first, then UPI accounts income, then UPI detail lines.
+  // Note: realUpiOtherIncomes and upiPaymentsForDate are display-only detail lines (already counted in autoUpiRows).
+  const combinedLeftRows = [
+    ...orderedEntryRows,
+    ...autoUpiRows,
+    ...realUpiOtherIncomes,
+    ...upiPaymentsForDate,
+  ];
   const totalPages = Math.max(1, Math.ceil(combinedLeftRows.length / ROWS_PER_PAGE));
   const currentPageIndex = Math.min(pageIndex, totalPages - 1);
   const visibleLeftRows = combinedLeftRows.slice(
@@ -2240,8 +2320,8 @@ export default function RegisterPage() {
                 )}
 
                 {combinedLeftRows.length > 0 && (
-                  <div className="divide-y divide-hairline max-h-48 overflow-y-auto text-xs">
-                    {combinedLeftRows.slice(0, 8).map((row) => (
+                  <div className="divide-y divide-hairline max-h-72 overflow-y-auto text-xs">
+                    {combinedLeftRows.map((row) => (
                       <div key={`mc-row-${row.uuid}`} className="py-2 flex items-center justify-between gap-2">
                         <div className="min-w-0 flex items-center gap-2">
                           <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-mono font-bold text-fuel-amber shrink-0">
@@ -2689,6 +2769,46 @@ export default function RegisterPage() {
                                   )}
                                 </div>
                                 <div className="text-right font-bold pr-1 pl-handwritten-strong text-emerald-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                  {formatLedgerAmount(row.amount)}
+                                </div>
+                              </div>
+                            ) : row.kind === "UPI_INCOME" ? (
+                              <div key={`upii-${row.uuid}`} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-semibold text-emerald-700">
+                                  Inc
+                                </div>
+                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[11px] text-neutral-500">
+                                  UPI
+                                </div>
+                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
+                                  <span className="pl-handwritten text-emerald-900 truncate">{row.customer_name}</span>
+                                  {!isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteIncomeMutation.mutate(row.uuid)}
+                                      className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 ml-1 shrink-0 no-print cursor-pointer"
+                                      title="Delete UPI income"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="text-right font-semibold pr-1 pl-handwritten text-emerald-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                  {formatLedgerAmount(row.amount)}
+                                </div>
+                              </div>
+                            ) : row.kind === "UPI_PAYMENT" ? (
+                              <div key={`upip-${row.uuid}`} className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-semibold text-teal-700">
+                                  Jama
+                                </div>
+                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[11px] text-neutral-500">
+                                  UPI
+                                </div>
+                                <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center min-w-0">
+                                  <span className="pl-handwritten text-teal-900 truncate">{row.customer_name}</span>
+                                </div>
+                                <div className="text-right font-semibold pr-1 pl-handwritten text-teal-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
                                   {formatLedgerAmount(row.amount)}
                                 </div>
                               </div>
@@ -3494,6 +3614,12 @@ export default function RegisterPage() {
                               </span>
                             </div>
                           ))}
+                          {cashPaymentsForDate.length > 0 && (
+                            <div className="flex items-center min-h-[22px] sm:h-[18px] text-[10px] font-sans font-bold uppercase tracking-wide text-emerald-800 border-t border-dashed border-[#A33A32]/25 pt-0.5">
+                              <span className="flex-1">Customer Cash Payments (Jama)</span>
+                              <span className="font-mono pr-1">{formatLedgerAmount(totalCashPayments)}</span>
+                            </div>
+                          )}
                           {cashPaymentsForDate.map((p) => (
                             <div key={p.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
                               <span className="truncate flex-1 pr-2">Jama: {p.customer_name} [CASH]</span>
@@ -4345,6 +4471,68 @@ export default function RegisterPage() {
                   className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0"
                 >
                   <Plus size={14} className="mr-1" /> Add
+                </Button>
+              </div>
+            </div>
+
+            {/* Customer UPI Payments for this date */}
+            <div className="space-y-2 border-t border-hairline pt-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                Customer UPI Payments (Jama)
+              </h4>
+              {upiPaymentsForDate.length > 0 && (
+                <div className="divide-y divide-hairline rounded-lg border border-hairline bg-surface-2/50">
+                  {upiPaymentsForDate.map((p) => (
+                    <div key={`sh-upip-${p.uuid}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                      <span className="font-semibold text-ink truncate">{p.customer_name}</span>
+                      <span className="font-mono font-bold text-ink shrink-0">{formatCurrency(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  value={newUpiPayCustUuid}
+                  onChange={(e) => setNewUpiPayCustUuid(e.target.value)}
+                  className="h-9 rounded-md border border-hairline bg-surface-2 px-2.5 text-xs text-ink"
+                >
+                  <option value="">-- Select Customer --</option>
+                  {(upiCustomersData?.items ?? []).map((cust) => (
+                    <option key={cust.uuid} value={cust.uuid}>
+                      {cust.name}
+                    </option>
+                  ))}
+                </select>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="Amount (₹)"
+                  value={newUpiPayAmt}
+                  onChange={(e) => setNewUpiPayAmt(e.target.value)}
+                  className="text-xs font-mono h-9"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={newUpiPayHandleUuid}
+                  onChange={(e) => setNewUpiPayHandleUuid(e.target.value)}
+                  className="flex-1 h-9 rounded-md border border-hairline bg-surface-2 px-2.5 text-xs text-ink"
+                >
+                  <option value="">General / Unassigned UPI</option>
+                  {(upiAccounts ?? []).map((u) => (
+                    <option key={u.uuid} value={u.uuid}>
+                      {u.name} ({u.provider})
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={addCustomerUpiPaymentMutation.isPending || !newUpiPayCustUuid || !newUpiPayAmt}
+                  onClick={() => addCustomerUpiPaymentMutation.mutate()}
+                  className="h-9 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shrink-0"
+                >
+                  <Plus size={14} className="mr-1" /> Record
                 </Button>
               </div>
             </div>

@@ -9,11 +9,13 @@ import {
   History,
   Lock,
   RotateCcw,
+  Smartphone,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { extractApiError } from "@/api/client";
+import bankAccountService from "@/features/admin/services/bankAccountService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
 import staffService, {
@@ -53,6 +55,24 @@ export default function StaffDetailPage() {
     queryKey: ["employee", employeeUuid],
     queryFn: () => staffService.getEmployee(employeeUuid),
     enabled: Boolean(employeeUuid),
+  });
+
+  const { data: upiAccounts = [] } = useQuery({
+    queryKey: ["upi-accounts"],
+    queryFn: () => bankAccountService.getUpiAccounts(),
+    enabled: isManager,
+  });
+
+  const updateUpiMutation = useMutation({
+    mutationFn: (upiUuid: string) =>
+      staffService.updateEmployee(employeeUuid, { upi_account_uuid: upiUuid || null }),
+    onSuccess: () => {
+      toast.success("UPI account updated");
+      queryClient.invalidateQueries({ queryKey: ["employee", employeeUuid] });
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["staff-daily-summary"] });
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not update UPI account")),
   });
 
   const { data: record } = useQuery({
@@ -220,7 +240,29 @@ export default function StaffDetailPage() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-ink-muted">{employee?.role}</p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-0.5">
+              <span>{employee?.role}</span>
+              {isManager && upiAccounts.length > 0 ? (
+                <select
+                  aria-label="Assigned UPI account"
+                  value={employee?.upi_account_uuid ?? ""}
+                  disabled={updateUpiMutation.isPending}
+                  onChange={(e) => updateUpiMutation.mutate(e.target.value)}
+                  className="h-7 rounded-md border border-hairline bg-surface-1 px-2 text-[11px] font-medium text-ink"
+                >
+                  <option value="">No UPI assigned</option>
+                  {upiAccounts.map((u) => (
+                    <option key={u.uuid} value={u.uuid}>
+                      {u.name} ({u.provider})
+                    </option>
+                  ))}
+                </select>
+              ) : employee?.upi_account_name ? (
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <Smartphone size={10} /> {employee.upi_account_name}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
         <input

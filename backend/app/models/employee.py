@@ -94,4 +94,11 @@ class Employee(
         nullable=True,
     )
 
+    upi_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("upi_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     user = relationship("User")
+    upi_account = relationship("UpiAccount")

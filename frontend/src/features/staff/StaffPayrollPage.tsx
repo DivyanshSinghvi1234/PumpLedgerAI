@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight,
+  Lock,
   MessageCircle,
   RotateCcw,
+  Save,
+  Smartphone,
   Trash2,
   UserMinus,
   UserPlus,
@@ -16,6 +19,7 @@ import { toast } from "sonner";
 import { extractApiError } from "@/api/client";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
+import bankAccountService from "@/features/admin/services/bankAccountService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
 import staffService, {
@@ -47,6 +51,7 @@ export default function StaffPayrollPage() {
   const [role, setRole] = useState("OPERATOR");
   const [baseSalary, setBaseSalary] = useState("");
   const [commRate, setCommRate] = useState("0");
+  const [upiAccountUuid, setUpiAccountUuid] = useState("");
 
   // Mark as left / Hard delete sheet
   const [leftTarget, setLeftTarget] = useState<EmployeeItem | null>(null);
@@ -60,9 +65,24 @@ export default function StaffPayrollPage() {
   const [reactivateTarget, setReactivateTarget] = useState<EmployeeItem | null>(null);
   const [reactivateReason, setReactivateReason] = useState("");
 
+  // Quick Daily Entry grid drafts: Staff | Sale | Cash | UPI | Total | Diff
+  type QuickDraft = {
+    sale_amount: string;
+    cash_handed_over: string;
+    personal_upi_amount: string;
+  };
+  const [quickDrafts, setQuickDrafts] = useState<Record<string, QuickDraft>>({});
+  const [dirtyUuids, setDirtyUuids] = useState<Set<string>>(new Set());
+  const [showQuickGrid, setShowQuickGrid] = useState(true);
+
   const { data: employees = [], isLoading } = useQuery({
     queryKey: ["employees", statusFilter],
     queryFn: () => staffService.listEmployees(statusFilter),
+  });
+
+  const { data: upiAccounts = [] } = useQuery({
+    queryKey: ["upi-accounts"],
+    queryFn: () => bankAccountService.getUpiAccounts(),
   });
 
   const { data: dailySummary } = useQuery({
@@ -80,6 +100,70 @@ export default function StaffPayrollPage() {
     (dailySummary?.rows ?? []).map((r) => [r.employee_uuid, r])
   );
 
+  useEffect(() => {
+    const next: Record<string, QuickDraft> = {};
+    for (const r of dailySummary?.rows ?? []) {
+      next[r.employee_uuid] = {
+        sale_amount:
+          r.sale_amount !== null && r.sale_amount !== undefined ? String(r.sale_amount) : "",
+        cash_handed_over: r.cash_handed_over ? String(r.cash_handed_over) : "",
+        personal_upi_amount: r.personal_upi_amount ? String(r.personal_upi_amount) : "",
+      };
+    }
+    setQuickDrafts(next);
+    setDirtyUuids(new Set());
+  }, [dailySummary, summaryDate]);
+
+  const updateQuickField = (empUuid: string, field: keyof QuickDraft, value: string) => {
+    setQuickDrafts((prev) => ({
+      ...prev,
+      [empUuid]: {
+        sale_amount: prev[empUuid]?.sale_amount ?? "",
+        cash_handed_over: prev[empUuid]?.cash_handed_over ?? "",
+        personal_upi_amount: prev[empUuid]?.personal_upi_amount ?? "",
+        [field]: value,
+      },
+    }));
+    setDirtyUuids((prev) => new Set(prev).add(empUuid));
+  };
+
+  const onQuickEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const scope = e.currentTarget.dataset.qScope;
+    const all = Array.from(
+      document.querySelectorAll<HTMLInputElement>(`input[data-q-scope="${scope}"]:not(:disabled)`)
+    );
+    const next = all[all.indexOf(e.currentTarget) + 1];
+    if (next) {
+      next.focus({ preventScroll: true });
+      next.select();
+      next.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  };
+
+  const saveQuickGridMutation = useMutation({
+    mutationFn: async () => {
+      const targets = Array.from(dirtyUuids);
+      for (const uuid of targets) {
+        const d = quickDrafts[uuid];
+        if (!d) continue;
+        await staffService.upsertDailyRecord(uuid, summaryDate, {
+          sale_amount: d.sale_amount !== "" ? Number(d.sale_amount) : null,
+          cash_handed_over: Number(d.cash_handed_over) || 0,
+          personal_upi_amount: Number(d.personal_upi_amount) || 0,
+        });
+      }
+      return targets.length;
+    },
+    onSuccess: (count) => {
+      toast.success(`Saved daily entry for ${count} staff member${count === 1 ? "" : "s"}`);
+      setDirtyUuids(new Set());
+      invalidateStaff();
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not save daily entries")),
+  });
+
   const invalidateStaff = () => {
     queryClient.invalidateQueries({ queryKey: ["employees"] });
     queryClient.invalidateQueries({ queryKey: ["staff-daily-summary"] });
@@ -94,6 +178,7 @@ export default function StaffPayrollPage() {
         role,
         base_salary: Number(baseSalary) || 0,
         commission_rate_per_liter: Number(commRate) || 0,
+        upi_account_uuid: upiAccountUuid || null,
       }),
     onSuccess: () => {
       toast.success("Staff member added");
@@ -102,9 +187,20 @@ export default function StaffPayrollPage() {
       setPhone("");
       setBaseSalary("");
       setCommRate("0");
+      setUpiAccountUuid("");
       invalidateStaff();
     },
     onError: (err) => toast.error(extractApiError(err, "Failed to add staff member")),
+  });
+
+  const updateUpiMutation = useMutation({
+    mutationFn: ({ uuid, upiUuid }: { uuid: string; upiUuid: string }) =>
+      staffService.updateEmployee(uuid, { upi_account_uuid: upiUuid || null }),
+    onSuccess: () => {
+      toast.success("Staff UPI account updated");
+      invalidateStaff();
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not update UPI account")),
   });
 
   const openMarkLeft = async (emp: EmployeeItem) => {
@@ -249,22 +345,20 @@ export default function StaffPayrollPage() {
           <button
             type="button"
             onClick={() => setStatusFilter("active")}
-            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${
-              statusFilter === "active"
-                ? "bg-white text-ink shadow-xs dark:bg-surface-1"
-                : "text-ink-muted"
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${statusFilter === "active"
+              ? "bg-white text-ink shadow-xs dark:bg-surface-1"
+              : "text-ink-muted"
+              }`}
           >
             Active
           </button>
           <button
             type="button"
             onClick={() => setStatusFilter("left")}
-            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${
-              statusFilter === "left"
-                ? "bg-white text-ink shadow-xs dark:bg-surface-1"
-                : "text-ink-muted"
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${statusFilter === "left"
+              ? "bg-white text-ink shadow-xs dark:bg-surface-1"
+              : "text-ink-muted"
+              }`}
           >
             Left
           </button>
@@ -281,6 +375,325 @@ export default function StaffPayrollPage() {
           </div>
         )}
       </div>
+
+      {/* Quick Daily Entry Grid — all active staff on one screen */}
+      {statusFilter === "active" && employees.length > 0 && (
+        <div className="rounded-2xl border border-hairline bg-surface-1 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowQuickGrid((v) => !v)}
+              className="text-sm font-bold text-ink flex items-center gap-2 cursor-pointer"
+            >
+              Quick Daily Entry ({summaryDate.split("-").reverse().join("-")})
+              {dailySummary?.is_day_locked && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                  <Lock size={11} /> Locked
+                </span>
+              )}
+            </button>
+            {showQuickGrid && !dailySummary?.is_day_locked && (
+              <button
+                type="button"
+                disabled={dirtyUuids.size === 0 || saveQuickGridMutation.isPending}
+                onClick={() => saveQuickGridMutation.mutate()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] px-3.5 text-xs font-bold text-white disabled:opacity-40 cursor-pointer"
+              >
+                <Save size={13} />
+                {saveQuickGridMutation.isPending
+                  ? "Saving..."
+                  : dirtyUuids.size > 0
+                    ? `Save All (${dirtyUuids.size})`
+                    : "Save All"}
+              </button>
+            )}
+          </div>
+
+          {showQuickGrid && (
+            <>
+              <p className="text-[11px] text-ink-muted">
+                Enter <strong>Sale</strong>, <strong>Cash</strong>, and <strong>UPI</strong> — Total &amp; Diff calculate automatically. Press <strong>Enter</strong> for next box.
+                {dailySummary?.is_day_locked && " This day is locked — open a staff card to post a reversing entry."}
+              </p>
+
+              {/* Desktop table: Staff | Sale | Cash | UPI | Total | Diff */}
+              <div className="hidden md:block overflow-x-auto rounded-xl border border-hairline">
+                <table className="w-full text-xs">
+                  <thead className="bg-surface-2 text-ink-muted uppercase text-[10px]">
+                    <tr>
+                      <th className="px-3 py-2 text-left">Staff</th>
+                      <th className="px-2 py-2 text-right">Sale (₹)</th>
+                      <th className="px-2 py-2 text-right">Cash (₹)</th>
+                      <th className="px-2 py-2 text-right">UPI (₹)</th>
+                      <th className="px-3 py-2 text-right">Total</th>
+                      <th className="px-3 py-2 text-right">Diff</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline">
+                    {employees.map((emp) => {
+                      const d = quickDrafts[emp.uuid] ?? {
+                        sale_amount: "",
+                        cash_handed_over: "",
+                        personal_upi_amount: "",
+                      };
+                      const effectiveSale =
+                        d.sale_amount !== "" ? Number(d.sale_amount) || 0 : null;
+                      const cashVal = Number(d.cash_handed_over) || 0;
+                      const upiVal = Number(d.personal_upi_amount) || 0;
+                      const total = cashVal + upiVal;
+                      const diff = effectiveSale !== null ? total - effectiveSale : null;
+                      return (
+                        <tr key={`qg-${emp.uuid}`}>
+                          <td className="px-3 py-2 font-semibold text-ink whitespace-nowrap">
+                            <div>{emp.full_name}</div>
+                            {upiAccounts.length > 0 && (
+                              <select
+                                aria-label={`UPI account for ${emp.full_name}`}
+                                value={emp.upi_account_uuid ?? ""}
+                                disabled={updateUpiMutation.isPending}
+                                onChange={(e) =>
+                                  updateUpiMutation.mutate({
+                                    uuid: emp.uuid,
+                                    upiUuid: e.target.value,
+                                  })
+                                }
+                                className="mt-1 h-6 rounded border border-hairline bg-surface-2 px-1.5 text-[10px] font-medium text-ink-muted max-w-[160px]"
+                              >
+                                <option value="">No UPI assigned</option>
+                                {upiAccounts.map((u) => (
+                                  <option key={u.uuid} value={u.uuid}>
+                                    {u.name} ({u.provider})
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right">
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              disabled={Boolean(dailySummary?.is_day_locked)}
+                              data-q-scope="desktop"
+                              value={d.sale_amount}
+                              placeholder="0"
+                              onChange={(e) => updateQuickField(emp.uuid, "sale_amount", e.target.value)}
+                              onKeyDown={onQuickEnter}
+                              className="h-9 w-28 rounded-md border border-hairline bg-surface-2 px-2 text-right font-mono text-ink disabled:opacity-50"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right">
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              disabled={Boolean(dailySummary?.is_day_locked)}
+                              data-q-scope="desktop"
+                              value={d.cash_handed_over}
+                              placeholder="0"
+                              onChange={(e) => updateQuickField(emp.uuid, "cash_handed_over", e.target.value)}
+                              onKeyDown={onQuickEnter}
+                              className="h-9 w-28 rounded-md border border-hairline bg-surface-2 px-2 text-right font-mono text-ink disabled:opacity-50"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right">
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              disabled={Boolean(dailySummary?.is_day_locked)}
+                              data-q-scope="desktop"
+                              value={d.personal_upi_amount}
+                              placeholder="0"
+                              onChange={(e) => updateQuickField(emp.uuid, "personal_upi_amount", e.target.value)}
+                              onKeyDown={onQuickEnter}
+                              className="h-9 w-28 rounded-md border border-hairline bg-surface-2 px-2 text-right font-mono text-ink disabled:opacity-50"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-bold text-ink whitespace-nowrap">
+                            {formatCurrency(total)}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono font-bold whitespace-nowrap ${diff === null
+                              ? "text-ink-subtle"
+                              : diff < 0
+                                ? "text-rose-600"
+                                : diff > 0
+                                  ? "text-emerald-600"
+                                  : "text-ink"
+                              }`}
+                          >
+                            {diff === null ? "—" : `${diff >= 0 ? "+" : ""}${formatCurrency(diff)}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-surface-2/80 font-mono font-bold text-ink border-t border-hairline">
+                    {(() => {
+                      let sumSale = 0;
+                      let sumCash = 0;
+                      let sumUpi = 0;
+                      for (const emp of employees) {
+                        const d = quickDrafts[emp.uuid];
+                        sumSale += d?.sale_amount ? Number(d.sale_amount) || 0 : 0;
+                        sumCash += Number(d?.cash_handed_over) || 0;
+                        sumUpi += Number(d?.personal_upi_amount) || 0;
+                      }
+                      const sumTotal = sumCash + sumUpi;
+                      const sumDiff = sumSale > 0 ? sumTotal - sumSale : null;
+                      return (
+                        <tr>
+                          <td className="px-3 py-2 font-sans text-xs">Total</td>
+                          <td className="px-3 py-2 text-right">{formatCurrency(sumSale)}</td>
+                          <td className="px-3 py-2 text-right">{formatCurrency(sumCash)}</td>
+                          <td className="px-3 py-2 text-right">{formatCurrency(sumUpi)}</td>
+                          <td className="px-3 py-2 text-right">{formatCurrency(sumTotal)}</td>
+                          <td
+                            className={`px-3 py-2 text-right ${sumDiff === null
+                              ? "text-ink-subtle"
+                              : sumDiff < 0
+                                ? "text-rose-600"
+                                : sumDiff > 0
+                                  ? "text-emerald-600"
+                                  : "text-ink"
+                              }`}
+                          >
+                            {sumDiff === null ? "—" : `${sumDiff >= 0 ? "+" : ""}${formatCurrency(sumDiff)}`}
+                          </td>
+                        </tr>
+                      );
+                    })()}
+                  </tfoot>
+                </table>
+              </div>
+
+              {/* Mobile cards (360px): Sale / Cash / UPI + Total / Diff */}
+              <div className="md:hidden space-y-2.5">
+                {employees.map((emp) => {
+                  const d = quickDrafts[emp.uuid] ?? {
+                    sale_amount: "",
+                    cash_handed_over: "",
+                    personal_upi_amount: "",
+                  };
+                  const effectiveSale =
+                    d.sale_amount !== "" ? Number(d.sale_amount) || 0 : null;
+                  const cashVal = Number(d.cash_handed_over) || 0;
+                  const upiVal = Number(d.personal_upi_amount) || 0;
+                  const total = cashVal + upiVal;
+                  const diff = effectiveSale !== null ? total - effectiveSale : null;
+                  return (
+                    <div
+                      key={`qgm-${emp.uuid}`}
+                      className="rounded-xl border border-hairline bg-surface-2/50 p-3 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-ink truncate">{emp.full_name}</span>
+                        <span
+                          className={`font-mono font-bold shrink-0 ${diff === null
+                            ? "text-ink-subtle"
+                            : diff < 0
+                              ? "text-rose-600"
+                              : diff > 0
+                                ? "text-emerald-600"
+                                : "text-ink"
+                            }`}
+                        >
+                          Total {formatCurrency(total)}
+                          {diff !== null && ` (${diff >= 0 ? "+" : ""}${formatCurrency(diff)})`}
+                        </span>
+                      </div>
+                      {upiAccounts.length > 0 && (
+                        <select
+                          aria-label={`UPI account for ${emp.full_name}`}
+                          value={emp.upi_account_uuid ?? ""}
+                          disabled={updateUpiMutation.isPending}
+                          onChange={(e) =>
+                            updateUpiMutation.mutate({
+                              uuid: emp.uuid,
+                              upiUuid: e.target.value,
+                            })
+                          }
+                          className="h-8 w-full rounded-lg border border-hairline bg-white dark:bg-surface-1 px-2 text-[11px] text-ink-muted"
+                        >
+                          <option value="">No UPI account assigned</option>
+                          {upiAccounts.map((u) => (
+                            <option key={u.uuid} value={u.uuid}>
+                              {u.name} ({u.provider})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            ["sale_amount", "Sale", "0"],
+                            ["cash_handed_over", "Cash", "0"],
+                            ["personal_upi_amount", "UPI", "0"],
+                          ] as const
+                        ).map(([field, label, ph]) => (
+                          <label key={field} className="space-y-0.5">
+                            <span className="text-[10px] text-ink-muted block">{label}</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              disabled={Boolean(dailySummary?.is_day_locked)}
+                              data-q-scope="mobile"
+                              value={d[field]}
+                              placeholder={ph}
+                              onChange={(e) => updateQuickField(emp.uuid, field, e.target.value)}
+                              onKeyDown={onQuickEnter}
+                              className="h-9 w-full rounded-lg border border-hairline bg-white dark:bg-surface-1 px-2 text-right font-mono text-ink disabled:opacity-50"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Per-UPI-account total strip */}
+              {upiAccounts.length > 0 && (() => {
+                const byUpi = new Map<string, { label: string; total: number }>();
+                for (const u of upiAccounts) {
+                  byUpi.set(u.uuid, { label: u.name, total: 0 });
+                }
+                let unassigned = 0;
+                for (const emp of employees) {
+                  const val = Number(quickDrafts[emp.uuid]?.personal_upi_amount) || 0;
+                  if (emp.upi_account_uuid && byUpi.has(emp.upi_account_uuid)) {
+                    byUpi.get(emp.upi_account_uuid)!.total += val;
+                  } else if (val > 0) {
+                    unassigned += val;
+                  }
+                }
+                return (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono">
+                    <span className="inline-flex items-center gap-1 font-sans font-semibold text-ink-muted">
+                      <Smartphone size={12} className="text-emerald-500" /> By UPI account:
+                    </span>
+                    {Array.from(byUpi.entries()).map(([uuid, g]) => (
+                      <span
+                        key={uuid}
+                        className="rounded-full border border-hairline bg-surface-2 px-2.5 py-0.5 text-ink"
+                      >
+                        {g.label}: <strong>{formatCurrency(g.total)}</strong>
+                      </span>
+                    ))}
+                    {unassigned > 0 && (
+                      <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-amber-700 dark:text-amber-300">
+                        Unassigned: <strong>{formatCurrency(unassigned)}</strong>
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Staff Cards (mobile-first 360px & desktop) */}
       {isLoading ? (
@@ -309,14 +722,20 @@ export default function StaffPayrollPage() {
                       <p className="text-base font-bold text-ink truncate group-hover:text-fuel-amber">
                         {emp.full_name}
                       </p>
-                      <p className="text-xs text-ink-muted">{emp.role}</p>
+                      <p className="text-xs text-ink-muted flex flex-wrap items-center gap-1.5">
+                        <span>{emp.role}</span>
+                        {emp.upi_account_name && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <Smartphone size={10} /> {emp.upi_account_name}
+                          </span>
+                        )}
+                      </p>
                     </div>
                     <span
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        emp.is_active
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
-                      }`}
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${emp.is_active
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                        }`}
                     >
                       {emp.is_active ? "Active" : leftFmt ? `Left on ${leftFmt}` : "Left"}
                     </span>
@@ -511,6 +930,20 @@ export default function StaffPayrollPage() {
               className="w-full h-11 rounded-lg border border-hairline bg-surface-2 px-3 text-ink"
             />
           </div>
+          {upiAccounts.length > 0 && (
+            <select
+              value={upiAccountUuid}
+              onChange={(e) => setUpiAccountUuid(e.target.value)}
+              className="w-full h-11 rounded-lg border border-hairline bg-surface-2 px-3 text-ink"
+            >
+              <option value="">Default UPI Account (optional)</option>
+              {upiAccounts.map((u) => (
+                <option key={u.uuid} value={u.uuid}>
+                  {u.name} ({u.provider})
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             disabled={!fullName.trim() || createMutation.isPending}

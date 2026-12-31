@@ -788,7 +788,13 @@ class BankAccountService:
                 if v.payment_mode == PaymentMode.UPI
                 else Decimal(str(v.upi_amount or "0.00"))
             )
-            matched_upi = bank_to_upi.get(v.bank_account_id) if v.bank_account_id else None
+            v_rem = (v.remarks or "").strip()
+            matched_upi = next(
+                (u for u in upi_accounts if v_rem.startswith(f"{u.provider}:{u.name}")),
+                None,
+            )
+            if matched_upi is None and v.bank_account_id:
+                matched_upi = bank_to_upi.get(v.bank_account_id)
             _credit(matched_upi.uuid if matched_upi else None, amt)
 
         # 2. Customer Payments (UPI or SPLIT bank_amount)
@@ -813,6 +819,21 @@ class BankAccountService:
             )
             if matched_upi is None and p.bank_account_id:
                 matched_upi = bank_to_upi.get(p.bank_account_id)
+            _credit(matched_upi.uuid if matched_upi else None, amt)
+
+        # 3. Direct UPI Incomes (kind=INCOME, payment_mode=UPI)
+        upi_incomes = db.scalars(
+            select(Income).where(
+                Income.pump_id == pump_id,
+                Income.income_date == on_date,
+                Income.is_active.is_(True),
+                Income.kind == IncomeKind.INCOME,
+                Income.payment_mode == PaymentMode.UPI,
+            )
+        ).all()
+        for inc in upi_incomes:
+            amt = Decimal(str(inc.amount or "0.00"))
+            matched_upi = bank_to_upi.get(inc.bank_account_id) if inc.bank_account_id else None
             _credit(matched_upi.uuid if matched_upi else None, amt)
 
         items = [

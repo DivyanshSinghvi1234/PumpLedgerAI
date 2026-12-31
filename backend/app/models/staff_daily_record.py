@@ -67,7 +67,11 @@ class StaffDailyRecord(
         nullable=True,
     )
 
-    # Typed fields (4, 6, 7, 9) — never overwrite auto numbers
+    # Typed fields (sale_amount optional meter/shift sale, plus 4, 6, 7, 9) — never overwrite auto numbers
+    sale_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2),
+        nullable=True,
+    )
     personal_upi_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
         default=Decimal("0.00"),

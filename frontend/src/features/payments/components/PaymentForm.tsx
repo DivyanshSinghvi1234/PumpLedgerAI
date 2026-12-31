@@ -378,8 +378,12 @@ export default function PaymentForm({
                 if (linkedBankUuid) {
                   setValue("bank_account_uuid", linkedBankUuid, { shouldValidate: true });
                 }
-                if (acc && !watch("reference_number")) {
+                const currentRef = (watch("reference_number") || "").trim();
+                const isHandleRef = /^(PHONEPE|PAYTM|GPAY|BHIM|UPI|OTHER):/i.test(currentRef);
+                if (acc && (!currentRef || isHandleRef)) {
                   setValue("reference_number", `${acc.provider}:${acc.name}`);
+                } else if (!acc && isHandleRef) {
+                  setValue("reference_number", "");
                 }
               }}
             />

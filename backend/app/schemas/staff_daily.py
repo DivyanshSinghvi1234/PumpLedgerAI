@@ -25,7 +25,8 @@ class StaffDailyRecordResponse(BaseModel):
     credit_slips_count: int = 0
     credit_slips_amount: Decimal = Decimal("0.00")
 
-    # Typed fields (4, 6, 7, 9)
+    # Typed fields (optional sale_amount + 4, 6, 7, 9)
+    sale_amount: Decimal | None = None
     personal_upi_amount: Decimal = Decimal("0.00")
     cash_expenses_paid: Decimal = Decimal("0.00")
     cash_expenses_reason: str | None = None
@@ -55,6 +56,7 @@ class StaffDailyRecordResponse(BaseModel):
 
 class StaffDailyRecordUpsertRequest(BaseModel):
     shift_label: str = Field(default="ALL_DAY", max_length=20)
+    sale_amount: Decimal | None = Field(default=None, ge=0)
     personal_upi_amount: Decimal | None = Field(default=None, ge=0)
     cash_expenses_paid: Decimal | None = Field(default=None, ge=0)
     cash_expenses_reason: str | None = Field(default=None, max_length=300)
@@ -104,9 +106,12 @@ class StaffDailySummaryRow(BaseModel):
     role: str
     is_active: bool
     left_date: date | None = None
+    upi_account_uuid: str | None = None
+    upi_account_name: str | None = None
     cash_collected: Decimal
     upi_station: Decimal
     card_received: Decimal
+    sale_amount: Decimal | None = None
     personal_upi_amount: Decimal
     credit_slips_count: int
     credit_slips_amount: Decimal

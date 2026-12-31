@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import OCRReviewForm from "@/features/review/components/OCRReviewForm";
+
+vi.mock("@/features/inventory/services/inventoryService", () => ({
+  default: {
+    getPriceSchedules: vi.fn().mockResolvedValue([]),
+  },
+}));
 
 vi.mock("@/features/vouchers/hooks/useCreateVoucher", () => ({
   useCreateVoucher: () => ({
@@ -56,10 +63,16 @@ describe("OCRReviewForm", () => {
       ready_to_save: false,
     };
 
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
     render(
-      <MemoryRouter>
-        <OCRReviewForm data={mockData} />
-      </MemoryRouter>
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OCRReviewForm data={mockData} />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
 
     expect(screen.getByDisplayValue("HP/2026/0099")).toBeInTheDocument();

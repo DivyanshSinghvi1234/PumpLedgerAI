@@ -197,6 +197,7 @@ def check_and_update_schema() -> None:
             ("employees", "left_note", "VARCHAR(500)"),
             ("employees", "reactivated_at", "TIMESTAMP WITH TIME ZONE"),
             ("employees", "reactivated_reason", "VARCHAR(300)"),
+            ("employees", "upi_account_id", "INTEGER"),
             ("shift_handovers", "handed_over_at", "TIMESTAMP WITH TIME ZONE"),
             ("shift_handovers", "received_by_user_id", "INTEGER"),
             ("payments", "employee_id", "INTEGER"),
@@ -227,6 +228,7 @@ def check_and_update_schema() -> None:
             ("day_closings", "synced_bank_txn_ids", "JSON"),
             ("draw_winners", "photo_url", "VARCHAR(1000)"),
             ("users", "password_changed_at", "TIMESTAMP WITH TIME ZONE"),
+            ("staff_daily_records", "sale_amount", "NUMERIC(12, 2)"),
         ):
             try:
                 db.execute(text(f"SELECT {column} FROM {table} LIMIT 1"))

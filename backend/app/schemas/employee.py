@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class EmployeeCreate(BaseModel):
@@ -16,6 +16,7 @@ class EmployeeCreate(BaseModel):
     base_salary: Decimal = Field(default=Decimal("0.00"), ge=0)
     commission_rate_per_liter: Decimal = Field(default=Decimal("0.0000"), ge=0)
     user_uuid: str | None = None
+    upi_account_uuid: str | None = None
 
 
 class EmployeeUpdate(BaseModel):
@@ -27,6 +28,7 @@ class EmployeeUpdate(BaseModel):
     commission_rate_per_liter: Decimal | None = Field(default=None, ge=0)
     is_active: bool | None = None
     user_uuid: str | None = None
+    upi_account_uuid: str | None = None
 
 
 class EmployeeResponse(BaseModel):
@@ -45,9 +47,40 @@ class EmployeeResponse(BaseModel):
     left_note: str | None = None
     reactivated_at: datetime | None = None
     reactivated_reason: str | None = None
+    upi_account_uuid: str | None = None
+    upi_account_name: str | None = None
+    upi_account_provider: str | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def flatten_upi(cls, data: Any) -> Any:
+        if isinstance(data, dict) or not hasattr(data, "full_name"):
+            return data
+        upi = getattr(data, "upi_account", None)
+        return {
+            "id": data.id,
+            "uuid": data.uuid,
+            "user_id": data.user_id,
+            "full_name": data.full_name,
+            "phone": data.phone,
+            "email": data.email,
+            "role": data.role,
+            "base_salary": data.base_salary,
+            "commission_rate_per_liter": data.commission_rate_per_liter,
+            "is_active": data.is_active,
+            "left_date": data.left_date,
+            "left_reason": data.left_reason,
+            "left_note": data.left_note,
+            "reactivated_at": data.reactivated_at,
+            "reactivated_reason": data.reactivated_reason,
+            "upi_account_uuid": str(upi.uuid) if upi is not None else None,
+            "upi_account_name": upi.name if upi is not None else None,
+            "upi_account_provider": upi.provider if upi is not None else None,
+            "created_at": data.created_at,
+        }
 
 
 LeftReason = Literal["resigned", "terminated", "other"]

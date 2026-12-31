@@ -16,6 +16,9 @@ export interface EmployeeItem {
   left_note?: string | null;
   reactivated_at?: string | null;
   reactivated_reason?: string | null;
+  upi_account_uuid?: string | null;
+  upi_account_name?: string | null;
+  upi_account_provider?: string | null;
   created_at: string;
 }
 
@@ -27,6 +30,7 @@ export interface EmployeeCreateInput {
   base_salary: number;
   commission_rate_per_liter: number;
   user_uuid?: string | null;
+  upi_account_uuid?: string | null;
 }
 
 export interface OffboardingCheck {
@@ -90,6 +94,7 @@ export interface StaffDailyRecord {
   card_received: number;
   credit_slips_count: number;
   credit_slips_amount: number;
+  sale_amount?: number | null;
   personal_upi_amount: number;
   cash_expenses_paid: number;
   cash_expenses_reason: string | null;
@@ -117,9 +122,12 @@ export interface StaffDailySummaryRow {
   role: string;
   is_active: boolean;
   left_date: string | null;
+  upi_account_uuid?: string | null;
+  upi_account_name?: string | null;
   cash_collected: number;
   upi_station: number;
   card_received: number;
+  sale_amount?: number | null;
   personal_upi_amount: number;
   credit_slips_count: number;
   credit_slips_amount: number;
@@ -213,6 +221,14 @@ const staffService = {
     return res.data;
   },
 
+  async updateEmployee(
+    uuid: string,
+    data: Partial<EmployeeCreateInput> & { is_active?: boolean }
+  ): Promise<EmployeeItem> {
+    const res = await api.put<EmployeeItem>(`/v1/employees/${uuid}`, data);
+    return res.data;
+  },
+
   async getOffboardingCheck(uuid: string): Promise<OffboardingCheck> {
     const res = await api.get<OffboardingCheck>(`/v1/employees/${uuid}/offboarding-check`);
     return res.data;
@@ -258,6 +274,7 @@ const staffService = {
     employeeUuid: string,
     recordDate: string,
     data: {
+      sale_amount?: number | null;
       personal_upi_amount?: number;
       cash_expenses_paid?: number;
       cash_expenses_reason?: string | null;

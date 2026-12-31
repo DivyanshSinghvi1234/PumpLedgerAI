@@ -311,6 +311,7 @@ class StaffDailyRecordService:
             card_received=card_received,
             credit_slips_count=credit_count,
             credit_slips_amount=credit_amount,
+            sale_amount=_q2(record.sale_amount) if (record and record.sale_amount is not None) else None,
             personal_upi_amount=personal_upi,
             cash_expenses_paid=expenses_paid,
             cash_expenses_reason=record.cash_expenses_reason if record else None,
@@ -366,6 +367,8 @@ class StaffDailyRecordService:
             )
             db.add(rec)
 
+        if "sale_amount" in data.model_fields_set:
+            rec.sale_amount = _q2(data.sale_amount) if data.sale_amount is not None else None
         if data.personal_upi_amount is not None:
             rec.personal_upi_amount = _q2(data.personal_upi_amount)
         if data.cash_expenses_paid is not None:
@@ -429,6 +432,8 @@ class StaffDailyRecordService:
             rec.cash_expenses_paid = _q2(data.cash_expenses_paid)
         if data.cash_expenses_reason is not None:
             rec.cash_expenses_reason = data.cash_expenses_reason.strip() or None
+        if "sale_amount" in data.model_fields_set:
+            rec.sale_amount = _q2(data.sale_amount) if data.sale_amount is not None else None
         if data.personal_upi_amount is not None:
             rec.personal_upi_amount = _q2(data.personal_upi_amount)
 
@@ -758,9 +763,12 @@ class StaffDailyRecordService:
                     role=emp.role,
                     is_active=emp.is_active,
                     left_date=emp.left_date,
+                    upi_account_uuid=str(emp.upi_account.uuid) if emp.upi_account else None,
+                    upi_account_name=emp.upi_account.name if emp.upi_account else None,
                     cash_collected=view.cash_collected,
                     upi_station=view.upi_station,
                     card_received=view.card_received,
+                    sale_amount=view.sale_amount,
                     personal_upi_amount=view.personal_upi_amount,
                     credit_slips_count=view.credit_slips_count,
                     credit_slips_amount=view.credit_slips_amount,
