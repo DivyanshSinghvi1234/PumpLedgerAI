@@ -320,6 +320,38 @@ export default function StaffPayrollPage() {
     onError: (err) => toast.error(extractApiError(err, "Could not update nozzles")),
   });
 
+  const assignPairToStaffMutation = useMutation({
+    mutationFn: async ({
+      pairNozzles,
+      targetEmpUuid,
+      allStaff,
+    }: {
+      pairNozzles: string[];
+      targetEmpUuid: string;
+      allStaff: EmployeeItem[];
+    }) => {
+      const pairSet = new Set(pairNozzles);
+      for (const emp of allStaff) {
+        const cur = emp.assigned_nozzle_uuids ?? [];
+        const hasAny = cur.some((id) => pairSet.has(id));
+        if (emp.uuid === targetEmpUuid) {
+          const next = Array.from(new Set([...cur, ...pairNozzles]));
+          if (next.length !== cur.length) {
+            await staffService.updateEmployee(emp.uuid, { assigned_nozzle_uuids: next });
+          }
+        } else if (hasAny) {
+          const next = cur.filter((id) => !pairSet.has(id));
+          await staffService.updateEmployee(emp.uuid, { assigned_nozzle_uuids: next });
+        }
+      }
+    },
+    onSuccess: () => {
+      toast.success("Pair assigned!");
+      invalidateStaff();
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not assign nozzle pair")),
+  });
+
   // Toggle a nozzle; if it belongs to a saved pair, auto-select/deselect its partner nozzle(s) too!
   const toggleNozzleWithPair = (emp: EmployeeItem, nozzleUuid: string) => {
     const current = new Set(emp.assigned_nozzle_uuids ?? []);
@@ -346,6 +378,8 @@ export default function StaffPayrollPage() {
       .map((id) => calcNozzleSale(id))
       .filter((x): x is NonNullable<ReturnType<typeof calcNozzleSale>> => Boolean(x));
     const totalAmt = calcs.reduce((s, c) => s + (c.amount ?? 0), 0);
+    const totalLiters = calcs.reduce((s, c) => s + (c.liters ?? 0), 0);
+    const hasAnyDiff = calcs.some((c) => c.liters !== null);
     return (
       <div className="mt-1 flex flex-wrap items-center gap-1.5">
         <button
@@ -360,16 +394,25 @@ export default function StaffPayrollPage() {
           <Fuel size={10} />
           {labels.length > 0 ? labels.join(" + ") : "Set nozzles"}
         </button>
-        {totalAmt > 0 && !dailySummary?.is_day_locked && (
+        {hasAnyDiff && (
+          <span className="text-[10px] font-mono text-ink-muted">
+            {totalLiters.toFixed(1)} L
+          </span>
+        )}
+        {totalAmt > 0 && !dailySummary?.is_day_locked ? (
           <button
             type="button"
             onClick={() => updateQuickField(emp.uuid, "sale_amount", totalAmt.toFixed(2))}
             className="inline-flex h-6 items-center rounded bg-emerald-600/15 border border-emerald-500/35 px-1.5 text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25 cursor-pointer"
-            title="Fill calculated nozzle sale"
+            title="Fill calculated sale from last closing → today's closing"
           >
             Use {formatCurrency(totalAmt)}
           </button>
-        )}
+        ) : calcs.length > 0 ? (
+          <span className="text-[10px] font-mono text-ink-subtle">
+            Last: {calcs.map((c) => c.opening.toLocaleString("en-IN")).join(" / ")}
+          </span>
+        ) : null}
       </div>
     );
   };
@@ -601,6 +644,158 @@ export default function StaffPayrollPage() {
                 Enter <strong>Sale</strong>, <strong>Cash</strong>, and <strong>UPI</strong> — Total &amp; Diff calculate automatically. Press <strong>Enter</strong> for next box.
                 {dailySummary?.is_day_locked && " This day is locked — open a staff card to post a reversing entry."}
               </p>
+
+              {/* 1-click Pair -> Staff switcher + 1-tap auto-setup + Fill All Sales from closing */}
+              {orderedNozzles.length >= 2 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-surface-2/60 px-3 py-2 text-xs">
+                  <span className="font-bold text-ink-muted text-[10px] uppercase inline-flex items-center gap-1">
+                    <Fuel size={12} className="text-blue-500" /> Today&apos;s Pairs:
+                  </span>
+                  {nozzlePairs.length === 0 ? (
+                    <>
+                      {orderedNozzles.length >= 4 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sideA = orderedNozzles.filter((_, i) => i % 2 === 0);
+                              const sideB = orderedNozzles.filter((_, i) => i % 2 === 1);
+                              savePairs([
+                                {
+                                  id: `pair-a-${Date.now()}`,
+                                  label: `Side A (${sideA.map((n) => n.nozzle_name).join("+")})`,
+                                  nozzle_uuids: sideA.map((n) => n.nozzle_uuid),
+                                },
+                                {
+                                  id: `pair-b-${Date.now()}`,
+                                  label: `Side B (${sideB.map((n) => n.nozzle_name).join("+")})`,
+                                  nozzle_uuids: sideB.map((n) => n.nozzle_uuid),
+                                },
+                              ]);
+                              toast.success("Created alternating nozzle pairs (mixed fuels OK)!");
+                            }}
+                            className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-700 dark:text-blue-300 cursor-pointer"
+                          >
+                            Auto: {orderedNozzles.filter((_, i) => i % 2 === 0).map((n) => n.nozzle_name).join("+")} &amp;{" "}
+                            {orderedNozzles.filter((_, i) => i % 2 === 1).map((n) => n.nozzle_name).join("+")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const half = Math.ceil(orderedNozzles.length / 2);
+                              const g1 = orderedNozzles.slice(0, half);
+                              const g2 = orderedNozzles.slice(half);
+                              savePairs([
+                                {
+                                  id: `pair-1-${Date.now()}`,
+                                  label: `Group 1 (${g1.map((n) => n.nozzle_name).join("+")})`,
+                                  nozzle_uuids: g1.map((n) => n.nozzle_uuid),
+                                },
+                                {
+                                  id: `pair-2-${Date.now()}`,
+                                  label: `Group 2 (${g2.map((n) => n.nozzle_name).join("+")})`,
+                                  nozzle_uuids: g2.map((n) => n.nozzle_uuid),
+                                },
+                              ]);
+                              toast.success("Created sequential nozzle pairs!");
+                            }}
+                            className="rounded-lg border border-hairline bg-surface-1 px-2.5 py-1 text-[11px] font-semibold text-ink cursor-pointer"
+                          >
+                            Auto: {orderedNozzles.slice(0, Math.ceil(orderedNozzles.length / 2)).map((n) => n.nozzle_name).join("+")} &amp;{" "}
+                            {orderedNozzles.slice(Math.ceil(orderedNozzles.length / 2)).map((n) => n.nozzle_name).join("+")}
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPairConfigOpen(true)}
+                        className="ml-auto text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                      >
+                        + Custom pair
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {nozzlePairs.map((pair) => {
+                        const holder = quickEmployees.find((e) =>
+                          pair.nozzle_uuids.every((id) => (e.assigned_nozzle_uuids ?? []).includes(id))
+                        );
+                        const nozzleTags = pair.nozzle_uuids
+                          .map((id) => nozzleMap.get(id)?.nozzle_name)
+                          .filter(Boolean)
+                          .join("+");
+                        return (
+                          <label
+                            key={pair.id}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-1 px-2 py-1"
+                          >
+                            <span className="font-bold text-ink whitespace-nowrap">
+                              {pair.label}
+                              {nozzleTags && !pair.label.includes(nozzleTags) && (
+                                <span className="font-normal text-ink-muted ml-1">({nozzleTags})</span>
+                              )}:
+                            </span>
+                            <select
+                              aria-label={`Assign ${pair.label} to staff`}
+                              value={holder?.uuid ?? ""}
+                              disabled={assignPairToStaffMutation.isPending}
+                              onChange={(e) =>
+                                assignPairToStaffMutation.mutate({
+                                  pairNozzles: pair.nozzle_uuids,
+                                  targetEmpUuid: e.target.value,
+                                  allStaff: quickEmployees,
+                                })
+                              }
+                              className="h-6 rounded border border-hairline bg-surface-2 px-1.5 text-[11px] font-semibold text-ink outline-none"
+                            >
+                              <option value="">Unassigned</option>
+                              {quickEmployees.map((emp) => (
+                                <option key={emp.uuid} value={emp.uuid}>
+                                  {emp.full_name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
+                      {!dailySummary?.is_day_locked &&
+                        quickEmployees.some((emp) =>
+                          (emp.assigned_nozzle_uuids ?? []).some(
+                            (id) => (calcNozzleSale(id)?.amount ?? 0) > 0
+                          )
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              let filled = 0;
+                              for (const emp of quickEmployees) {
+                                const sum = (emp.assigned_nozzle_uuids ?? []).reduce(
+                                  (s, id) => s + (calcNozzleSale(id)?.amount ?? 0),
+                                  0
+                                );
+                                if (sum > 0) {
+                                  updateQuickField(emp.uuid, "sale_amount", sum.toFixed(2));
+                                  filled++;
+                                }
+                              }
+                              if (filled > 0) toast.success(`Filled sales from closing for ${filled} staff!`);
+                            }}
+                            className="rounded-lg bg-emerald-600/15 border border-emerald-500/40 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                          >
+                            Fill Sales from Closing
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => setPairConfigOpen(true)}
+                        className="ml-auto text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                      >
+                        Edit pairs
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
 
               {/* Desktop table: Staff | Sale | Cash | UPI | Total | Diff */}
               <div className="hidden md:block overflow-x-auto rounded-xl border border-hairline">
@@ -1392,13 +1587,18 @@ export default function StaffPayrollPage() {
                     <div key={id} className="flex flex-wrap items-center justify-between gap-2 font-mono">
                       <div>
                         <span className="font-bold text-ink">{info.label}</span>
-                        <span className="text-ink-muted ml-1.5">
-                          Last {info.opening.toLocaleString("en-IN")}
+                        <span className="text-[10px] text-ink-muted ml-1.5">
+                          ({info.fuel_type} ₹{info.rate.toFixed(2)}/L) · Last {info.opening.toLocaleString("en-IN")}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         {info.hasSavedClosing ? (
-                          <span>→ {Number(info.closing).toLocaleString("en-IN")}</span>
+                          <span>
+                            → {Number(info.closing).toLocaleString("en-IN")}
+                            {info.liters !== null && (
+                              <span className="text-ink-muted ml-1">({info.liters.toFixed(1)} L)</span>
+                            )}
+                          </span>
                         ) : (
                           <input
                             type="number"

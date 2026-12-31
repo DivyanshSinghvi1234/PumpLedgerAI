@@ -206,7 +206,16 @@ export default function RegisterPage() {
     if (!el) return;
     el.focus({ preventScroll: true });
     if (selectText) el.select();
-    el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    // Scroll the horizontal Register Book container directly (more reliable than scrollIntoView alone).
+    const scroller = containerRef.current;
+    if (scroller && scroller.contains(el) && scroller.scrollWidth > scroller.clientWidth) {
+      const sRect = scroller.getBoundingClientRect();
+      const eRect = el.getBoundingClientRect();
+      const delta = eRect.left - sRect.left - sRect.width / 2 + eRect.width / 2;
+      scroller.scrollBy({ left: delta, behavior: "smooth" });
+    } else {
+      el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
   };
   const onDenomEnter = (group: string, idx: number) => (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
@@ -214,6 +223,20 @@ export default function RegisterPage() {
     const next = document.querySelector<HTMLInputElement>(`input[data-denom-group="${group}"][data-denom-idx="${idx + 1}"]`);
     focusAndScroll(next, true);
   };
+  const onNozzleEnter =
+    (row: "open" | "close" | "interim" | "net", idx: number, saveAtEnd: boolean) =>
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const next = document.querySelector<HTMLInputElement>(
+        `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
+      );
+      if (next) {
+        focusAndScroll(next, true);
+      } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
+        saveReadingsMutation.mutate();
+      }
+    };
 
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
@@ -3180,6 +3203,8 @@ export default function RegisterPage() {
                                           ref={(el) => {
                                             openingInputRefs.current[noz.idx] = el;
                                           }}
+                                          data-nozzle-row="open"
+                                          data-nozzle-idx={noz.idx}
                                           type="number"
                                           inputMode="decimal"
                                           step="0.01"
@@ -3195,14 +3220,7 @@ export default function RegisterPage() {
                                               noz.meter_capacity
                                             )
                                           }
-                                          onKeyDown={(e) => {
-                                            if (e.key !== "Enter") return;
-                                            e.preventDefault();
-                                            const nextEl = openingInputRefs.current[noz.idx + 1];
-                                            if (nextEl) {
-                                              focusAndScroll(nextEl, true);
-                                            }
-                                          }}
+                                          onKeyDown={onNozzleEnter("open", noz.idx, false)}
                                           className="w-24 h-7 bg-white/80 rounded border border-[#103F91]/25 px-1 text-right text-[#103F91] outline-none focus:border-[#103F91] pl-handwritten text-[13px] select-text"
                                         />
                                       </label>
@@ -3235,6 +3253,8 @@ export default function RegisterPage() {
                                           ref={(el) => {
                                             closingInputRefs.current[noz.idx] = el;
                                           }}
+                                          data-nozzle-row="close"
+                                          data-nozzle-idx={noz.idx}
                                           type="number"
                                           inputMode="decimal"
                                           step="0.01"
@@ -3250,16 +3270,7 @@ export default function RegisterPage() {
                                               noz.meter_capacity
                                             )
                                           }
-                                          onKeyDown={(e) => {
-                                            if (e.key !== "Enter") return;
-                                            e.preventDefault();
-                                            const nextEl = closingInputRefs.current[noz.idx + 1];
-                                            if (nextEl) {
-                                              focusAndScroll(nextEl, true);
-                                            } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                              saveReadingsMutation.mutate();
-                                            }
-                                          }}
+                                          onKeyDown={onNozzleEnter("close", noz.idx, true)}
                                           className="w-24 h-7 bg-white/90 rounded border border-[#103F91]/45 px-1 text-right text-[#103F91] font-bold outline-none focus:border-[#103F91] pl-handwritten-strong text-[13px] select-text"
                                         />
                                       </label>
@@ -3269,6 +3280,8 @@ export default function RegisterPage() {
                                           ref={(el) => {
                                             netInputRefs.current[noz.idx] = el;
                                           }}
+                                          data-nozzle-row="net"
+                                          data-nozzle-idx={noz.idx}
                                           type="number"
                                           inputMode="decimal"
                                           step="0.01"
@@ -3285,16 +3298,7 @@ export default function RegisterPage() {
                                               noz.meter_capacity
                                             )
                                           }
-                                          onKeyDown={(e) => {
-                                            if (e.key !== "Enter") return;
-                                            e.preventDefault();
-                                            const nextEl = netInputRefs.current[noz.idx + 1];
-                                            if (nextEl) {
-                                              focusAndScroll(nextEl, true);
-                                            } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                              saveReadingsMutation.mutate();
-                                            }
-                                          }}
+                                          onKeyDown={onNozzleEnter("net", noz.idx, true)}
                                           className="w-24 h-7 bg-emerald-50/70 rounded border border-emerald-700/35 px-1 text-right text-emerald-800 font-bold outline-none focus:border-emerald-800 pl-handwritten-strong text-[13px] select-text"
                                         />
                                       </label>
@@ -3369,6 +3373,8 @@ export default function RegisterPage() {
                                                       ref={(el) => {
                                                         closingInputRefs.current[noz.idx] = el;
                                                       }}
+                                                      data-nozzle-row="close"
+                                                      data-nozzle-idx={noz.idx}
                                                       type="number"
                                                       inputMode="decimal"
                                                       step="0.01"
@@ -3385,16 +3391,7 @@ export default function RegisterPage() {
                                                           noz.meter_capacity
                                                         )
                                                       }
-                                                      onKeyDown={(e) => {
-                                                        if (e.key !== "Enter") return;
-                                                        e.preventDefault();
-                                                        const nextEl = closingInputRefs.current[noz.idx + 1];
-                                                        if (nextEl) {
-                                                          focusAndScroll(nextEl, true);
-                                                        } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                                          saveReadingsMutation.mutate();
-                                                        }
-                                                      }}
+                                                      onKeyDown={onNozzleEnter("close", noz.idx, true)}
                                                       className="w-full max-w-[88px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-[#103F91] font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[13px] select-text"
                                                     />
                                                   </div>
@@ -3413,6 +3410,8 @@ export default function RegisterPage() {
                                                       className="h-full flex items-center justify-center px-0.5"
                                                     >
                                                       <input
+                                                        data-nozzle-row="interim"
+                                                        data-nozzle-idx={noz.idx}
                                                         type="number"
                                                         inputMode="decimal"
                                                         step="0.01"
@@ -3428,6 +3427,7 @@ export default function RegisterPage() {
                                                             noz.meter_capacity
                                                           )
                                                         }
+                                                        onKeyDown={onNozzleEnter("interim", noz.idx, false)}
                                                         className="w-full max-w-[88px] h-4 bg-transparent border-b border-dashed border-[#A33A32]/40 text-center text-[#A33A32] outline-none focus:bg-yellow-50/70 text-[11px] select-text"
                                                       />
                                                     </div>
@@ -3449,6 +3449,8 @@ export default function RegisterPage() {
                                                       ref={(el) => {
                                                         openingInputRefs.current[noz.idx] = el;
                                                       }}
+                                                      data-nozzle-row="open"
+                                                      data-nozzle-idx={noz.idx}
                                                       type="number"
                                                       inputMode="decimal"
                                                       step="0.01"
@@ -3465,14 +3467,7 @@ export default function RegisterPage() {
                                                           noz.meter_capacity
                                                         )
                                                       }
-                                                      onKeyDown={(e) => {
-                                                        if (e.key !== "Enter") return;
-                                                        e.preventDefault();
-                                                        const nextEl = openingInputRefs.current[noz.idx + 1];
-                                                        if (nextEl) {
-                                                          focusAndScroll(nextEl, true);
-                                                        }
-                                                      }}
+                                                      onKeyDown={onNozzleEnter("open", noz.idx, false)}
                                                       className="w-full max-w-[88px] h-4 bg-transparent border-b border-dashed border-[#103F91]/25 text-center text-[#103F91] outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten text-[12px] select-text"
                                                     />
                                                   </div>
@@ -3493,6 +3488,8 @@ export default function RegisterPage() {
                                                       ref={(el) => {
                                                         netInputRefs.current[noz.idx] = el;
                                                       }}
+                                                      data-nozzle-row="net"
+                                                      data-nozzle-idx={noz.idx}
                                                       type="number"
                                                       inputMode="decimal"
                                                       step="0.01"
@@ -3510,16 +3507,7 @@ export default function RegisterPage() {
                                                           noz.meter_capacity
                                                         )
                                                       }
-                                                      onKeyDown={(e) => {
-                                                        if (e.key !== "Enter") return;
-                                                        e.preventDefault();
-                                                        const nextEl = netInputRefs.current[noz.idx + 1];
-                                                        if (nextEl) {
-                                                          focusAndScroll(nextEl, true);
-                                                        } else if (!isLocked && !saveReadingsMutation.isPending) {
-                                                          saveReadingsMutation.mutate();
-                                                        }
-                                                      }}
+                                                      onKeyDown={onNozzleEnter("net", noz.idx, true)}
                                                       className="w-full max-w-[88px] h-4 bg-transparent border-b border-dashed border-[#103F91]/40 text-center text-emerald-800 font-bold outline-none focus:bg-yellow-50/70 focus:border-solid pl-handwritten-strong text-[12px] select-text"
                                                     />
                                                   </div>
