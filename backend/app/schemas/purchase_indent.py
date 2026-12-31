@@ -18,11 +18,17 @@ class PurchaseIndentCreate(BaseModel):
     remarks: str | None = None
 
 
+class TankSplitItem(BaseModel):
+    tank_uuid: str
+    liters: float
+
+
 class PurchaseIndentStatusUpdate(BaseModel):
     status: IndentStatus
     tank_truck_number: str | None = None
     actual_delivery_date: date | None = None
     decanted_tank_uuid: str | None = None
+    splits: list[TankSplitItem] | None = None
     density_at_15c: float | None = None
     invoice_number: str | None = None
     total_invoice_amount: float | None = None

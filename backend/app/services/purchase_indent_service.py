@@ -157,6 +157,7 @@ class PurchaseIndentService:
         tank_truck_number: str | None = None,
         actual_delivery_date: date | None = None,
         decanted_tank_uuid: str | None = None,
+        splits: list[dict] | None = None,
         density_at_15c: float | None = None,
         invoice_number: str | None = None,
         total_invoice_amount: float | None = None,
@@ -188,55 +189,66 @@ class PurchaseIndentService:
         if remarks is not None:
             indent.remarks = remarks.strip()
 
-        # If transitioning to DELIVERED and decanted_tank_uuid provided, execute tank delivery decant!
+        # If transitioning to DELIVERED, transfer fuel into 1 tank or split across 2+ tanks.
         if status == IndentStatus.DELIVERED and old_status != IndentStatus.DELIVERED:
-            if not decanted_tank_uuid:
-                raise ValueError("Destination fuel tank must be selected for decanting upon delivery.")
+            raw_splits = [
+                {"tank_uuid": s["tank_uuid"], "liters": float(s["liters"])}
+                for s in (splits or [])
+                if s and s.get("tank_uuid") and float(s.get("liters", 0)) > 0
+            ]
+            if not raw_splits:
+                if not decanted_tank_uuid:
+                    raise ValueError("Select a destination fuel tank to transfer this delivery.")
+                raw_splits = [{"tank_uuid": decanted_tank_uuid, "liters": float(indent.ordered_liters)}]
+            else:
+                split_total = sum(s["liters"] for s in raw_splits)
+                if abs(split_total - float(indent.ordered_liters)) > 0.5:
+                    raise ValueError(
+                        f"Split liters ({split_total:g} L) must equal ordered volume ({float(indent.ordered_liters):g} L)."
+                    )
 
-            tank = db.scalar(select(FuelTank).where(FuelTank.uuid == decanted_tank_uuid))
-            if not tank:
-                raise ValueError(f"Destination tank '{decanted_tank_uuid}' not found.")
+            # Validate every destination tank before committing any delivery.
+            resolved_splits: list[tuple[FuelTank, float]] = []
+            for s in raw_splits:
+                tank = db.scalar(select(FuelTank).where(FuelTank.uuid == s["tank_uuid"]))
+                if not tank:
+                    raise ValueError(f"Destination tank '{s['tank_uuid']}' not found.")
+                resolved_splits.append((tank, s["liters"]))
 
-            indent.decanted_tank_id = tank.id
+            indent.decanted_tank_id = resolved_splits[0][0].id
             if not indent.actual_delivery_date:
                 indent.actual_delivery_date = date.today()
 
-            # Compute true landed cost/L and update weighted average tank cost
             landed_rate = indent.procurement_cost_per_liter
             if indent.total_invoice_amount and indent.ordered_liters > 0:
                 landed_rate = round(float(indent.total_invoice_amount) / float(indent.ordered_liters), 4)
                 indent.procurement_cost_per_liter = landed_rate
-
-            if landed_rate is not None and landed_rate > 0:
-                prev_stock = max(0.0, float(tank.current_stock_liters or 0.0))
-                prev_cost = float(tank.avg_cost_per_liter or landed_rate)
-                new_total = prev_stock + float(indent.ordered_liters)
-                if new_total > 0:
-                    tank.avg_cost_per_liter = round(
-                        ((prev_stock * prev_cost) + (float(indent.ordered_liters) * landed_rate))
-                        / new_total,
-                        4,
-                    )
 
             try:
                 pay_mode_enum = PaymentMode(indent.payment_mode)
             except ValueError:
                 pay_mode_enum = PaymentMode.CREDIT
 
-            # Create corresponding TankerDelivery to increase stock automatically
-            self.tank_service.create_delivery(
-                db=db,
-                tank_uuid=tank.uuid,
-                delivery_date=indent.actual_delivery_date,
-                invoice_number=indent.invoice_number or indent.indent_number,
-                quantity_liters=indent.ordered_liters,
-                density=indent.density_at_15c,
-                supplier_name=indent.omc_company.value,
-                remarks=f"Decanted from TT #{indent.tank_truck_number or 'N/A'} (Indent #{indent.indent_number})",
-                procurement_rate=landed_rate,
-                payment_mode=pay_mode_enum,
-                ignore_capacity=True,
-            )
+            # create_delivery updates tank.avg_cost_per_liter and stock (no duplicate update here).
+            for idx, (tank, qty) in enumerate(resolved_splits):
+                inv_ref = indent.invoice_number or indent.indent_number
+                if len(resolved_splits) > 1:
+                    inv_ref = f"{inv_ref}-{idx + 1}"
+                self.tank_service.create_delivery(
+                    db=db,
+                    tank_uuid=tank.uuid,
+                    delivery_date=indent.actual_delivery_date,
+                    invoice_number=inv_ref,
+                    quantity_liters=qty,
+                    density=indent.density_at_15c,
+                    supplier_name=indent.omc_company.value,
+                    remarks=f"Transferred from Indent #{indent.indent_number}"
+                    + (f" (TT #{indent.tank_truck_number})" if indent.tank_truck_number else "")
+                    + (f" [Split {qty:g}L]" if len(resolved_splits) > 1 else ""),
+                    procurement_rate=landed_rate,
+                    payment_mode=pay_mode_enum,
+                    ignore_capacity=True,
+                )
 
             # Auto-debit BankAccount if paid by BANK / UPI and bank_account_uuid is provided
             invoice_total = float(indent.total_invoice_amount or 0.0)

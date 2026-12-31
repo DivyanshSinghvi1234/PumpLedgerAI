@@ -236,6 +236,8 @@ export interface PurchaseIndent {
   procurement_cost_per_liter?: number | null;
   total_invoice_amount?: number | null;
   invoice_number?: string | null;
+  payment_mode?: string;
+  bank_account_uuid?: string | null;
   remarks?: string | null;
   created_at: string;
   updated_at: string;
@@ -258,6 +260,7 @@ export interface PurchaseIndentStatusUpdate {
   tank_truck_number?: string | null;
   actual_delivery_date?: string | null;
   decanted_tank_uuid?: string | null;
+  splits?: { tank_uuid: string; liters: number }[] | null;
   density_at_15c?: number | null;
   invoice_number?: string | null;
   total_invoice_amount?: number | null;

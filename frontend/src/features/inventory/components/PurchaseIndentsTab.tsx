@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Truck, Plus, CheckCircle, Clock, AlertCircle } from "lucide-react";
+import { Truck, Plus, CheckCircle, Clock, AlertCircle, Trash2 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import BankAccountSelect from "@/components/common/BankAccountSelect";
 import UpiAccountSelect from "@/components/common/UpiAccountSelect";
 import { getTodayDateString } from "@/lib/utils";
 import inventoryService from "../services/inventoryService";
-import TankerChecklistModal from "./TankerChecklistModal";
 import type {
   PurchaseIndent,
   PurchaseIndentCreate,
@@ -36,17 +35,24 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   const [deliverDialogOpen, setDeliverDialogOpen] = useState(false);
   const [selectedIndent, setSelectedIndent] = useState<PurchaseIndent | null>(null);
 
-  // Form Fields - Create
+  // Form Fields - Create (supports 1 or more fuel items: Petrol, Diesel, Speed)
   const [omcCompany, setOmcCompany] = useState<OMCCompany>("BPCL");
   const [terminalName, setTerminalName] = useState("Kota Depot");
-  const [fuelType, setFuelType] = useState<FuelType>("PETROL");
-  const [orderedLiters, setOrderedLiters] = useState("");
+  const [orderItems, setOrderItems] = useState<
+    { fuel_type: FuelType; ordered_liters: string; total_cost: string }[]
+  >([{ fuel_type: "DIESEL", ordered_liters: "", total_cost: "" }]);
   const [expectedDate, setExpectedDate] = useState(todayStr);
-  const [totalPurchaseCost, setTotalPurchaseCost] = useState("");
   const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("BANK");
   const [createBankUuid, setCreateBankUuid] = useState("");
   const [createUpiUuid, setCreateUpiUuid] = useState("");
   const [createRemarks, setCreateRemarks] = useState("");
+
+  // Simple Transfer to Tank state (single or split across 2+ tanks)
+  const [transferTankUuid, setTransferTankUuid] = useState("");
+  const [isSplitTransfer, setIsSplitTransfer] = useState(false);
+  const [splitRows, setSplitRows] = useState<{ tank_uuid: string; liters: string }[]>([]);
+  const [transferDate, setTransferDate] = useState(todayStr);
+  const [transferInvoice, setTransferInvoice] = useState("");
 
   // Form Fields - Dispatch
   const [tankTruckNum, setTankTruckNum] = useState("");
@@ -55,7 +61,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   useEffect(() => {
     const orderFuel = searchParams.get("order_fuel");
     if (orderFuel === "PETROL" || orderFuel === "DIESEL" || orderFuel === "SPEED") {
-      setFuelType(orderFuel);
+      setOrderItems([{ fuel_type: orderFuel, ordered_liters: "", total_cost: "" }]);
       setCreateDialogOpen(true);
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("order_fuel");
@@ -76,12 +82,20 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
 
   // Mutations
   const createIndentMutation = useMutation({
-    mutationFn: (data: PurchaseIndentCreate) => inventoryService.createPurchaseIndent(data),
-    onSuccess: () => {
-      toast.success("OMC Purchase Indent created successfully!");
+    mutationFn: async (items: PurchaseIndentCreate[]) => {
+      for (const item of items) {
+        await inventoryService.createPurchaseIndent(item);
+      }
+      return items.length;
+    },
+    onSuccess: (count) => {
+      toast.success(
+        count > 1
+          ? `${count} OMC Purchase Indents created!`
+          : "OMC Purchase Indent created successfully!"
+      );
       setCreateDialogOpen(false);
-      setOrderedLiters("");
-      setTotalPurchaseCost("");
+      setOrderItems([{ fuel_type: "DIESEL", ordered_liters: "", total_cost: "" }]);
       setCreateRemarks("");
       queryClient.invalidateQueries({ queryKey: ["purchase-indents"] });
     },
@@ -104,6 +118,8 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
       setSelectedIndent(null);
       queryClient.invalidateQueries({ queryKey: ["purchase-indents"] });
       queryClient.invalidateQueries({ queryKey: ["tanks"] });
+      queryClient.invalidateQueries({ queryKey: ["tank-deliveries"] });
+      queryClient.invalidateQueries({ queryKey: ["tank-forecasts"] });
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.detail || "Failed to update status.");
@@ -129,6 +145,19 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
 
   const openDeliver = (indent: PurchaseIndent) => {
     setSelectedIndent(indent);
+    const matching = (tanks ?? []).filter((t) => t.fuel_type === indent.fuel_type);
+    setTransferTankUuid(matching[0]?.uuid ?? "");
+    setIsSplitTransfer(false);
+    setSplitRows(
+      matching.length >= 2
+        ? [
+          { tank_uuid: matching[0].uuid, liters: "" },
+          { tank_uuid: matching[1].uuid, liters: "" },
+        ]
+        : [{ tank_uuid: matching[0]?.uuid ?? "", liters: String(indent.ordered_liters) }]
+    );
+    setTransferDate(todayStr);
+    setTransferInvoice(indent.invoice_number ?? "");
     setDeliverDialogOpen(true);
   };
 
@@ -317,7 +346,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                               onClick={() => openDeliver(ind)}
                               className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-bold"
                             >
-                              Decant & Deliver
+                              Transfer to Tank
                             </Button>
                           )}
                           {isAdminOrManager && ind.status !== "DELIVERED" && ind.status !== "CANCELLED" && (
@@ -359,27 +388,37 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const qty = parseFloat(orderedLiters);
-              if (isNaN(qty) || qty <= 0) {
-                toast.error("Please enter a valid order volume.");
+              if (!terminalName.trim()) {
+                toast.error("Enter terminal / depot name.");
                 return;
               }
-              const totalCost = totalPurchaseCost.trim() ? parseFloat(totalPurchaseCost) : undefined;
-              const costPerLiter =
-                totalCost !== undefined && !isNaN(totalCost) && totalCost > 0
-                  ? Number((totalCost / qty).toFixed(4))
-                  : undefined;
-              createIndentMutation.mutate({
-                omc_company: omcCompany,
-                terminal_name: terminalName.trim(),
-                fuel_type: fuelType,
-                ordered_liters: qty,
-                expected_delivery_date: expectedDate,
-                procurement_cost_per_liter: costPerLiter,
-                payment_mode: createPaymentMode,
-                bank_account_uuid: createPaymentMode !== "CREDIT" && createBankUuid ? createBankUuid : undefined,
-                remarks: createRemarks.trim() || undefined,
-              });
+              const payloads: PurchaseIndentCreate[] = [];
+              for (let i = 0; i < orderItems.length; i++) {
+                const it = orderItems[i];
+                const qty = parseFloat(it.ordered_liters);
+                if (isNaN(qty) || qty <= 0) {
+                  toast.error(`Item ${i + 1}: enter a valid ordered volume (Liters).`);
+                  return;
+                }
+                const totalCost = it.total_cost.trim() ? parseFloat(it.total_cost) : undefined;
+                const costPerLiter =
+                  totalCost !== undefined && !isNaN(totalCost) && totalCost > 0
+                    ? Number((totalCost / qty).toFixed(4))
+                    : undefined;
+                payloads.push({
+                  omc_company: omcCompany,
+                  terminal_name: terminalName.trim(),
+                  fuel_type: it.fuel_type,
+                  ordered_liters: qty,
+                  expected_delivery_date: expectedDate,
+                  procurement_cost_per_liter: costPerLiter,
+                  payment_mode: createPaymentMode,
+                  bank_account_uuid:
+                    createPaymentMode !== "CREDIT" && createBankUuid ? createBankUuid : undefined,
+                  remarks: createRemarks.trim() || undefined,
+                });
+              }
+              createIndentMutation.mutate(payloads);
             }}
             className="space-y-4 py-2"
           >
@@ -412,62 +451,122 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Fuel Type</Label>
-                <select
-                  value={fuelType}
-                  onChange={(e) => setFuelType(e.target.value as FuelType)}
-                  className="w-full bg-surface-2 border border-hairline rounded-md px-3 py-2 text-xs text-ink outline-none"
+            {/* Multi-item Fuel Lines (Petrol / Diesel / Speed) */}
+            <div className="space-y-2 rounded-xl border border-hairline bg-surface-2/40 p-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-ink">Fuel Items</Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const used = new Set(orderItems.map((i) => i.fuel_type));
+                    const nextFuel: FuelType = !used.has("PETROL")
+                      ? "PETROL"
+                      : !used.has("DIESEL")
+                        ? "DIESEL"
+                        : "SPEED";
+                    setOrderItems([
+                      ...orderItems,
+                      { fuel_type: nextFuel, ordered_liters: "", total_cost: "" },
+                    ]);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
                 >
-                  <option value="PETROL">Petrol (MS)</option>
-                  <option value="DIESEL">Diesel (HSD)</option>
-                  <option value="SPEED">Speed Petrol</option>
-                </select>
+                  <Plus size={13} /> Add fuel item
+                </button>
               </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Ordered Volume (Liters)</Label>
-                <Input
-                  type="number"
-                  step="100"
-                  placeholder="e.g. 12000"
-                  value={orderedLiters}
-                  onChange={(e) => setOrderedLiters(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink font-semibold"
-                  required
-                />
-              </div>
+              {orderItems.map((it, idx) => {
+                const qty = Number(it.ordered_liters) || 0;
+                const cost = Number(it.total_cost) || 0;
+                return (
+                  <div key={idx} className="space-y-1 border-t border-hairline/70 pt-2 first:border-t-0 first:pt-0">
+                    <div className="grid grid-cols-12 gap-2 items-end">
+                      <div className="col-span-4 space-y-1">
+                        {idx === 0 && <span className="text-[10px] font-semibold text-ink-muted block">Fuel</span>}
+                        <select
+                          value={it.fuel_type}
+                          onChange={(e) => {
+                            const next = [...orderItems];
+                            next[idx] = { ...next[idx], fuel_type: e.target.value as FuelType };
+                            setOrderItems(next);
+                          }}
+                          className="w-full h-9 bg-surface-1 border border-hairline rounded-md px-2 text-xs text-ink outline-none"
+                        >
+                          <option value="PETROL">Petrol (MS)</option>
+                          <option value="DIESEL">Diesel (HSD)</option>
+                          <option value="SPEED">Speed</option>
+                        </select>
+                      </div>
+                      <div className="col-span-3 space-y-1">
+                        {idx === 0 && <span className="text-[10px] font-semibold text-ink-muted block">Liters *</span>}
+                        <Input
+                          type="number"
+                          step="100"
+                          placeholder="e.g. 8000"
+                          value={it.ordered_liters}
+                          onChange={(e) => {
+                            const next = [...orderItems];
+                            next[idx] = { ...next[idx], ordered_liters: e.target.value };
+                            setOrderItems(next);
+                          }}
+                          className="h-9 bg-surface-1 border-hairline text-xs text-ink font-semibold"
+                          required
+                        />
+                      </div>
+                      <div className={orderItems.length > 1 ? "col-span-4 space-y-1" : "col-span-5 space-y-1"}>
+                        {idx === 0 && <span className="text-[10px] font-semibold text-ink-muted block">Total Cost (₹)</span>}
+                        <Input
+                          type="number"
+                          step="0.01"
+                          placeholder="Optional"
+                          value={it.total_cost}
+                          onChange={(e) => {
+                            const next = [...orderItems];
+                            next[idx] = { ...next[idx], total_cost: e.target.value };
+                            setOrderItems(next);
+                          }}
+                          className="h-9 bg-surface-1 border-hairline text-xs text-ink"
+                        />
+                      </div>
+                      {orderItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setOrderItems(orderItems.filter((_, i) => i !== idx))}
+                          className="col-span-1 h-9 flex items-center justify-center rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          title="Remove item"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                    {qty > 0 && cost > 0 && (
+                      <p className="text-[10px] font-mono font-semibold text-fuel-amber text-right">
+                        Rate: ₹{(cost / qty).toLocaleString("en-IN", { maximumFractionDigits: 2 })}/L
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              {orderItems.length > 1 && (() => {
+                const sumL = orderItems.reduce((s, it) => s + (Number(it.ordered_liters) || 0), 0);
+                const sumCost = orderItems.reduce((s, it) => s + (Number(it.total_cost) || 0), 0);
+                return (
+                  <div className="flex items-center justify-between pt-2 border-t border-hairline text-[11px] font-mono font-bold text-ink">
+                    <span>Total: {sumL.toLocaleString("en-IN")} L</span>
+                    {sumCost > 0 && <span>₹{sumCost.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>}
+                  </div>
+                );
+              })()}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Expected Delivery Date</Label>
-                <Input
-                  type="date"
-                  value={expectedDate}
-                  onChange={(e) => setExpectedDate(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-ink-muted">Total Purchasing Cost (₹) <span className="font-normal text-ink-subtle">(optional)</span></Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="e.g. 1062000"
-                  value={totalPurchaseCost}
-                  onChange={(e) => setTotalPurchaseCost(e.target.value)}
-                  className="bg-surface-2 border-hairline text-xs text-ink"
-                />
-                {Number(orderedLiters) > 0 && Number(totalPurchaseCost) > 0 && (
-                  <p className="text-[11px] font-mono font-semibold text-fuel-amber">
-                    Rate: ₹{(Number(totalPurchaseCost) / Number(orderedLiters)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}/L
-                  </p>
-                )}
-              </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-ink-muted">Expected Delivery Date</Label>
+              <Input
+                type="date"
+                value={expectedDate}
+                onChange={(e) => setExpectedDate(e.target.value)}
+                className="bg-surface-2 border-hairline text-xs text-ink"
+                required
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -580,37 +679,190 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
         </DialogContent>
       </Dialog>
 
-      {/* MDG 2024 Guided Deliver & Decant Modal */}
-      <TankerChecklistModal
-        open={deliverDialogOpen}
-        onOpenChange={setDeliverDialogOpen}
-        tanks={tanks ?? []}
-        indent={selectedIndent}
-        loading={updateStatusMutation.isPending}
-        onSubmit={(payload) => {
-          if (!selectedIndent) return;
-          const mappedMode: "CREDIT" | "BANK" | "UPI" =
-            payload.paymentMode === "UPI"
-              ? "UPI"
-              : payload.paymentMode === "BANK" || payload.paymentMode === "CARD"
-                ? "BANK"
-                : "CREDIT";
-          updateStatusMutation.mutate({
-            uuid: selectedIndent.uuid,
-            data: {
-              status: "DELIVERED",
-              actual_delivery_date: payload.deliveryDate,
-              decanted_tank_uuid: payload.tankUuid,
-              density_at_15c: payload.observedDensity15c,
-              invoice_number: payload.invoiceNumber || undefined,
-              total_invoice_amount: payload.totalInvoiceAmount,
-              payment_mode: mappedMode,
-              bank_account_uuid: payload.bankAccountUuid,
-              remarks: payload.remarks || undefined,
-            },
-          });
-        }}
-      />
+      {/* Simple Transfer to Tank Dialog (Single or Split) */}
+      <Dialog open={deliverDialogOpen} onOpenChange={setDeliverDialogOpen}>
+        <DialogContent className="bg-surface-1 border-hairline text-ink max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">
+              Transfer to Tank
+            </DialogTitle>
+            <DialogDescription className="text-xs text-ink-muted">
+              {selectedIndent
+                ? `${selectedIndent.indent_number} · ${Number(selectedIndent.ordered_liters).toLocaleString("en-IN")} L ${selectedIndent.fuel_type}`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedIndent && (() => {
+            const matchingTanks = (tanks ?? []).filter(
+              (t) => t.fuel_type === selectedIndent.fuel_type
+            );
+            const targetLiters = Number(selectedIndent.ordered_liters) || 0;
+            const splitTotal = splitRows.reduce((s, r) => s + (Number(r.liters) || 0), 0);
+            const splitValid =
+              splitRows.length >= 2 &&
+              splitRows.every((r) => r.tank_uuid && Number(r.liters) > 0) &&
+              Math.abs(splitTotal - targetLiters) <= 0.5;
+            const canSubmit = isSplitTransfer ? splitValid : Boolean(transferTankUuid);
+
+            return (
+              <div className="space-y-4 py-2 text-xs">
+                <label className="flex items-center gap-2 font-semibold text-ink cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isSplitTransfer}
+                    onChange={(e) => setIsSplitTransfer(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  Split across multiple tanks
+                </label>
+
+                {!isSplitTransfer ? (
+                  <div className="space-y-1">
+                    <Label className="text-xs font-bold text-ink-muted">Select Tank *</Label>
+                    <select
+                      value={transferTankUuid}
+                      onChange={(e) => setTransferTankUuid(e.target.value)}
+                      className="w-full h-10 rounded-md border border-hairline bg-surface-2 px-3 text-xs text-ink"
+                    >
+                      <option value="">-- Choose {selectedIndent.fuel_type} Tank --</option>
+                      {matchingTanks.map((t) => {
+                        const free = Math.max(0, Number(t.capacity_liters) - Number(t.current_stock_liters));
+                        return (
+                          <option key={t.uuid} value={t.uuid}>
+                            {t.name} — {Number(t.current_stock_liters).toLocaleString("en-IN")} / {Number(t.capacity_liters).toLocaleString("en-IN")} L ({free.toLocaleString("en-IN")} L free)
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {splitRows.map((row, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <select
+                          value={row.tank_uuid}
+                          onChange={(e) => {
+                            const next = [...splitRows];
+                            next[idx] = { ...next[idx], tank_uuid: e.target.value };
+                            setSplitRows(next);
+                          }}
+                          className="flex-1 h-9 rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink"
+                        >
+                          <option value="">-- Tank --</option>
+                          {matchingTanks.map((t) => (
+                            <option key={t.uuid} value={t.uuid}>
+                              {t.name} ({Math.max(0, Number(t.capacity_liters) - Number(t.current_stock_liters)).toLocaleString("en-IN")} L free)
+                            </option>
+                          ))}
+                        </select>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="1"
+                          placeholder="Liters"
+                          value={row.liters}
+                          onChange={(e) => {
+                            const next = [...splitRows];
+                            next[idx] = { ...next[idx], liters: e.target.value };
+                            setSplitRows(next);
+                          }}
+                          className="w-24 h-9 text-right font-mono text-xs"
+                        />
+                        {splitRows.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => setSplitRows(splitRows.filter((_, i) => i !== idx))}
+                            className="p-1.5 rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                            title="Remove tank"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSplitRows([...splitRows, { tank_uuid: matchingTanks[0]?.uuid ?? "", liters: "" }])}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+                      >
+                        <Plus size={13} /> Add tank
+                      </button>
+                      <span
+                        className={`font-mono font-bold ${Math.abs(splitTotal - targetLiters) <= 0.5
+                            ? "text-emerald-600"
+                            : "text-amber-600"
+                          }`}
+                      >
+                        {splitTotal.toLocaleString("en-IN")} / {targetLiters.toLocaleString("en-IN")} L
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-hairline">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-semibold text-ink-muted">Date</Label>
+                    <Input
+                      type="date"
+                      value={transferDate}
+                      onChange={(e) => setTransferDate(e.target.value)}
+                      className="h-9 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-semibold text-ink-muted">Invoice # (optional)</Label>
+                    <Input
+                      placeholder="e.g. BPCL-123"
+                      value={transferInvoice}
+                      onChange={(e) => setTransferInvoice(e.target.value)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <DialogFooter className="pt-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setDeliverDialogOpen(false)}
+                    className="h-9 text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={!canSubmit || updateStatusMutation.isPending}
+                    onClick={() => {
+                      updateStatusMutation.mutate({
+                        uuid: selectedIndent.uuid,
+                        data: {
+                          status: "DELIVERED",
+                          actual_delivery_date: transferDate || todayStr,
+                          decanted_tank_uuid: isSplitTransfer ? splitRows[0].tank_uuid : transferTankUuid,
+                          splits: isSplitTransfer
+                            ? splitRows.map((r) => ({
+                              tank_uuid: r.tank_uuid,
+                              liters: Number(r.liters),
+                            }))
+                            : undefined,
+                          invoice_number: transferInvoice.trim() || undefined,
+                          payment_mode: selectedIndent.payment_mode || "CREDIT",
+                          bank_account_uuid: selectedIndent.bank_account_uuid || undefined,
+                        },
+                      });
+                    }}
+                    className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {updateStatusMutation.isPending ? "Transferring..." : "Confirm Transfer"}
+                  </Button>
+                </DialogFooter>
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
