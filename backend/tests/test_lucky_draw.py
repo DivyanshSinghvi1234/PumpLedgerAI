@@ -675,3 +675,176 @@ def test_prize_presets_and_bulk_apply(client, admin_headers, operator_headers):
     assert client.delete(f"{P}/prize-presets/{preset['id']}", headers=admin_headers).status_code == 204
     listed_after = client.get(f"{P}/prize-presets", headers=admin_headers).json()
     assert all(p["id"] != preset["id"] for p in listed_after)
+
+
+def test_whatsapp_url_validation_exclusion_lock_and_pool_hash_refresh(client, admin_headers):
+    # Reject unsafe URL schemes on create & update, allow valid https:// WhatsApp Channel link
+    bad_create = client.post(
+        f"{P}/campaigns",
+        headers=admin_headers,
+        json={"name": "XSS Check", "whatsapp_channel_url": "javascript:alert(1)"},
+    )
+    assert bad_create.status_code == 422
+
+    camp = _create_campaign(
+        client,
+        admin_headers,
+        name="Integrity Check Draw",
+        whatsapp_channel_url="https://whatsapp.com/channel/0029VaTest",
+    )
+    assert camp["whatsapp_channel_url"] == "https://whatsapp.com/channel/0029VaTest"
+    assert (
+        client.patch(
+            f"{P}/campaigns/{camp['uuid']}",
+            headers=admin_headers,
+            json={"whatsapp_channel_url": "javascript:alert(1)"},
+        ).status_code
+        == 422
+    )
+
+    excl = client.post(
+        f"{P}/campaigns/{camp['uuid']}/exclusions",
+        headers=admin_headers,
+        json={"phone": "9999912345", "label": "Staff"},
+    )
+    assert excl.status_code == 201
+    excl_uuid = excl.json()["uuid"]
+
+    client.post(
+        f"{P}/campaigns/{camp['uuid']}/prizes",
+        headers=admin_headers,
+        json={"rank": 1, "title": "Prize 1", "value": 500},
+    )
+    client.post(
+        f"{P}/entries",
+        headers=admin_headers,
+        json={"phone": "9829012341", "fuel_type": "PETROL", "amount": 200, "campaign_uuid": camp["uuid"]},
+    )
+
+    # Freeze -> unfreeze clears stale hash -> add entry -> draw recomputes fresh hash
+    frz = client.post(f"{P}/campaigns/{camp['uuid']}/freeze", headers=admin_headers)
+    assert frz.status_code == 200
+    old_hash = frz.json()["pool_hash"]
+
+    unfrz = client.patch(f"{P}/campaigns/{camp['uuid']}", headers=admin_headers, json={"status": "active"})
+    assert unfrz.status_code == 200
+    assert unfrz.json()["pool_hash"] is None
+
+    client.post(
+        f"{P}/entries",
+        headers=admin_headers,
+        json={"phone": "9829012342", "fuel_type": "PETROL", "amount": 200, "campaign_uuid": camp["uuid"]},
+    )
+    draw = client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers)
+    assert draw.status_code == 200
+    assert draw.json()["pool_hash"] != old_hash
+
+    # Exclusions locked during review
+    assert (
+        client.post(
+            f"{P}/campaigns/{camp['uuid']}/exclusions",
+            headers=admin_headers,
+            json={"phone": "9829012341", "label": "Tamper"},
+        ).status_code
+        == 409
+    )
+    assert client.delete(f"{P}/exclusions/{excl_uuid}", headers=admin_headers).status_code == 409
+
+    # Finalize -> exclusions stay locked after completion
+    assert client.post(f"{P}/campaigns/{camp['uuid']}/finalize", headers=admin_headers).status_code == 200
+    assert (
+        client.post(
+            f"{P}/campaigns/{camp['uuid']}/exclusions",
+            headers=admin_headers,
+            json={"phone": "9829012342", "label": "Tamper"},
+        ).status_code
+        == 409
+    )
+    assert client.delete(f"{P}/exclusions/{excl_uuid}", headers=admin_headers).status_code == 409
+
+
+def test_history_slug_isolation_draw_order_claimed_at_and_entries_pagination(client, admin_headers):
+    camp = _create_campaign(client, admin_headers, name="Draw Order & Pagination")
+    # Rank 1 revealed LAST (draw_order=2), Rank 2 revealed FIRST (draw_order=1)
+    assert (
+        client.post(
+            f"{P}/campaigns/{camp['uuid']}/prizes",
+            headers=admin_headers,
+            json={"rank": 1, "title": "Grand Prize", "value": 5000, "draw_order": 2},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"{P}/campaigns/{camp['uuid']}/prizes",
+            headers=admin_headers,
+            json={"rank": 2, "title": "Runner-Up", "value": 1000, "draw_order": 1},
+        ).status_code
+        == 201
+    )
+    for phone in ("9829020001", "9829020002", "9829020003"):
+        assert (
+            client.post(
+                f"{P}/entries",
+                headers=admin_headers,
+                json={"phone": phone, "fuel_type": "PETROL", "amount": 200, "campaign_uuid": camp["uuid"]},
+            ).status_code
+            == 201
+        )
+
+    # Paginated entries endpoint + entries_total in stats
+    stats = client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=admin_headers).json()
+    assert stats["entries_total"] == 3
+    page = client.get(
+        f"{P}/campaigns/{camp['uuid']}/entries",
+        headers=admin_headers,
+        params={"offset": 1, "limit": 2},
+    ).json()
+    assert page["total"] == 3
+    assert len(page["entries"]) == 2
+
+    # Draw & finalize -> public winner reveal respects draw_order (#2 first, #1 last)
+    draw = client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers).json()
+    assert client.post(f"{P}/campaigns/{camp['uuid']}/finalize", headers=admin_headers).status_code == 200
+    pub = client.get(f"{P}/public/current", params={"slug": camp["slug"]}).json()
+    assert [w["rank"] for w in pub["winners"]] == [2, 1]
+
+    # Resetting claimed -> pending clears claimed_at
+    w_uuid = draw["winners"][0]["uuid"]
+    c1 = client.patch(
+        f"{P}/winners/{w_uuid}",
+        headers=admin_headers,
+        json={"claim_status": "claimed", "claim_notes": "ID checked"},
+    ).json()
+    assert c1["claimed_at"] is not None
+    c2 = client.patch(
+        f"{P}/winners/{w_uuid}",
+        headers=admin_headers,
+        json={"claim_status": "pending", "claim_notes": "Reverted"},
+    ).json()
+    assert c2["claimed_at"] is None
+
+    # Invalid slug in public history returns empty list (never leaks other pumps)
+    assert client.get(f"{P}/public/history", params={"slug": "no-such-draw"}).json() == {"draws": []}
+
+
+def test_rate_limit_prefers_proxy_headers_and_validates_ip(client, admin_headers):
+    from app.api.v1.routes import lucky_draw as ld
+
+    ld._lookup_hits.clear()
+    camp = _create_campaign(client, admin_headers)
+    # Spoofing X-Forwarded-For cannot bypass CF-Connecting-IP when set
+    for i in range(20):
+        r = client.post(
+            f"{P}/public/lookup",
+            headers={"CF-Connecting-IP": "203.0.113.9", "X-Forwarded-For": f"10.0.0.{i}"},
+            json={"phone": "9829088889", "slug": camp["slug"]},
+        )
+        assert r.status_code == 200
+    blocked = client.post(
+        f"{P}/public/lookup",
+        headers={"CF-Connecting-IP": "203.0.113.9", "X-Forwarded-For": "10.0.0.99"},
+        json={"phone": "9829088889", "slug": camp["slug"]},
+    )
+    assert blocked.status_code == 429
+    ld._lookup_hits.clear()

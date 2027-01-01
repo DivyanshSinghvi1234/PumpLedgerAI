@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -277,6 +277,17 @@ class CreateEntryInput(BaseModel):
     campaign_uuid: str | None = None
 
 
+def _validate_http_url(val: str | None) -> str | None:
+    if val is None:
+        return None
+    cleaned = val.strip()
+    if not cleaned:
+        return None
+    if not re.match(r"^https?://", cleaned, re.IGNORECASE):
+        raise ValueError("URL must start with https:// or http://.")
+    return cleaned
+
+
 class CampaignCreateInput(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     slug: str | None = Field(None, max_length=80)
@@ -290,6 +301,11 @@ class CampaignCreateInput(BaseModel):
     daily_fill_cap_per_phone: int = Field(default=0, ge=0, le=50)
     whatsapp_channel_url: str | None = Field(None, max_length=500)
     rules_text: str | None = None
+
+    @field_validator("whatsapp_channel_url")
+    @classmethod
+    def _check_whatsapp_url(cls, v: str | None) -> str | None:
+        return _validate_http_url(v)
 
 
 class CampaignUpdateInput(BaseModel):
@@ -305,6 +321,11 @@ class CampaignUpdateInput(BaseModel):
     whatsapp_channel_url: str | None = Field(None, max_length=500)
     rules_text: str | None = None
     status: Literal["active", "frozen"] | None = None
+
+    @field_validator("whatsapp_channel_url")
+    @classmethod
+    def _check_whatsapp_url(cls, v: str | None) -> str | None:
+        return _validate_http_url(v)
 
 
 class PrizeInput(BaseModel):
@@ -377,7 +398,13 @@ def get_public_campaign(
         else []
     )
     prize_map = {p.id: p for p in prizes}
-    winners.sort(key=lambda w: (prize_map[w.prize_id].rank if w.prize_id in prize_map else 9999, w.id))
+    winners.sort(
+        key=lambda w: (
+            prize_map[w.prize_id].draw_order if w.prize_id in prize_map else 9999,
+            prize_map[w.prize_id].rank if w.prize_id in prize_map else 9999,
+            w.id,
+        )
+    )
 
     return {
         "campaign": {
@@ -433,14 +460,17 @@ def get_public_history(
     db: Session = Depends(get_db),
 ):
     current = _resolve_public_campaign(db, slug)
+    if current is None:
+        return {"draws": []}
     stmt = (
         select(DrawCampaign)
-        .where(DrawCampaign.status == "completed")
+        .where(
+            DrawCampaign.status == "completed",
+            DrawCampaign.pump_id == current.pump_id,
+        )
         .order_by(DrawCampaign.drawn_at.desc(), DrawCampaign.id.desc())
         .limit(limit)
     )
-    if current is not None:
-        stmt = stmt.where(DrawCampaign.pump_id == current.pump_id)
 
     completed = list(db.scalars(stmt).all())
     if not completed:
@@ -470,7 +500,11 @@ def get_public_history(
         p_map = prizes_by_camp.get(c.id, {})
         camp_winners = sorted(
             winners_by_camp.get(c.id, []),
-            key=lambda w: (p_map[w.prize_id].rank if w.prize_id in p_map else 9999, w.id),
+            key=lambda w: (
+                p_map[w.prize_id].draw_order if w.prize_id in p_map else 9999,
+                p_map[w.prize_id].rank if w.prize_id in p_map else 9999,
+                w.id,
+            ),
         )
         draws.append(
             {
@@ -818,30 +852,36 @@ def create_entry(
             detail=f"Not eligible: minimum ₹{threshold:.0f} required for 1 {data.fuel_type.title()} coupon.",
         )
 
+    # Lock campaign row before daily-cap check and coupon numbering (prevents TOCTOU race on Postgres).
+    locked_campaign = db.scalar(
+        select(DrawCampaign)
+        .where(DrawCampaign.id == campaign.id)
+        .with_for_update()
+    ) or campaign
+    if locked_campaign.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Entries are closed for this campaign.",
+        )
+
     # Daily fill cap check (IST day boundaries).
-    if campaign.daily_fill_cap_per_phone > 0:
+    if locked_campaign.daily_fill_cap_per_phone > 0:
         day_start, day_end = _ist_day_bounds_utc()
         today_count = db.scalar(
             select(func.count(DrawEntry.id)).where(
-                DrawEntry.campaign_id == campaign.id,
+                DrawEntry.campaign_id == locked_campaign.id,
                 DrawEntry.phone == phone,
                 DrawEntry.voided.is_(False),
                 DrawEntry.created_at >= day_start,
                 DrawEntry.created_at < day_end,
             )
         ) or 0
-        if today_count >= campaign.daily_fill_cap_per_phone:
+        if today_count >= locked_campaign.daily_fill_cap_per_phone:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Daily limit reached ({campaign.daily_fill_cap_per_phone} fills/day for this phone).",
+                detail=f"Daily limit reached ({locked_campaign.daily_fill_cap_per_phone} fills/day for this phone).",
             )
 
-    # Lock campaign row on PostgreSQL for collision-free sequential numbering.
-    locked_campaign = db.scalar(
-        select(DrawCampaign)
-        .where(DrawCampaign.id == campaign.id)
-        .with_for_update()
-    ) or campaign
     start_no = locked_campaign.next_coupon_no
     end_no = start_no + coupon_count - 1
     locked_campaign.next_coupon_no = end_no + 1
@@ -980,6 +1020,8 @@ def update_campaign(
         if field in ("whatsapp_channel_url", "rules_text", "name") and isinstance(val, str):
             val = val.strip() or None if field != "name" else val.strip()
         setattr(campaign, field, val)
+    if updates.get("status") == "active":
+        campaign.pool_hash = None
 
     db.commit()
     db.refresh(campaign)
@@ -1048,7 +1090,13 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
         ).all()
     )
     prize_map = {p.id: p for p in prizes}
-    winners.sort(key=lambda w: (prize_map[w.prize_id].rank if w.prize_id in prize_map else 9999, w.id))
+    winners.sort(
+        key=lambda w: (
+            prize_map[w.prize_id].draw_order if w.prize_id in prize_map else 9999,
+            prize_map[w.prize_id].rank if w.prize_id in prize_map else 9999,
+            w.id,
+        )
+    )
 
     day_start, day_end = _ist_day_bounds_utc()
     petrol_amount = Decimal("0.00")
@@ -1195,6 +1243,7 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
             {"uuid": x.uuid, "phone": x.phone, "label": x.label}
             for x in exclusions
         ],
+        "entries_total": len(all_entries),
         "entries": [
             {
                 "uuid": e.uuid,
@@ -1211,6 +1260,53 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
                 "created_at": _iso_utc(e.created_at),
             }
             for e in all_entries[:200]
+        ],
+    }
+
+
+@router.get(
+    "/campaigns/{campaign_uuid}/entries",
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def list_campaign_entries(
+    campaign_uuid: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    _require_pump_id()
+    campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
+    total = db.scalar(
+        select(func.count(DrawEntry.id)).where(DrawEntry.campaign_id == campaign.id)
+    ) or 0
+    rows = list(
+        db.scalars(
+            select(DrawEntry)
+            .where(DrawEntry.campaign_id == campaign.id)
+            .order_by(DrawEntry.id.desc())
+            .offset(offset)
+            .limit(limit)
+        ).all()
+    )
+    return {
+        "total": total,
+        "offset": offset,
+        "entries": [
+            {
+                "uuid": e.uuid,
+                "phone": e.phone,
+                "name": e.name,
+                "fuel_type": e.fuel_type,
+                "amount": float(e.amount),
+                "litres": float(e.litres) if e.litres is not None else None,
+                "coupon_count": e.coupon_count,
+                "coupon_range": format_range(e.start_no, e.end_no),
+                "entered_by_name": e.entered_by_name,
+                "voided": e.voided,
+                "void_reason": e.void_reason,
+                "created_at": _iso_utc(e.created_at),
+            }
+            for e in rows
         ],
     }
 
@@ -1557,6 +1653,11 @@ def add_exclusion(
 ):
     pump_id = _require_pump_id()
     campaign = _get_campaign_by_uuid_or_404(db, campaign_uuid)
+    if campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot modify exclusions while draw is in review or completed.",
+        )
     phone = normalize_phone(data.phone)
     exists = db.scalar(
         select(DrawExcludedPhone.id).where(
@@ -1590,6 +1691,12 @@ def delete_exclusion(exclusion_uuid: str, db: Session = Depends(get_db)):
     )
     if not excl:
         raise HTTPException(status_code=404, detail="Exclusion not found.")
+    campaign = db.scalar(select(DrawCampaign).where(DrawCampaign.id == excl.campaign_id))
+    if campaign and campaign.status in ("review", "completed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot modify exclusions while draw is in review or completed.",
+        )
     db.delete(excl)
     db.commit()
 
@@ -1658,8 +1765,7 @@ def run_lucky_draw(campaign_uuid: str, db: Session = Depends(get_db)):
         )
 
     # Freeze snapshot hash for audit/public proof.
-    if not campaign.pool_hash:
-        campaign.pool_hash = _compute_pool_hash(eligible, excluded)
+    campaign.pool_hash = _compute_pool_hash(eligible, excluded)
 
     # Map each phone to its coupon ranges & latest non-empty name.
     phone_entries: dict[str, list[DrawEntry]] = defaultdict(list)
@@ -1881,6 +1987,8 @@ def update_winner_claim(
     winner.claim_notes = (data.claim_notes or "").strip() or None
     if data.claim_status == "claimed" and winner.claimed_at is None:
         winner.claimed_at = datetime.now(timezone.utc)
+    elif data.claim_status != "claimed":
+        winner.claimed_at = None
     db.commit()
     return {
         "uuid": winner.uuid,

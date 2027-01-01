@@ -34,6 +34,7 @@ import {
   deleteWinnerPhoto,
   downloadAllCustomersCsv,
   fetchCampaigns,
+  fetchCampaignEntries,
   fetchCampaignStats,
   fetchPrizePresets,
   finalizeCampaignDraw,
@@ -82,6 +83,8 @@ export default function LuckyDrawAdminPage() {
   const [campaigns, setCampaigns] = useState<DrawCampaign[]>([]);
   const [selectedUuid, setSelectedUuid] = useState<string>("");
   const [stats, setStats] = useState<CampaignStats | null>(null);
+  const [extraEntries, setExtraEntries] = useState<CampaignStats["entries"]>([]);
+  const [loadingMoreEntries, setLoadingMoreEntries] = useState(false);
   const [tab, setTab] = useState<TabKey>("overview");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -152,6 +155,7 @@ export default function LuckyDrawAdminPage() {
         const s = await fetchCampaignStats(nextUuid);
         if (reqId !== reqIdRef.current) return;
         setStats(s);
+        setExtraEntries([]);
         setSettingsForm({
           name: s.campaign.name,
           petrol_per_coupon: String(s.campaign.petrol_per_coupon),
@@ -1287,8 +1291,18 @@ export default function LuckyDrawAdminPage() {
             </div>
           )}
 
-          {stats && tab === "entries" && (
-            <div className="rounded-2xl border border-[#D1D5DB] bg-white p-4 overflow-x-auto">
+          {stats && tab === "entries" && (() => {
+            const visibleEntries = [...stats.entries, ...extraEntries];
+            const totalEntries = stats.entries_total ?? visibleEntries.length;
+            const hasMore = visibleEntries.length < totalEntries;
+            return (
+            <div className="rounded-2xl border border-[#D1D5DB] bg-white p-4 space-y-3 overflow-x-auto">
+              <div className="flex items-center justify-between text-xs text-[#4B5563]">
+                <span>
+                  Showing <strong className="text-[#111827]">{visibleEntries.length}</strong> of{" "}
+                  <strong className="text-[#111827]">{totalEntries}</strong> entries
+                </span>
+              </div>
               <table className="w-full text-xs text-left">
                 <thead className="text-[#4B5563] uppercase border-b border-[#E5E7EB]">
                   <tr>
@@ -1302,7 +1316,7 @@ export default function LuckyDrawAdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F3F4F6]">
-                  {stats.entries.map((e) => (
+                  {visibleEntries.map((e) => (
                     <tr key={e.uuid} className={e.voided ? "opacity-50 line-through" : ""}>
                       <td className="py-2 pr-3 font-mono">
                         {e.phone}
@@ -1344,8 +1358,35 @@ export default function LuckyDrawAdminPage() {
                   ))}
                 </tbody>
               </table>
+              {hasMore && (
+                <button
+                  type="button"
+                  disabled={loadingMoreEntries}
+                  onClick={async () => {
+                    setLoadingMoreEntries(true);
+                    try {
+                      const page = await fetchCampaignEntries(
+                        stats.campaign.uuid,
+                        visibleEntries.length,
+                        200
+                      );
+                      setExtraEntries((prev) => [...prev, ...page.entries]);
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.detail || "Could not load more entries.");
+                    } finally {
+                      setLoadingMoreEntries(false);
+                    }
+                  }}
+                  className="w-full h-10 rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] hover:bg-[#F3F4F6] text-xs font-bold text-[#111827] cursor-pointer disabled:opacity-50"
+                >
+                  {loadingMoreEntries
+                    ? "Loading..."
+                    : `Load more entries (${totalEntries - visibleEntries.length} remaining)`}
+                </button>
+              )}
             </div>
-          )}
+            );
+          })()}
 
           {stats && tab === "prizes" && (() => {
             const isLocked = stats.campaign.status === "review" || stats.campaign.status === "completed";

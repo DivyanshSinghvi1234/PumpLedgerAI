@@ -114,6 +114,7 @@ def upgrade() -> None:
         sa.Column("winning_coupon_no", sa.Integer(), nullable=False),
         sa.Column("claim_status", sa.String(length=20), nullable=False, server_default="pending"),
         sa.Column("claim_notes", sa.String(length=255), nullable=True),
+        sa.Column("photo_url", sa.String(length=1000), nullable=True),
         sa.Column("drawn_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("claimed_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(["pump_id"], ["pumps.id"], ondelete="CASCADE"),

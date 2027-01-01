@@ -188,6 +188,7 @@ export interface CampaignStats {
   prizes: DrawPrize[];
   winners: AdminWinner[];
   exclusions: { uuid: string; phone: string; label: string | null }[];
+  entries_total?: number;
   entries: DrawEntryRow[];
 }
 
@@ -295,6 +296,18 @@ export async function deleteCampaign(uuid: string) {
 
 export async function fetchCampaignStats(uuid: string): Promise<CampaignStats> {
   const { data } = await api.get<CampaignStats>(`/v1/lucky-draw/campaigns/${uuid}/stats`);
+  return data;
+}
+
+export async function fetchCampaignEntries(
+  uuid: string,
+  offset = 0,
+  limit = 200
+): Promise<{ total: number; offset: number; entries: DrawEntryRow[] }> {
+  const { data } = await api.get<{ total: number; offset: number; entries: DrawEntryRow[] }>(
+    `/v1/lucky-draw/campaigns/${uuid}/entries`,
+    { params: { offset, limit } }
+  );
   return data;
 }
 

@@ -1,18 +1,38 @@
 from __future__ import annotations
 
+import ipaddress
 import time
 from collections import defaultdict
 
 from fastapi import HTTPException, Request, status
 
 
+def _valid_ip(candidate: str | None) -> str | None:
+    if not candidate:
+        return None
+    raw = candidate.strip()
+    try:
+        return str(ipaddress.ip_address(raw))
+    except ValueError:
+        return None
+
+
 def client_ip(request: Request) -> str:
-    """Return real client IP behind Render/Cloudflare proxies when present."""
+    """Return validated client IP behind Cloudflare/Render proxies when present.
+
+    ponytail: prefers proxy-set CF-Connecting-IP / X-Real-IP, then leftmost valid
+    X-Forwarded-For hop. True spoof-proof/multi-worker throttling belongs at the
+    edge (Cloudflare/Render rate limiting) or Redis.
+    """
+    for header in ("cf-connecting-ip", "x-real-ip"):
+        ip = _valid_ip(request.headers.get(header))
+        if ip:
+            return ip
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
+        ip = _valid_ip(forwarded.split(",")[0])
+        if ip:
+            return ip
     return request.client.host if request.client else "unknown"
 
 

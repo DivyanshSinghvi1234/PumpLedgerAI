@@ -414,6 +414,15 @@ export default function PublicLuckyDrawPage() {
           50% { transform: scale(1.12); }
           100% { transform: scale(1); }
         }
+        @media print {
+          body * { visibility: hidden; }
+          #digital-coupon-slip, #digital-coupon-slip * { visibility: visible; }
+          #digital-coupon-slip {
+            position: fixed; left: 0; top: 0; width: 100%; max-width: 100%;
+            box-shadow: none !important;
+          }
+          .no-print-slip { display: none !important; }
+        }
       `}</style>
 
       {/* Top Hero */}
@@ -1163,7 +1172,10 @@ export default function PublicLuckyDrawPage() {
         {/* Printable Digital Coupon Slip Modal */}
         {activeSlip && lookupResult && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-dashed border-[#0F2744] overflow-hidden shadow-xl">
+            <div
+              id="digital-coupon-slip"
+              className="w-full max-w-sm rounded-2xl bg-white border-2 border-dashed border-[#0F2744] overflow-hidden shadow-xl"
+            >
               <div className="bg-[#0F2744] text-white px-5 py-4 flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-mono uppercase tracking-widest text-amber-300">
@@ -1176,7 +1188,7 @@ export default function PublicLuckyDrawPage() {
                 <button
                   type="button"
                   onClick={() => setActiveSlip(null)}
-                  className="p-1 rounded-lg hover:bg-white/15 cursor-pointer"
+                  className="no-print-slip p-1 rounded-lg hover:bg-white/15 cursor-pointer"
                   aria-label="Close slip"
                 >
                   <X size={18} />
@@ -1234,7 +1246,7 @@ export default function PublicLuckyDrawPage() {
                 <p className="text-[10px] text-center text-[#6B7280] pt-1">
                   100% Free Coupon · No extra charge over RSP · Phone verification required at prize handover.
                 </p>
-                <div className="flex gap-2 pt-1">
+                <div className="no-print-slip flex gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => window.print()}
