@@ -578,10 +578,12 @@ export default function RegisterPage() {
       if (interimVal) has6am = true;
 
       let netStr = local?.net ?? "";
-      if (!local?.net && closeStr !== "") {
+      if (closeStr !== "" && !Number.isNaN(Number(closeStr))) {
         const o = Number(openStr) || 0;
         const c = Number(closeStr);
-        netStr = fmtTrim(c - o - (Number(testStr) || 0));
+        netStr = fmtTrim(c - o);
+      } else if (netStr.startsWith("-")) {
+        netStr = netStr.replace(/^-+/, "");
       }
 
       next[item.nozzle_uuid] = {
@@ -659,23 +661,22 @@ export default function RegisterPage() {
         interim6am: "",
         testing: "0",
       };
-      const nextItem: NozzleDraftItem = { ...cur, [field]: value };
-      const o = Number(field === "opening" ? value : cur.opening) || 0;
-      const t = Number(cur.testing) || 0;
+      const sanitizedValue = field === "net" ? value.replace(/^-+/, "") : value;
+      const nextItem: NozzleDraftItem = { ...cur, [field]: sanitizedValue };
+      const o = Number(field === "opening" ? sanitizedValue : cur.opening) || 0;
 
       if (field === "opening" || field === "closing") {
-        const cStr = field === "closing" ? value : cur.closing;
+        const cStr = field === "closing" ? sanitizedValue : cur.closing;
         if (cStr !== "" && !Number.isNaN(Number(cStr))) {
           const c = Number(cStr);
-          nextItem.net = fmtTrim(c - o - t);
-        } else if (field === "closing" && value === "") {
+          nextItem.net = fmtTrim(c - o);
+        } else if (field === "closing" && sanitizedValue === "") {
           nextItem.net = "";
         }
       } else if (field === "net") {
-        if (value !== "" && !Number.isNaN(Number(value))) {
-          const netVal = Number(value);
-          const computedClose = o + netVal + t;
-          nextItem.closing = fmtTrim(computedClose);
+        if (sanitizedValue !== "" && !Number.isNaN(Number(sanitizedValue))) {
+          const netVal = Number(sanitizedValue);
+          nextItem.closing = fmtTrim(o + netVal);
         } else {
           nextItem.closing = "";
         }
@@ -690,7 +691,7 @@ export default function RegisterPage() {
   const saveReadingsMutation = useMutation({
     mutationFn: async () => {
       if (!nozzleData?.items) return;
-      const readings = nozzleData.items
+      const prepared = nozzleData.items
         .map((item) => {
           const d = nozzleDrafts[item.nozzle_uuid];
           const openNum = d?.opening !== "" && d?.opening !== undefined ? Number(d.opening) : Number(item.opening_reading) || 0;
@@ -700,13 +701,13 @@ export default function RegisterPage() {
               ? Number(d.closing)
               : null;
 
-          // If user typed Net without Closing, auto-compute Closing from Opening + Net + Testing
+          // If user typed Net without Closing, auto-compute Closing from Opening + Net (gross meter sale)
           if (closingNum === null && d?.net !== "" && d?.net !== undefined && !Number.isNaN(Number(d.net))) {
             const netTyped = Number(d.net);
             if (netTyped < 0) {
               throw new Error(`Net litres cannot be negative for ${item.nozzle_name}.`);
             }
-            closingNum = openNum + netTyped + testNum;
+            closingNum = openNum + netTyped;
           }
 
           if (closingNum === null) return null;
@@ -719,11 +720,6 @@ export default function RegisterPage() {
           if (testNum < 0) {
             throw new Error(`Testing litres cannot be negative for ${item.nozzle_name}.`);
           }
-          if (testNum > closingNum - openNum) {
-            throw new Error(
-              `Testing litres (${testNum} L) exceed gross meter litres for ${item.nozzle_name}.`
-            );
-          }
 
           const interimNum =
             rateChanged6am && d?.interim6am !== "" && d?.interim6am !== undefined && !Number.isNaN(Number(d.interim6am))
@@ -731,19 +727,47 @@ export default function RegisterPage() {
               : null;
 
           return {
+            fuel_key: normalizeFuelType(item.fuel_type),
+            gross: closingNum - openNum,
+            draft_testing: testNum,
             nozzle_uuid: item.nozzle_uuid,
             opening_reading: openNum,
             closing_reading: closingNum,
             interim_6am_reading: interimNum,
-            testing_liters: testNum,
+            testing_liters: 0,
             return_testing_to_storage: true,
           };
         })
         .filter((r): r is NonNullable<typeof r> => r !== null);
 
-      if (readings.length === 0) {
+      if (prepared.length === 0) {
         throw new Error("Enter closing reading or net liters for at least one nozzle.");
       }
+
+      // Allocate each fuel's total testing across its nozzles with available gross sales
+      // so the paper register never subtracts testing from an individual nozzle cell.
+      for (const fuelKey of ["DIESEL", "PETROL", "SPEED"] as const) {
+        const fuelRows = prepared.filter((r) => r.fuel_key === fuelKey);
+        const totalTest = (nozzleData.items ?? []).reduce((sum, item) => {
+          if (normalizeFuelType(item.fuel_type) !== fuelKey) return sum;
+          const d = nozzleDrafts[item.nozzle_uuid];
+          return sum + Math.max(0, Number(d?.testing ?? item.testing ?? 0) || 0);
+        }, 0);
+        let remaining = totalTest;
+        for (const r of [...fuelRows].sort((a, b) => b.gross - a.gross)) {
+          const take = Math.min(r.gross, remaining);
+          r.testing_liters = Number(take.toFixed(3));
+          remaining = Math.max(0, remaining - take);
+        }
+        if (remaining > 0.001) {
+          const totalGross = fuelRows.reduce((s, r) => s + r.gross, 0);
+          throw new Error(
+            `Total ${fuelKey} testing (${totalTest} L) exceeds total meter sales (${totalGross.toFixed(2)} L).`
+          );
+        }
+      }
+
+      const readings = prepared.map(({ fuel_key: _fk, gross: _g, draft_testing: _dt, ...payload }) => payload);
       return inventoryService.postBulkReadings({
         reading_date: date,
         readings,
@@ -1197,13 +1221,7 @@ export default function RegisterPage() {
             testing: "0",
           };
           const updatedTest = item.nozzle_uuid === matchNozzle.nozzle_uuid ? String(nozzleTest) : "0";
-          let nextNet = cur.net;
-          if (cur.closing !== "" && !Number.isNaN(Number(cur.closing))) {
-            const o = Number(cur.opening) || 0;
-            const c = Number(cur.closing);
-            nextNet = fmtTrim(c - o - Number(updatedTest));
-          }
-          next[item.nozzle_uuid] = { ...cur, testing: updatedTest, net: nextNet };
+          next[item.nozzle_uuid] = { ...cur, testing: updatedTest };
         }
       }
       persistNozzleDrafts(next);
@@ -1710,11 +1728,11 @@ export default function RegisterPage() {
         closeNum != null
           ? closeNum - openNum
           : draftItem?.net !== undefined && draftItem.net !== "" && !Number.isNaN(Number(draftItem.net))
-            ? Number(draftItem.net) + testingNum
+            ? Number(draftItem.net)
             : 0;
-      const netVol = closeNum != null ? rawSales - testingNum : Math.max(0, rawSales - testingNum);
+      const netVol = rawSales;
       const netStr =
-        draftItem?.net ?? (closeNum != null ? fmtTrim(netVol) : "");
+        draftItem?.net ?? (closeNum != null ? fmtTrim(rawSales) : "");
 
       return {
         idx,
