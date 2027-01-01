@@ -39,6 +39,7 @@ export default function DrawEntryPage() {
   // Form state
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
+  const [vehicleNo, setVehicleNo] = useState("");
   const [fuelType, setFuelType] = useState<"PETROL" | "DIESEL">("PETROL");
   const [inputMode, setInputMode] = useState<"amount" | "litres">("amount");
   const [amount, setAmount] = useState("");
@@ -147,6 +148,7 @@ export default function DrawEntryPage() {
           ? {
               phone,
               name: name.trim() || undefined,
+              vehicle_no: vehicleNo.trim().toUpperCase() || undefined,
               fuel_type: fuelType,
               amount: Number(amount),
               campaign_uuid: campaign.uuid,
@@ -154,6 +156,7 @@ export default function DrawEntryPage() {
           : {
               phone,
               name: name.trim() || undefined,
+              vehicle_no: vehicleNo.trim().toUpperCase() || undefined,
               fuel_type: fuelType,
               litres: Number(litres),
               rate_per_litre: Number(rate),
@@ -169,6 +172,7 @@ export default function DrawEntryPage() {
       });
       setPhone("");
       setName("");
+      setVehicleNo("");
       setAmount("");
       setLitres("");
       setShowSuggest(false);
@@ -365,6 +369,21 @@ export default function DrawEntryPage() {
                 />
               </div>
 
+              {/* Optional Vehicle No. (last 4 digits or full) */}
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase tracking-wider text-[#4B5563]">
+                  Vehicle No. / Last 4 Digits (Optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={vehicleNo}
+                  onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
+                  placeholder="e.g. 4521 or RJ14AB4521"
+                  className="w-full h-11 rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] px-4 text-sm font-mono uppercase outline-none focus:border-[#C2410C] focus:ring-2 focus:ring-[#C2410C]/15"
+                />
+              </div>
+
               {/* Petrol / Diesel Toggle */}
               <div className="grid grid-cols-2 gap-2.5">
                 {(["PETROL", "DIESEL"] as const).map((ft) => {
@@ -548,6 +567,7 @@ export default function DrawEntryPage() {
                         </p>
                         <p className="text-[#4B5563]">
                           {r.fuel_type} · ₹{r.amount.toFixed(0)} · {r.coupon_range}
+                          {r.vehicle_no ? ` · Veh: ${r.vehicle_no}` : ""}
                         </p>
                       </div>
                       <span className="shrink-0 rounded-md bg-[#FFF7ED] text-[#C2410C] font-bold px-2 py-1">

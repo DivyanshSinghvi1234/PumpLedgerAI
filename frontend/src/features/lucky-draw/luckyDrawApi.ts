@@ -125,6 +125,7 @@ export interface DrawEntryRow {
   uuid: string;
   phone: string;
   name: string | null;
+  vehicle_no?: string | null;
   fuel_type: "PETROL" | "DIESEL";
   amount: number;
   litres: number | null;
@@ -155,6 +156,7 @@ export interface AdminWinner {
   entry_fuel_type?: string | null;
   entry_amount?: number | null;
   entry_slip_no?: string | null;
+  entry_vehicle_no?: string | null;
 }
 
 export interface CampaignStats {
@@ -235,6 +237,7 @@ export async function fetchCustomerSuggestions(
 export async function createDrawEntry(payload: {
   phone: string;
   name?: string;
+  vehicle_no?: string;
   fuel_type: "PETROL" | "DIESEL";
   amount?: number;
   litres?: number;
@@ -246,6 +249,7 @@ export async function createDrawEntry(payload: {
     uuid: string;
     phone: string;
     name: string | null;
+    vehicle_no: string | null;
     fuel_type: string;
     amount: number;
     coupon_count: number;

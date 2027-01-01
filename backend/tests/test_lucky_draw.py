@@ -848,3 +848,51 @@ def test_rate_limit_prefers_proxy_headers_and_validates_ip(client, admin_headers
     )
     assert blocked.status_code == 429
     ld._lookup_hits.clear()
+
+
+def test_optional_vehicle_no_internal_only(client, admin_headers):
+    camp = _create_campaign(client, admin_headers, name="Vehicle Check Draw")
+    r1 = client.post(
+        f"{P}/entries",
+        headers=admin_headers,
+        json={
+            "phone": "9829030001",
+            "name": "Ravi",
+            "vehicle_no": "rj14ab 4521",
+            "fuel_type": "PETROL",
+            "amount": 200,
+            "campaign_uuid": camp["uuid"],
+        },
+    )
+    assert r1.status_code == 201, r1.text
+    assert r1.json()["vehicle_no"] == "RJ14AB 4521"
+
+    r2 = client.post(
+        f"{P}/entries",
+        headers=admin_headers,
+        json={
+            "phone": "9829030002",
+            "vehicle_no": " 7890 ",
+            "fuel_type": "DIESEL",
+            "amount": 1000,
+            "campaign_uuid": camp["uuid"],
+        },
+    )
+    assert r2.status_code == 201
+    assert r2.json()["vehicle_no"] == "7890"
+
+    # Recent + stats entries include vehicle_no
+    recent = client.get(f"{P}/entries/recent", headers=admin_headers, params={"campaign_uuid": camp["uuid"]}).json()
+    assert {e["vehicle_no"] for e in recent} == {"RJ14AB 4521", "7890"}
+
+    # Draw -> admin stats winner row includes entry_vehicle_no for CCTV check
+    client.post(f"{P}/campaigns/{camp['uuid']}/prizes", headers=admin_headers, json={"rank": 1, "title": "Cash", "value": 500})
+    client.post(f"{P}/campaigns/{camp['uuid']}/draw", headers=admin_headers)
+    stats = client.get(f"{P}/campaigns/{camp['uuid']}/stats", headers=admin_headers).json()
+    assert stats["winners"][0]["entry_vehicle_no"] in {"RJ14AB 4521", "7890"}
+    assert {e["vehicle_no"] for e in stats["entries"]} == {"RJ14AB 4521", "7890"}
+
+    # Public lookup does NOT leak vehicle_no
+    pub = client.post(f"{P}/public/lookup", json={"phone": "9829030001", "slug": camp["slug"]}).json()
+    assert "RJ14AB 4521" not in str(pub)
+    assert "vehicle_no" not in str(pub)

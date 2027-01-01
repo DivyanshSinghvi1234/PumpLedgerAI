@@ -59,6 +59,7 @@ def upgrade() -> None:
         sa.Column("campaign_id", sa.Integer(), nullable=False),
         sa.Column("phone", sa.String(length=15), nullable=False),
         sa.Column("name", sa.String(length=100), nullable=True),
+        sa.Column("vehicle_no", sa.String(length=20), nullable=True),
         sa.Column("fuel_type", sa.String(length=16), nullable=False),
         sa.Column("litres", sa.Numeric(10, 3), nullable=True),
         sa.Column("rate_per_litre", sa.Numeric(10, 2), nullable=True),

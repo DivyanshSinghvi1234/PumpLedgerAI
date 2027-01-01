@@ -228,6 +228,7 @@ def check_and_update_schema() -> None:
             ("day_closings", "cash_deposited_to_bank", "NUMERIC(12,2) NOT NULL DEFAULT 0.00"),
             ("day_closings", "synced_bank_txn_ids", "JSON"),
             ("draw_winners", "photo_url", "VARCHAR(1000)"),
+            ("draw_entries", "vehicle_no", "VARCHAR(20)"),
             ("users", "password_changed_at", "TIMESTAMP WITH TIME ZONE"),
             ("staff_daily_records", "sale_amount", "NUMERIC(12, 2)"),
         ):

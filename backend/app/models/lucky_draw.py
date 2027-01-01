@@ -78,6 +78,7 @@ class DrawEntry(Base, IDMixin, UUIDMixin, TimestampMixin, PumpScopedMixin):
     )
     phone: Mapped[str] = mapped_column(String(15), nullable=False, index=True)
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    vehicle_no: Mapped[str | None] = mapped_column(String(20), nullable=True)
     # "PETROL" | "DIESEL"
     fuel_type: Mapped[str] = mapped_column(String(16), nullable=False)
     litres: Mapped[Decimal | None] = mapped_column(Numeric(10, 3), nullable=True)

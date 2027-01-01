@@ -1054,6 +1054,7 @@ export default function LuckyDrawAdminPage() {
                               {w.entry_fuel_type && w.entry_amount != null && (
                                 <span className="block text-[#6B7280]">
                                   {w.entry_fuel_type} · ₹{w.entry_amount.toLocaleString("en-IN")}
+                                  {w.entry_vehicle_no ? ` · Veh: ${w.entry_vehicle_no}` : ""}
                                 </span>
                               )}
                             </td>
@@ -1307,6 +1308,7 @@ export default function LuckyDrawAdminPage() {
                 <thead className="text-[#4B5563] uppercase border-b border-[#E5E7EB]">
                   <tr>
                     <th className="py-2 pr-3">Phone / Name</th>
+                    <th className="py-2 pr-3">Vehicle</th>
                     <th className="py-2 pr-3">Fuel</th>
                     <th className="py-2 pr-3">Amount</th>
                     <th className="py-2 pr-3">Coupons</th>
@@ -1322,6 +1324,7 @@ export default function LuckyDrawAdminPage() {
                         {e.phone}
                         {e.name && <span className="block font-sans text-[#4B5563]">{e.name}</span>}
                       </td>
+                      <td className="py-2 pr-3 font-mono text-[#4B5563]">{e.vehicle_no || "-"}</td>
                       <td className="py-2 pr-3">{e.fuel_type}</td>
                       <td className="py-2 pr-3 font-mono">₹{e.amount.toFixed(0)}</td>
                       <td className="py-2 pr-3 font-mono font-semibold">

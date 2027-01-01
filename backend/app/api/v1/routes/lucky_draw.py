@@ -270,6 +270,7 @@ class PublicLookupInput(BaseModel):
 class CreateEntryInput(BaseModel):
     phone: str = Field(..., min_length=10, max_length=20)
     name: str | None = Field(None, max_length=100)
+    vehicle_no: str | None = Field(None, max_length=20)
     fuel_type: Literal["PETROL", "DIESEL"]
     amount: Decimal | None = Field(None, gt=0)
     litres: Decimal | None = Field(None, gt=0)
@@ -760,6 +761,7 @@ def list_recent_entries(
             "uuid": r.uuid,
             "phone": r.phone,
             "name": r.name,
+            "vehicle_no": r.vehicle_no,
             "fuel_type": r.fuel_type,
             "amount": float(r.amount),
             "litres": float(r.litres) if r.litres is not None else None,
@@ -852,16 +854,24 @@ def create_entry(
             detail=f"Not eligible: minimum ₹{threshold:.0f} required for 1 {data.fuel_type.title()} coupon.",
         )
 
-    # Lock campaign row before daily-cap check and coupon numbering (prevents TOCTOU race on Postgres).
+    # Lock campaign row and force-reload from DB before daily-cap check and coupon numbering
+    # so SQLAlchemy never returns stale cached next_coupon_no/status/cap on PostgreSQL.
     locked_campaign = db.scalar(
         select(DrawCampaign)
         .where(DrawCampaign.id == campaign.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     ) or campaign
     if locked_campaign.status != "active":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Entries are closed for this campaign.",
+        )
+    locked_cutoff = _as_utc(locked_campaign.entry_cutoff_at)
+    if locked_cutoff and datetime.now(timezone.utc) > locked_cutoff:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Entry cutoff time has passed for this campaign.",
         )
 
     # Daily fill cap check (IST day boundaries).
@@ -905,6 +915,7 @@ def create_entry(
         campaign_id=campaign.id,
         phone=phone,
         name=clean_name,
+        vehicle_no=(data.vehicle_no or "").strip().upper() or None,
         fuel_type=data.fuel_type,
         litres=litres,
         rate_per_litre=rate,
@@ -924,6 +935,7 @@ def create_entry(
         "uuid": entry.uuid,
         "phone": entry.phone,
         "name": entry.name,
+        "vehicle_no": entry.vehicle_no,
         "fuel_type": entry.fuel_type,
         "amount": float(entry.amount),
         "coupon_count": entry.coupon_count,
@@ -1190,6 +1202,7 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
                 "entry_fuel_type": src.fuel_type if src else None,
                 "entry_amount": float(src.amount) if src else None,
                 "entry_slip_no": f"SLIP-{src.id:04d}" if src else None,
+                "entry_vehicle_no": src.vehicle_no if src else None,
             }
         )
 
@@ -1249,6 +1262,7 @@ def get_campaign_stats(campaign_uuid: str, db: Session = Depends(get_db)):
                 "uuid": e.uuid,
                 "phone": e.phone,
                 "name": e.name,
+                "vehicle_no": e.vehicle_no,
                 "fuel_type": e.fuel_type,
                 "amount": float(e.amount),
                 "litres": float(e.litres) if e.litres is not None else None,
@@ -1296,6 +1310,7 @@ def list_campaign_entries(
                 "uuid": e.uuid,
                 "phone": e.phone,
                 "name": e.name,
+                "vehicle_no": e.vehicle_no,
                 "fuel_type": e.fuel_type,
                 "amount": float(e.amount),
                 "litres": float(e.litres) if e.litres is not None else None,
@@ -1735,6 +1750,7 @@ def run_lucky_draw(campaign_uuid: str, db: Session = Depends(get_db)):
         select(DrawCampaign)
         .where(DrawCampaign.uuid == campaign_uuid)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found.")
@@ -1838,7 +1854,10 @@ def reroll_winner(
 ):
     pump_id = _require_pump_id()
     winner = db.scalar(
-        select(DrawWinner).where(DrawWinner.uuid == winner_uuid).with_for_update()
+        select(DrawWinner)
+        .where(DrawWinner.uuid == winner_uuid)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if not winner:
         raise HTTPException(status_code=404, detail="Winner not found.")
@@ -1847,6 +1866,7 @@ def reroll_winner(
         select(DrawCampaign)
         .where(DrawCampaign.id == winner.campaign_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found.")
@@ -1943,6 +1963,7 @@ def finalize_campaign_draw(campaign_uuid: str, db: Session = Depends(get_db)):
         select(DrawCampaign)
         .where(DrawCampaign.uuid == campaign_uuid)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found.")
