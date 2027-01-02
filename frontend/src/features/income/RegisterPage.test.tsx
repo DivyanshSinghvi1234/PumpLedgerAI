@@ -66,6 +66,12 @@ vi.mock("@/features/admin/services/bankAccountService", () => ({
   },
 }));
 
+vi.mock("@/features/staff/services/staffService", () => ({
+  default: {
+    listEmployees: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 vi.mock("@/features/pipeline/services/pipelineService", () => ({
   pipelineService: {
     getSnapshot: vi.fn().mockResolvedValue({

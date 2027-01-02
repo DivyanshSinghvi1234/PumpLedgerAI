@@ -159,7 +159,11 @@ class IncomeService:
         else:
             income = self.repository.create(db, income)
 
-        if employee is not None and data.kind == IncomeKind.EXPENSE:
+        if (
+            employee is not None
+            and data.kind == IncomeKind.EXPENSE
+            and (data.category or "").strip().lower() != "fuel expense"
+        ):
             from app.services.staff_ledger_service import StaffLedgerService
 
             cat_or_desc = f"{data.category or ''} {data.description}".lower()

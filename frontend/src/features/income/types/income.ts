@@ -56,6 +56,10 @@ export interface Income {
 
   customer_name: string | null;
 
+  employee_uuid?: string | null;
+
+  employee_name?: string | null;
+
   created_at?: string | null;
 }
 
@@ -106,6 +110,8 @@ export interface CreateIncomeRequest {
   customer_uuid?: string | null;
 
   customer_name?: string | null;
+
+  employee_uuid?: string | null;
 }
 
 /** One fuel type's aggregated sales for the day: liters × rate = amount. */

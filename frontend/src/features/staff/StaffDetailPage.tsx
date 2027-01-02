@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { extractApiError } from "@/api/client";
-import { BankAccountSelect } from "@/components/common/BankAccountSelect";
+import BankAccountSelect from "@/components/common/BankAccountSelect";
 import bankAccountService from "@/features/admin/services/bankAccountService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";

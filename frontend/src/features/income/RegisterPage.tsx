@@ -43,6 +43,7 @@ import paymentService from "@/features/payments/services/paymentService";
 import incomeService from "@/features/income/services/incomeService";
 import dayClosingService from "@/features/day-closing/services/dayClosingService";
 import bankAccountService from "@/features/admin/services/bankAccountService";
+import staffService from "@/features/staff/services/staffService";
 import type { FuelType, PaymentMode as VoucherPaymentMode, Voucher } from "@/types/voucher";
 import VoucherDialog from "@/features/vouchers/components/VoucherDialog";
 import InvoiceImageDialog from "@/features/vouchers/components/InvoiceImageDialog";
@@ -70,6 +71,7 @@ type LeftEntryMode =
   | "CARD"
   | "BANK"
   | "BPCL"
+  | "FUEL_EXP"
   | "EXP_CASH"
   | "EXP_BANK"
   | "LEND_CASH";
@@ -123,6 +125,8 @@ export default function RegisterPage() {
     qty: "",
     amt: "",
   });
+  const [leftFuelExpEmpUuid, setLeftFuelExpEmpUuid] = useState("");
+  const [leftVehicle, setLeftVehicle] = useState("");
   const [newUpiAccName, setNewUpiAccName] = useState("");
   const [newUpiAccProvider, setNewUpiAccProvider] = useState("PHONEPE");
   const [newUpiAccId, setNewUpiAccId] = useState("");
@@ -556,6 +560,11 @@ export default function RegisterPage() {
     enabled: !isOperator,
   });
 
+  const { data: activeStaff = [] } = useQuery({
+    queryKey: ["employees", "active"],
+    queryFn: () => staffService.listEmployees("active"),
+  });
+
   const priceSchedulesQuery = useQuery({
     queryKey: ["priceSchedules"],
     queryFn: () => inventoryService.getPriceSchedules(),
@@ -889,11 +898,41 @@ export default function RegisterPage() {
   // Save Left Page entry (Voucher OR Expense OR Money Lended) and auto-advance sheet if full
   const saveLeftBookEntryMutation = useMutation({
     mutationFn: async () => {
+      const desc = leftParticulars.trim();
+      const activeFuelRate =
+        leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate;
+
+      if (leftMode === "FUEL_EXP") {
+        const typedQty = leftQty !== "" && !Number.isNaN(Number(leftQty)) && Number(leftQty) > 0 ? Number(leftQty) : 0;
+        const typedAmt = leftAmt !== "" && !Number.isNaN(Number(leftAmt)) && Number(leftAmt) > 0 ? Number(leftAmt) : 0;
+        if (typedQty <= 0 && typedAmt <= 0) {
+          throw new Error("Enter either litres (Qty) or amount (₹) for fuel expense.");
+        }
+        const qtyNum = typedQty > 0 ? typedQty : Number((typedAmt / activeFuelRate).toFixed(3));
+        const amtNum = typedAmt > 0 ? typedAmt : Number((typedQty * activeFuelRate).toFixed(2));
+        const rateNum = qtyNum > 0 ? Number((amtNum / qtyNum).toFixed(6)) : activeFuelRate;
+        const selectedEmp = activeStaff.find((s) => s.uuid === leftFuelExpEmpUuid);
+        const whoLabel = selectedEmp?.full_name || desc || "Owner";
+        const veh = leftVehicle.trim();
+        const fullDesc = `Fuel Exp — ${whoLabel}${veh ? ` (${veh})` : ""}`;
+        return incomeService.createIncome({
+          kind: "EXPENSE",
+          income_date: date,
+          description: fullDesc,
+          amount: amtNum,
+          category: "Fuel Expense",
+          payment_mode: "CASH",
+          fuel_type: leftFuel,
+          quantity_liters: qtyNum,
+          rate_per_liter: rateNum,
+          employee_uuid: selectedEmp?.uuid || null,
+        });
+      }
+
       const amt = Number(leftAmt);
       if (!amt || amt <= 0) {
         throw new Error("Enter a valid positive amount.");
       }
-      const desc = leftParticulars.trim();
 
       if (leftMode === "INC_CASH") {
         if (!desc) {
@@ -934,8 +973,6 @@ export default function RegisterPage() {
         throw new Error("Enter customer name for a Credit slip.");
       }
 
-      const activeFuelRate =
-        leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate;
       const qtyNum =
         leftQty !== "" && !Number.isNaN(Number(leftQty)) && Number(leftQty) > 0
           ? Number(leftQty)
@@ -992,6 +1029,7 @@ export default function RegisterPage() {
       }
       setLeftQty("");
       setLeftParticulars("");
+      setLeftVehicle("");
       setLeftCustomerUuid(null);
       setLeftCustomerSuggestOpen(false);
       setLeftAmt("");
@@ -1701,18 +1739,24 @@ export default function RegisterPage() {
         (item.category || "").toLowerCase() !== "cash adjustment" &&
         !(item.description || "").startsWith("Procurement of ")
     )
-    .map((item) => ({
-      uuid: item.uuid,
-      kind: "EXPENSE" as const,
-      typeLabel: Boolean(item.customer_uuid || item.category === "Customer Loan") ? "Loan" : "Exp",
-      quantity_liters: 0,
-      customer_name: item.customer_name
-        ? `${item.description} (${item.customer_name})`
-        : `${item.description} (${item.payment_mode})`,
-      amount: Number(item.amount ?? 0),
-      isLoan: Boolean(item.customer_uuid || item.category === "Customer Loan"),
-      createdAtMs: item.created_at ? new Date(item.created_at).getTime() : null,
-    }));
+    .map((item) => {
+      const isFuelExp = (item.category || "").toLowerCase() === "fuel expense";
+      const isLoan = Boolean(item.customer_uuid || item.category === "Customer Loan");
+      return {
+        uuid: item.uuid,
+        kind: "EXPENSE" as const,
+        typeLabel: isFuelExp ? "Fuel" : isLoan ? "Loan" : "Exp",
+        quantity_liters: Number(item.quantity_liters ?? 0),
+        customer_name: isFuelExp
+          ? `${item.description}${item.fuel_type ? ` [${item.fuel_type}]` : ""}`
+          : item.customer_name
+            ? `${item.description} (${item.customer_name})`
+            : `${item.description} (${item.payment_mode})`,
+        amount: Number(item.amount ?? 0),
+        isLoan,
+        createdAtMs: item.created_at ? new Date(item.created_at).getTime() : null,
+      };
+    });
 
   const realCashOtherIncomes = rawIncomesChrono
     .filter(
@@ -2732,12 +2776,13 @@ export default function RegisterPage() {
                         <option value="BANK">POS / Bank</option>
                         <option value="CARD">Card</option>
                         <option value="BPCL">BPCL Card</option>
+                        <option value="FUEL_EXP">Fuel Exp</option>
                         <option value="EXP_CASH">{t("Exp ₹")}</option>
                         <option value="EXP_BANK">{t("Exp Bk")}</option>
                         <option value="LEND_CASH">{t("Loan")}</option>
                       </select>
 
-                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "BANK" || leftMode === "CARD" || leftMode === "BPCL") ? (
+                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "BANK" || leftMode === "CARD" || leftMode === "BPCL" || leftMode === "FUEL_EXP") ? (
                         <select
                           value={leftFuel}
                           onChange={(e) => setLeftFuel(e.target.value as FuelType)}
@@ -2753,6 +2798,30 @@ export default function RegisterPage() {
                         </div>
                       )}
                     </div>
+
+                    {leftMode === "FUEL_EXP" && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={leftFuelExpEmpUuid}
+                          onChange={(e) => setLeftFuelExpEmpUuid(e.target.value)}
+                          className="h-10 rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-ink outline-none"
+                        >
+                          <option value="">Owner (Paid by us)</option>
+                          {activeStaff.map((s) => (
+                            <option key={`mfe-${s.uuid}`} value={s.uuid}>
+                              {s.full_name} ({s.role})
+                            </option>
+                          ))}
+                        </select>
+                        <Input
+                          type="text"
+                          value={leftVehicle}
+                          onChange={(e) => setLeftVehicle(e.target.value)}
+                          placeholder="Vehicle name / no. (opt)"
+                          className="h-10 text-xs"
+                        />
+                      </div>
+                    )}
 
                     {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
                       <select
@@ -3522,8 +3591,8 @@ export default function RegisterPage() {
                                 <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-[#A33A32]">
                                   {row.typeLabel}
                                 </div>
-                                <div className="text-center pr-1 border-r border-[#A33A32]/25 text-neutral-500 h-full flex items-center justify-center text-[11px]">
-                                  —
+                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 text-[#A33A32] h-full flex items-center justify-center text-[11px]">
+                                  {row.quantity_liters > 0 ? fmtTrim(row.quantity_liters) : "—"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate h-full flex items-center justify-between pr-1 min-w-0">
                                   <span className="pl-handwritten-red truncate">{row.customer_name}</span>
@@ -3563,6 +3632,7 @@ export default function RegisterPage() {
                                     <option value="BANK">POS / Bank</option>
                                     <option value="CARD">Card</option>
                                     <option value="BPCL">BPCL Card</option>
+                                    <option value="FUEL_EXP">Fuel Exp</option>
                                     <option value="EXP_CASH">Exp ₹</option>
                                     <option value="EXP_BANK">Exp Bk</option>
                                     <option value="LEND_CASH">Loan</option>
@@ -3663,7 +3733,8 @@ export default function RegisterPage() {
                                   leftMode === "UPI" ||
                                   leftMode === "BANK" ||
                                   leftMode === "CARD" ||
-                                  leftMode === "BPCL") && (
+                                  leftMode === "BPCL" ||
+                                  leftMode === "FUEL_EXP") && (
                                     <select
                                       value={leftFuel}
                                       onChange={(e) => setLeftFuel(e.target.value as FuelType)}
@@ -3674,6 +3745,30 @@ export default function RegisterPage() {
                                       <option value="SPEED">Speed</option>
                                     </select>
                                   )}
+
+                                {leftMode === "FUEL_EXP" && (
+                                  <>
+                                    <select
+                                      value={leftFuelExpEmpUuid}
+                                      onChange={(e) => setLeftFuelExpEmpUuid(e.target.value)}
+                                      className="h-7 sm:h-5 max-w-[160px] rounded border border-[#A33A32]/35 bg-white/85 px-1.5 text-[#A33A32] font-semibold outline-none"
+                                    >
+                                      <option value="">Owner</option>
+                                      {activeStaff.map((s) => (
+                                        <option key={`bfe-${s.uuid}`} value={s.uuid}>
+                                          {s.full_name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <input
+                                      type="text"
+                                      value={leftVehicle}
+                                      onChange={(e) => setLeftVehicle(e.target.value)}
+                                      placeholder="Vehicle name / no. (opt)"
+                                      className="h-7 sm:h-5 w-36 rounded border border-[#A33A32]/30 bg-white/85 px-1.5 text-[#A33A32] placeholder:text-[#A33A32]/45 outline-none"
+                                    />
+                                  </>
+                                )}
 
                                 {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
                                   <select
@@ -4723,13 +4818,14 @@ export default function RegisterPage() {
                     <option value="BANK">POS / Bank</option>
                     <option value="CARD">Card</option>
                     <option value="BPCL">BPCL Card</option>
+                    <option value="FUEL_EXP">Fuel Exp</option>
                     <option value="EXP_CASH">{t("Exp ₹")}</option>
                     <option value="EXP_BANK">{t("Exp Bk")}</option>
                     <option value="LEND_CASH">{t("Loan")}</option>
                   </select>
                 </label>
 
-                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "BANK" || leftMode === "CARD" || leftMode === "BPCL") && (
+                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "BANK" || leftMode === "CARD" || leftMode === "BPCL" || leftMode === "FUEL_EXP") && (
                   <label className="space-y-1">
                     <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
                     <select
@@ -4743,6 +4839,37 @@ export default function RegisterPage() {
                       <option value="SPEED">{t("Speed")}</option>
                     </select>
                   </label>
+                )}
+
+                {leftMode === "FUEL_EXP" && (
+                  <>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-ink-muted block">Owner / Staff</span>
+                      <select
+                        disabled={isLocked}
+                        value={leftFuelExpEmpUuid}
+                        onChange={(e) => setLeftFuelExpEmpUuid(e.target.value)}
+                        className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
+                      >
+                        <option value="">Owner (Paid by us)</option>
+                        {activeStaff.map((s) => (
+                          <option key={`ffe-${s.uuid}`} value={s.uuid}>
+                            {s.full_name} ({s.role})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] font-medium text-ink-muted block">Vehicle Name / No. (optional)</span>
+                      <Input
+                        disabled={isLocked}
+                        value={leftVehicle}
+                        onChange={(e) => setLeftVehicle(e.target.value)}
+                        placeholder="e.g. RJ27 AB 1234 / Splendor"
+                        className="h-9 text-xs"
+                      />
+                    </label>
+                  </>
                 )}
 
                 {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
