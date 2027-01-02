@@ -431,6 +431,8 @@ const staffService = {
     employeeUuid: string,
     data: {
       billing_month: string;
+      payment_date?: string;
+      amount_override?: number;
       payment_mode: string;
       bank_account_uuid?: string | null;
       deduct_outstanding: boolean;

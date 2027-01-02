@@ -739,14 +739,18 @@ class EmployeeService:
     ) -> StaffPayrollPayResponse:
         employee = self.get_by_uuid(db, employee_uuid)
         period_start, period_end = self._month_bounds(data.billing_month)
+        payout_date = data.payment_date or date.today()
 
-        base, _, _ = self._prorated_base_salary(db, employee, data.billing_month)
-        comm = (
-            data.commission_override
-            if data.commission_override is not None
-            else self._monthly_commission(db, employee, period_start, period_end)
-        )
-        gross_pay = base + comm
+        if data.amount_override is not None:
+            gross_pay = data.amount_override
+        else:
+            base, _, _ = self._prorated_base_salary(db, employee, data.billing_month)
+            comm = (
+                data.commission_override
+                if data.commission_override is not None
+                else self._monthly_commission(db, employee, period_start, period_end)
+            )
+            gross_pay = base + comm
         outstanding = self._outstanding_balance(db, employee.id)
 
         deducted_amount = Decimal("0.00")
@@ -761,7 +765,7 @@ class EmployeeService:
                 employee,
                 "SALARY_PAYMENT",
                 deducted_amount,
-                entry_date=date.today(),
+                entry_date=payout_date,
                 remarks=data.remarks or f"Salary deduction for {data.billing_month}",
                 reference_type="PAYROLL",
                 actor_id=actor_id,
@@ -772,10 +776,11 @@ class EmployeeService:
             from app.schemas.income import IncomeCreate
             from app.services.income_service import IncomeService
 
+            base_desc = f"Salary payout ({data.billing_month}) — {employee.full_name}"
             income_req = IncomeCreate(
-                income_date=date.today(),
+                income_date=payout_date,
                 kind=IncomeKind.EXPENSE,
-                description=data.remarks or f"Salary payout ({data.billing_month}) — {employee.full_name}",
+                description=f"{base_desc} · {data.remarks}" if data.remarks else base_desc,
                 amount=net_paid,
                 category="Salary",
                 payment_mode=PaymentMode(data.payment_mode),
@@ -793,6 +798,7 @@ class EmployeeService:
             actor_id=actor_id,
             new_values={
                 "billing_month": data.billing_month,
+                "payment_date": payout_date.isoformat(),
                 "gross_pay": str(gross_pay),
                 "deducted": str(deducted_amount),
                 "net_paid": str(net_paid),

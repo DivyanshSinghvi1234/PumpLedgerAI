@@ -878,9 +878,19 @@ export default function BankAccountsPage() {
                 <Label className="text-xs font-bold text-ink-muted">Bank Name</Label>
                 <select
                   value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
+                  onChange={(e) => {
+                    const nextBank = e.target.value;
+                    setBankName(nextBank);
+                    if (nextBank.startsWith("BPCL")) {
+                      setAccountType("OMC_WALLET");
+                      if (accountName === "Main Current Account") {
+                        setAccountName("BPCL Dealer Account");
+                      }
+                    }
+                  }}
                   className="w-full bg-surface-2 border border-hairline rounded-md px-3 py-2 text-xs text-ink outline-none"
                 >
+                  <option value="BPCL (Bharat Petroleum)">BPCL (Bharat Petroleum)</option>
                   <option value="ICICI Bank">ICICI Bank</option>
                   <option value="State Bank of India (SBI)">State Bank of India (SBI)</option>
                   <option value="HDFC Bank">HDFC Bank</option>

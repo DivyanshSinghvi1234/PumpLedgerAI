@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import api from "@/api/client";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,6 +11,7 @@ import FormInput from "@/components/forms/FormInput";
 import FormTextarea from "@/components/forms/FormTextarea";
 import FormDatePicker from "@/components/forms/FormDatePicker";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
+import customerService from "@/features/customers/services/customerService";
 import VehicleAutocomplete from "@/features/vehicles/components/VehicleAutocomplete";
 import { getTodayDateString } from "@/lib/utils";
 import { numberToIndianWords } from "@/lib/formatters";
@@ -41,11 +44,12 @@ const PAYMENT_OPTIONS: { label: string; value: PaymentMode }[] = [
 ];
 
 const paymentSchema = z.object({
-  customer_uuid: z
-    .string()
-    .min(1, "Customer is required"),
+  customer_uuid: z.string().optional(),
 
   customer_name: z.string().optional(),
+
+  // Optional previous pending due when creating a brand-new customer on the fly.
+  opening_balance: z.coerce.number().min(0).optional(),
 
   // Optional: scope FIFO allocation to one vehicle's vouchers.
   vehicle_uuid: z.string().optional(),
@@ -72,6 +76,13 @@ const paymentSchema = z.object({
 
   remarks: z.string().optional(),
 }).superRefine((val, ctx) => {
+  if (!val.customer_uuid?.trim() && !val.customer_name?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["customer_name"],
+      message: "Customer is required",
+    });
+  }
   if (val.payment_mode === "SPLIT") {
     const c = val.cash_amount ?? 0;
     const b = val.bank_amount ?? 0;
@@ -140,10 +151,14 @@ export default function PaymentForm({
   const totalAmt = Number(watch("amount") ?? 0);
   const cashPart = watch("cash_amount");
   const refNum = watch("reference_number") ?? "";
+  const queryClient = useQueryClient();
   const [selectedUpiUuid, setSelectedUpiUuid] = useState("");
   const [customerBalance, setCustomerBalance] = useState<number | null>(null);
   const [dupRefWarning, setDupRefWarning] = useState<string | null>(null);
   const [pendingSubmit, setPendingSubmit] = useState<PaymentFormData | null>(null);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  const openingBal = Number(watch("opening_balance") ?? 0) || 0;
+  const isNewCustomer = !customerUuid && customerName.trim().length > 0;
 
   // Fetch customer's live outstanding balance for Overpayment warning
   useEffect(() => {
@@ -215,12 +230,43 @@ export default function PaymentForm({
     setPendingSubmit(data);
   }
 
-  function confirmPostPayment() {
-    if (!pendingSubmit) return;
+  async function confirmPostPayment() {
+    if (!pendingSubmit || creatingCustomer) return;
     const data = pendingSubmit;
+    let targetCustomerUuid = data.customer_uuid?.trim() || "";
+    if (!targetCustomerUuid) {
+      const nameToCreate = data.customer_name?.trim() || "";
+      if (!nameToCreate) {
+        setPendingSubmit(null);
+        toast.error("Customer is required");
+        return;
+      }
+      setCreatingCustomer(true);
+      try {
+        const created = await customerService.createCustomer({
+          name: nameToCreate,
+          opening_balance:
+            data.opening_balance && data.opening_balance > 0
+              ? data.opening_balance
+              : undefined,
+        });
+        targetCustomerUuid = created.uuid;
+        queryClient.invalidateQueries({ queryKey: ["customers"] });
+        toast.success(`Created customer "${created.name}"`);
+      } catch (err: any) {
+        toast.error(
+          err?.response?.data?.detail ||
+            err?.message ||
+            "Could not create new customer."
+        );
+        return;
+      } finally {
+        setCreatingCustomer(false);
+      }
+    }
     setPendingSubmit(null);
     return onSubmit({
-      customer_uuid: data.customer_uuid,
+      customer_uuid: targetCustomerUuid,
       amount: data.amount,
       payment_mode: data.payment_mode,
       cash_amount: data.payment_mode === "SPLIT" ? (data.cash_amount ?? 0) : null,
@@ -258,9 +304,32 @@ export default function PaymentForm({
               setValue("customer_uuid", uuid ?? "", {
                 shouldValidate: true,
               });
+              if (uuid) {
+                setValue("opening_balance", undefined);
+              }
             }}
           />
         </div>
+
+        {isNewCustomer && (
+          <div className="col-span-1 sm:col-span-2 rounded-lg border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/20 p-3 space-y-1.5">
+            <FormInput
+              label="Previous Pending Due / Opening Balance (₹, optional)"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              placeholder="e.g. 15000 owed before start date (leave 0 if none)"
+              error={errors.opening_balance?.message}
+              {...register("opening_balance")}
+            />
+            <p className="text-[11px] text-amber-800 dark:text-amber-300">
+              {openingBal > 0 && totalAmt > 0
+                ? `Will create "${customerName.trim()}" with ${formatCurrency(openingBal)} due − ${formatCurrency(totalAmt)} paid = ${formatCurrency(Math.max(0, openingBal - totalAmt))} remaining${openingBal - totalAmt < 0 ? ` (${formatCurrency(totalAmt - openingBal)} advance)` : ""}.`
+                : `Will auto-create "${customerName.trim()}" on save. Enter their old pending balance if they owed money before this date.`}
+            </p>
+          </div>
+        )}
 
         <div className="col-span-1 sm:col-span-2">
           <VehicleAutocomplete
@@ -424,7 +493,7 @@ export default function PaymentForm({
       />
 
       <FormActions
-        loading={loading}
+        loading={loading || creatingCustomer}
         onCancel={onCancel}
         submitLabel="Save Payment"
       />
@@ -441,19 +510,25 @@ export default function PaymentForm({
               pendingSubmit.customer_name || customerName,
               pendingSubmit.amount,
               pendingSubmit.payment_mode,
-              customerBalance
+              isNewCustomer ? (pendingSubmit.opening_balance ?? 0) : customerBalance
             )
             : ""
         }
-        consequenceNote="Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
+        consequenceNote={
+          isNewCustomer
+            ? "This will create the new customer account first, then record the payment against it."
+            : "Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
+        }
         tone={
-          pendingSubmit && customerBalance !== null && pendingSubmit.amount > customerBalance
+          pendingSubmit &&
+          (isNewCustomer ? (pendingSubmit.opening_balance ?? 0) : customerBalance) !== null &&
+          pendingSubmit.amount > ((isNewCustomer ? (pendingSubmit.opening_balance ?? 0) : customerBalance) ?? 0)
             ? "warning"
             : "good"
         }
         confirmLabel="Confirm & Save"
         cancelLabel="Go back"
-        loading={loading}
+        loading={loading || creatingCustomer}
         onConfirm={confirmPostPayment}
       />
     </form>

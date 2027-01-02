@@ -185,6 +185,8 @@ class StaffPayrollPreviewResponse(BaseModel):
 
 class StaffPayrollPayRequest(BaseModel):
     billing_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
+    payment_date: date | None = None
+    amount_override: Decimal | None = Field(default=None, gt=0)
     payment_mode: str = Field(default="CASH")
     bank_account_uuid: UUID | None = None
     commission_override: Decimal | None = Field(default=None, ge=0)

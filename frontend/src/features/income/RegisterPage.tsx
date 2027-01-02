@@ -68,10 +68,17 @@ type LeftEntryMode =
   | "INC_CASH"
   | "UPI"
   | "CARD"
+  | "BANK"
   | "BPCL"
   | "EXP_CASH"
   | "EXP_BANK"
   | "LEND_CASH";
+
+const DEFAULT_FUEL_TESTING: Record<"DIESEL" | "PETROL" | "SPEED", number> = {
+  DIESEL: 20,
+  PETROL: 30,
+  SPEED: 20,
+};
 
 type RightEntryMode = "INCOME" | "LEND_CASH";
 
@@ -110,6 +117,12 @@ export default function RegisterPage() {
   const [directUpiDrafts, setDirectUpiDrafts] = useState<
     Record<string, { qty: string; amt: string }>
   >({});
+  const [leftDirectBankUuid, setLeftDirectBankUuid] = useState("");
+  const [directBankDraft, setDirectBankDraft] = useState({
+    label: "",
+    qty: "",
+    amt: "",
+  });
   const [newUpiAccName, setNewUpiAccName] = useState("");
   const [newUpiAccProvider, setNewUpiAccProvider] = useState("PHONEPE");
   const [newUpiAccId, setNewUpiAccId] = useState("");
@@ -227,9 +240,19 @@ export default function RegisterPage() {
     const next = document.querySelector<HTMLInputElement>(`input[data-denom-group="${group}"][data-denom-idx="${idx + 1}"]`);
     focusAndScroll(next, true);
   };
+  const blockInvalidNetKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (["-", "+", "e", "E"].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+
   const onNozzleEnter =
     (row: "open" | "close" | "interim" | "net", idx: number, saveAtEnd: boolean) =>
       (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (row === "net" && ["-", "+", "e", "E"].includes(e.key)) {
+          e.preventDefault();
+          return;
+        }
         if (e.key !== "Enter") return;
         e.preventDefault();
         const next = document.querySelector<HTMLInputElement>(
@@ -590,13 +613,35 @@ export default function RegisterPage() {
 
     const next: Record<string, NozzleDraftItem> = {};
     let has6am = false;
+    const fuelHasState = new Set<string>();
+    const fuelDefaultApplied = new Set<string>();
     for (const item of nozzleData.items) {
+      const fKey = normalizeFuelType(item.fuel_type);
+      const local = savedDraft[item.nozzle_uuid];
+      if (
+        item.closing_reading != null ||
+        (item.testing != null && Number(item.testing) > 0) ||
+        local?.testing !== undefined
+      ) {
+        fuelHasState.add(fKey);
+      }
+    }
+    for (const item of nozzleData.items) {
+      const fKey = normalizeFuelType(item.fuel_type);
       const local = savedDraft[item.nozzle_uuid];
       const openStr = local?.opening ?? String(Number(item.opening_reading) || 0);
       const closeStr =
         local?.closing ??
         (item.closing_reading != null ? String(item.closing_reading) : "");
-      const testStr = local?.testing ?? (item.testing != null ? String(item.testing) : "0");
+      let testStr = local?.testing ?? (item.testing != null ? String(item.testing) : "0");
+      if (
+        !fuelHasState.has(fKey) &&
+        !fuelDefaultApplied.has(fKey) &&
+        (fKey === "DIESEL" || fKey === "PETROL" || fKey === "SPEED")
+      ) {
+        testStr = String(DEFAULT_FUEL_TESTING[fKey]);
+        fuelDefaultApplied.add(fKey);
+      }
       const interimVal =
         local?.interim6am ??
         (item.interim_6am_reading != null ? String(item.interim_6am_reading) : "");
@@ -773,6 +818,7 @@ export default function RegisterPage() {
     // so the paper register never subtracts testing from an individual nozzle cell.
     for (const fuelKey of ["DIESEL", "PETROL", "SPEED"] as const) {
       const fuelRows = prepared.filter((r) => r.fuel_key === fuelKey);
+      if (fuelRows.length === 0) continue;
       const totalTest = (nozzleData.items ?? []).reduce((sum, item) => {
         if (normalizeFuelType(item.fuel_type) !== fuelKey) return sum;
         const d = nozzleDrafts[item.nozzle_uuid];
@@ -901,19 +947,23 @@ export default function RegisterPage() {
       const bankForVoucher =
         leftMode === "UPI"
           ? leftUpiBankUuid || selectedUpi?.bank_account_uuid || settlementBankUuid || undefined
-          : leftMode === "CARD"
-            ? settlementBankUuid || undefined
-            : undefined;
+          : leftMode === "BANK"
+            ? leftDirectBankUuid || settlementBankUuid || bankAccounts?.[0]?.uuid || undefined
+            : leftMode === "CARD"
+              ? settlementBankUuid || undefined
+              : undefined;
 
       const voucherCustomerName =
         desc ||
         (leftMode === "UPI" && selectedUpi
           ? `${selectedUpi.name} (${selectedUpi.provider})`
-          : leftMode === "BPCL"
-            ? "BPCL Card Sale"
-            : leftMode === "CARD"
-              ? "Card EDC Sale"
-              : "Cash Sale");
+          : leftMode === "BANK"
+            ? "POS Machine"
+            : leftMode === "BPCL"
+              ? "BPCL Card Sale"
+              : leftMode === "CARD"
+                ? "Card EDC Sale"
+                : "Cash Sale");
 
       return voucherService.createVoucher({
         invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
@@ -929,7 +979,9 @@ export default function RegisterPage() {
         remarks:
           leftMode === "UPI" && selectedUpi
             ? `${selectedUpi.provider}:${selectedUpi.name}`
-            : undefined,
+            : leftMode === "BANK"
+              ? "POS / Direct Bank"
+              : undefined,
       });
     },
     onSuccess: () => {
@@ -1212,6 +1264,44 @@ export default function RegisterPage() {
       const msg = Array.isArray(detail)
         ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ")
         : detail || err?.message || "Could not save UPI entry";
+      toast.error(msg);
+    },
+  });
+
+  const saveDirectBankMutation = useMutation({
+    mutationFn: async () => {
+      const amt = Number(directBankDraft.amt);
+      if (!amt || amt <= 0) throw new Error("Enter a valid positive amount.");
+      const bankUuid =
+        leftDirectBankUuid || settlementBankUuid || bankAccounts?.[0]?.uuid || "";
+      if (!bankUuid) throw new Error("Select a bank account first.");
+      const activeRate = leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate;
+      const typedQty = directBankDraft.qty.trim() ? Number(directBankDraft.qty) : 0;
+      const qtyNum = typedQty > 0 ? typedQty : Number((amt / activeRate).toFixed(3));
+      const rateNum = typedQty > 0 ? Number((amt / typedQty).toFixed(6)) : activeRate;
+      return voucherService.createVoucher({
+        invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
+        invoice_date: date,
+        customer_name: directBankDraft.label.trim() || "POS Machine",
+        fuel_type: leftFuel,
+        quantity_liters: qtyNum,
+        rate_per_liter: rateNum,
+        total_amount: amt,
+        payment_mode: "BANK",
+        bank_account_uuid: bankUuid,
+        remarks: "POS / Direct Bank",
+      });
+    },
+    onSuccess: () => {
+      toast.success("POS / Direct Bank entry saved!");
+      setDirectBankDraft({ label: "", qty: "", amt: "" });
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      const detail = err?.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ")
+        : detail || err?.message || "Could not save POS / Direct Bank entry";
       toast.error(msg);
     },
   });
@@ -1661,11 +1751,13 @@ export default function RegisterPage() {
           ? "Credit"
           : v.payment_mode === "BPCL"
             ? "BPCL"
-            : v.payment_mode === "CARD"
-              ? "Card"
-              : v.payment_mode === "UPI"
-                ? "UPI"
-                : "Cash",
+            : v.payment_mode === "BANK"
+              ? "Bank"
+              : v.payment_mode === "CARD"
+                ? "Card"
+                : v.payment_mode === "UPI"
+                  ? "UPI"
+                  : "Cash",
       quantity_liters: Number(v.quantity_liters ?? 0),
       customer_name:
         (v.customer_name || "Cash Customer") +
@@ -1684,7 +1776,7 @@ export default function RegisterPage() {
       uuid: `upi-sum-${u.upi_uuid}`,
       kind: "UPI_SUMMARY" as const,
       typeLabel: "UPI",
-      quantity_liters: 0,
+      quantity_liters: Number(u.quantity_liters ?? 0),
       customer_name: `${u.name}${u.provider && u.provider !== "UPI" ? ` (${u.provider})` : ""}${u.txn_count ? ` [${u.txn_count}]` : ""}`,
       amount: Number(u.amount ?? 0),
       isLoan: false,
@@ -1806,22 +1898,50 @@ export default function RegisterPage() {
     totalCashCounted + totalVouchersAndUpi + totalExpensesAmount + cashHome + effectiveDeposit;
 
   // Map Nozzles using live editable drafts (Opening, Closing, Net)
-  // Sort nozzles within each dispenser naturally so idx (Enter order) matches visual N1→N2→N3→N4 order.
+  // For SardarJi And Sons (SAS), match the physical paper-register face order:
+  //   MPD 1 | MPD 2 → N1 N2 | N2 N1   then   N3 N4 | N4 N3
+  //   MPD 3 | MPD 4 → N3 N4 | A1 B1   then   N1 N2 | A2 B2
+  const isSardarJiPump =
+    (activePump?.code || "").toUpperCase() === "SAS" ||
+    (activePump?.name || "").toLowerCase().includes("sardar");
+  const sardarJiOrder: Record<string, string[]> = {
+    MPD1: ["N1", "N2", "N3", "N4"],
+    MPD2: ["N2", "N1", "N4", "N3"],
+    MPD3: ["N3", "N4", "N1", "N2"],
+    MPD4: ["A1", "B1", "A2", "B2"],
+  };
+  const compareNozzlesForDisp = (dispName: string, aName: string, bName: string): number => {
+    if (isSardarJiPump) {
+      const dKey = dispName.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const seq = sardarJiOrder[dKey];
+      if (seq) {
+        const ai = seq.indexOf(aName.toUpperCase().replace(/\s+/g, ""));
+        const bi = seq.indexOf(bName.toUpperCase().replace(/\s+/g, ""));
+        if (ai !== -1 && bi !== -1) return ai - bi;
+        if (ai !== -1) return -1;
+        if (bi !== -1) return 1;
+      }
+    }
+    return aName.localeCompare(bName, undefined, { numeric: true });
+  };
+
+  // Sort dispensers & nozzles naturally (or SardarJi's custom order) so idx (Enter order) matches visual layout.
   const orderedNozzleItems = nozzleData?.items?.length
     ? (() => {
-      const dispOrder: string[] = [];
       const byDisp = new Map<string, typeof nozzleData.items>();
       for (const item of nozzleData.items) {
         const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
         if (!byDisp.has(dName)) {
           byDisp.set(dName, []);
-          dispOrder.push(dName);
         }
         byDisp.get(dName)!.push(item);
       }
+      const dispOrder = [...byDisp.keys()].sort((a, b) =>
+        isSardarJiPump ? a.localeCompare(b, undefined, { numeric: true }) : 0
+      );
       return dispOrder.flatMap((dName) =>
         [...(byDisp.get(dName) || [])].sort((a, b) =>
-          a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
+          compareNozzlesForDisp(dName, a.nozzle_name, b.nozzle_name)
         )
       );
     })()
@@ -1883,8 +2003,8 @@ export default function RegisterPage() {
     }
     groupedDispensers[item.dispenser_name].push(item);
   });
-  Object.values(groupedDispensers).forEach((list) =>
-    list.sort((a, b) => a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true }))
+  Object.entries(groupedDispensers).forEach(([dispName, list]) =>
+    list.sort((a, b) => compareNozzlesForDisp(dispName, a.nozzle_name, b.nozzle_name))
   );
 
   const rawSalesByFuel: Record<string, number> = { DIESEL: 0, PETROL: 0, SPEED: 0 };
@@ -2563,6 +2683,7 @@ export default function RegisterPage() {
                               disabled={isLocked}
                               value={noz.net_str}
                               placeholder="0"
+                              onKeyDown={blockInvalidNetKey}
                               onChange={(e) =>
                                 handleNozzleFieldChange(noz.nozzle_uuid, "net", e.target.value, noz.opening_reading, noz.meter_capacity)
                               }
@@ -2608,6 +2729,7 @@ export default function RegisterPage() {
                         <option value="CASH">{t("Cash Slip")}</option>
                         <option value="INC_CASH">{t("Inc ₹")}</option>
                         <option value="UPI">{t("UPI")}</option>
+                        <option value="BANK">POS / Bank</option>
                         <option value="CARD">Card</option>
                         <option value="BPCL">BPCL Card</option>
                         <option value="EXP_CASH">{t("Exp ₹")}</option>
@@ -2615,7 +2737,7 @@ export default function RegisterPage() {
                         <option value="LEND_CASH">{t("Loan")}</option>
                       </select>
 
-                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD" || leftMode === "BPCL") ? (
+                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "BANK" || leftMode === "CARD" || leftMode === "BPCL") ? (
                         <select
                           value={leftFuel}
                           onChange={(e) => setLeftFuel(e.target.value as FuelType)}
@@ -2631,6 +2753,20 @@ export default function RegisterPage() {
                         </div>
                       )}
                     </div>
+
+                    {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
+                      <select
+                        value={leftDirectBankUuid || settlementBankUuid || bankAccounts[0]?.uuid || ""}
+                        onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                        className="h-10 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-blue-600 dark:text-blue-400 outline-none"
+                      >
+                        {bankAccounts.map((acc) => (
+                          <option key={`mbank-${acc.uuid}`} value={acc.uuid}>
+                            {acc.bank_name} — {acc.account_name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
 
                     {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
                       <select
@@ -3314,8 +3450,8 @@ export default function RegisterPage() {
                                 <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-emerald-800">
                                   UPI
                                 </div>
-                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] text-neutral-500">
-                                  —
+                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] text-emerald-900">
+                                  {row.quantity_liters > 0 ? fmtTrim(row.quantity_liters) : "—"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span className="pl-handwritten-strong text-emerald-900 truncate">{row.customer_name}</span>
@@ -3328,9 +3464,9 @@ export default function RegisterPage() {
                                         setUpiSheetOpen(true);
                                       }}
                                       className="inline-flex items-center gap-0.5 text-[10px] font-sans font-bold text-emerald-800 hover:text-emerald-950 ml-1 shrink-0 no-print cursor-pointer rounded border border-emerald-700/30 bg-emerald-50/80 px-1"
-                                      title="Add / Edit UPI amount & qty"
+                                      title="Add / Edit UPI or POS / Direct Bank amount & qty"
                                     >
-                                      + UPI
+                                      + UPI/POS
                                     </button>
                                   )}
                                 </div>
@@ -3424,6 +3560,7 @@ export default function RegisterPage() {
                                     <option value="CASH">Cash Slip</option>
                                     <option value="INC_CASH">Inc ₹</option>
                                     <option value="UPI">UPI</option>
+                                    <option value="BANK">POS / Bank</option>
                                     <option value="CARD">Card</option>
                                     <option value="BPCL">BPCL Card</option>
                                     <option value="EXP_CASH">Exp ₹</option>
@@ -3524,6 +3661,7 @@ export default function RegisterPage() {
                                 {(leftMode === "CREDIT" ||
                                   leftMode === "CASH" ||
                                   leftMode === "UPI" ||
+                                  leftMode === "BANK" ||
                                   leftMode === "CARD" ||
                                   leftMode === "BPCL") && (
                                     <select
@@ -3536,6 +3674,20 @@ export default function RegisterPage() {
                                       <option value="SPEED">Speed</option>
                                     </select>
                                   )}
+
+                                {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
+                                  <select
+                                    value={leftDirectBankUuid || settlementBankUuid || bankAccounts[0]?.uuid || ""}
+                                    onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                                    className="h-7 sm:h-5 max-w-[200px] rounded border border-blue-700/35 bg-white/85 px-1.5 text-blue-900 font-semibold outline-none"
+                                  >
+                                    {bankAccounts.map((acc) => (
+                                      <option key={acc.uuid} value={acc.uuid}>
+                                        {acc.bank_name} — {acc.account_name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
 
                                 {leftMode === "UPI" && upiAccounts && upiAccounts.length > 0 && (
                                   <select
@@ -4522,6 +4674,7 @@ export default function RegisterPage() {
                               min={0}
                               disabled={isLocked}
                               value={noz.net_str}
+                              onKeyDown={blockInvalidNetKey}
                               onChange={(e) =>
                                 handleNozzleFieldChange(
                                   noz.nozzle_uuid,
@@ -4567,6 +4720,7 @@ export default function RegisterPage() {
                     <option value="CASH">{t("Cash Slip")}</option>
                     <option value="INC_CASH">{t("Inc ₹")}</option>
                     <option value="UPI">{t("UPI")}</option>
+                    <option value="BANK">POS / Bank</option>
                     <option value="CARD">Card</option>
                     <option value="BPCL">BPCL Card</option>
                     <option value="EXP_CASH">{t("Exp ₹")}</option>
@@ -4575,7 +4729,7 @@ export default function RegisterPage() {
                   </select>
                 </label>
 
-                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD" || leftMode === "BPCL") && (
+                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "BANK" || leftMode === "CARD" || leftMode === "BPCL") && (
                   <label className="space-y-1">
                     <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
                     <select
@@ -4587,6 +4741,24 @@ export default function RegisterPage() {
                       <option value="DIESEL">{t("Diesel")}</option>
                       <option value="PETROL">{t("Petrol")}</option>
                       <option value="SPEED">{t("Speed")}</option>
+                    </select>
+                  </label>
+                )}
+
+                {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
+                  <label className="space-y-1">
+                    <span className="text-[11px] font-medium text-ink-muted block">Bank Account (POS / Direct)</span>
+                    <select
+                      disabled={isLocked}
+                      value={leftDirectBankUuid || settlementBankUuid || bankAccounts[0]?.uuid || ""}
+                      onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                      className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
+                    >
+                      {bankAccounts.map((acc) => (
+                        <option key={`fbank-${acc.uuid}`} value={acc.uuid}>
+                          {acc.bank_name} — {acc.account_name}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 )}
@@ -5079,7 +5251,7 @@ export default function RegisterPage() {
         <ResponsiveSheet
           open={upiSheetOpen}
           onOpenChange={setUpiSheetOpen}
-          title={`UPI Entries — ${date.split("-").reverse().join("-")}`}
+          title={`UPI & POS / Direct Bank — ${date.split("-").reverse().join("-")}`}
           dialogClassName="max-w-lg bg-surface-1 p-5 shadow-xl"
         >
           <div className="space-y-5 text-sm">
@@ -5152,6 +5324,76 @@ export default function RegisterPage() {
                 </div>
               </div>
             )}
+
+            {/* Quick Direct POS / Bank (Qty + Amount) */}
+            <div className="space-y-2 rounded-xl border border-blue-500/35 bg-blue-500/5 p-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                Quick Direct POS / Bank (Qty + Amount)
+              </h4>
+              {(bankAccounts ?? []).length === 0 ? (
+                <p className="text-xs text-ink-muted">Add a bank account in Money tab first.</p>
+              ) : (
+                <div className="space-y-2">
+                  <select
+                    value={leftDirectBankUuid || settlementBankUuid || bankAccounts?.[0]?.uuid || ""}
+                    onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                    className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2 text-xs text-ink font-semibold"
+                  >
+                    {(bankAccounts ?? []).map((acc) => (
+                      <option key={`qbank-${acc.uuid}`} value={acc.uuid}>
+                        {acc.bank_name} — {acc.account_name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-2 text-xs">
+                    <Input
+                      type="text"
+                      placeholder="Label (e.g. POS Machine)"
+                      value={directBankDraft.label}
+                      onChange={(e) =>
+                        setDirectBankDraft((prev) => ({ ...prev, label: e.target.value }))
+                      }
+                      className="h-9 flex-1 text-xs"
+                    />
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="Qty (L)"
+                      value={directBankDraft.qty}
+                      onChange={(e) =>
+                        setDirectBankDraft((prev) => ({ ...prev, qty: e.target.value }))
+                      }
+                      className="h-9 w-20 text-right font-mono text-xs"
+                    />
+                    <Input
+                      type="number"
+                      step="0.01"
+                      placeholder="Amount (₹)"
+                      value={directBankDraft.amt}
+                      onChange={(e) =>
+                        setDirectBankDraft((prev) => ({ ...prev, amt: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && Number(directBankDraft.amt) > 0) {
+                          e.preventDefault();
+                          saveDirectBankMutation.mutate();
+                        }
+                      }}
+                      className="h-9 w-28 text-right font-mono text-xs font-bold"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={saveDirectBankMutation.isPending || !(Number(directBankDraft.amt) > 0)}
+                      onClick={() => saveDirectBankMutation.mutate()}
+                      className="h-9 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0"
+                    >
+                      Save
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Existing UPI vouchers for the day */}
             <div className="space-y-2">

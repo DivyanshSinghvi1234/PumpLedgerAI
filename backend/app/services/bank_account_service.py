@@ -977,6 +977,7 @@ class BankAccountService:
                 "bank_name": u.bank_account.bank_name if u.bank_account else "",
                 "bank_account_name": u.bank_account.account_name if u.bank_account else "",
                 "amount": Decimal("0.00"),
+                "quantity_liters": Decimal("0.000"),
                 "txn_count": 0,
             }
             bank_to_upi.setdefault(u.bank_account_id, u)
@@ -988,14 +989,17 @@ class BankAccountService:
             "bank_name": "",
             "bank_account_name": "",
             "amount": Decimal("0.00"),
+            "quantity_liters": Decimal("0.000"),
             "txn_count": 0,
         }
 
-        def _credit(bucket_key: str | None, amt: Decimal) -> None:
+        def _credit(bucket_key: str | None, amt: Decimal, qty: Decimal = Decimal("0.000")) -> None:
             if amt <= Decimal("0.00"):
                 return
             target = buckets[bucket_key] if bucket_key and bucket_key in buckets else unassigned
             target["amount"] += amt
+            if qty > Decimal("0.000"):
+                target["quantity_liters"] += qty
             target["txn_count"] += 1
 
         # 1. Vouchers (UPI or SPLIT upi_amount)
@@ -1008,11 +1012,14 @@ class BankAccountService:
             )
         ).all()
         for v in vouchers:
-            amt = (
-                Decimal(str(v.total_amount or "0.00"))
-                if v.payment_mode == PaymentMode.UPI
-                else Decimal(str(v.upi_amount or "0.00"))
-            )
+            v_qty = Decimal(str(v.quantity_liters or "0.000"))
+            if v.payment_mode == PaymentMode.UPI:
+                amt = Decimal(str(v.total_amount or "0.00"))
+                qty = v_qty
+            else:
+                amt = Decimal(str(v.upi_amount or "0.00"))
+                total = Decimal(str(v.total_amount or "0.00"))
+                qty = (v_qty * (amt / total)) if total > Decimal("0.00") else Decimal("0.000")
             v_rem = (v.remarks or "").strip()
             matched_upi = next(
                 (u for u in upi_accounts if v_rem.startswith(f"{u.provider}:{u.name}")),
@@ -1020,7 +1027,7 @@ class BankAccountService:
             )
             if matched_upi is None and v.bank_account_id:
                 matched_upi = bank_to_upi.get(v.bank_account_id)
-            _credit(matched_upi.uuid if matched_upi else None, amt)
+            _credit(matched_upi.uuid if matched_upi else None, amt, qty)
 
         # 2. Customer Payments (UPI or SPLIT bank_amount)
         payments = db.scalars(
@@ -1065,6 +1072,7 @@ class BankAccountService:
             {
                 **b,
                 "amount": float(b["amount"].quantize(Decimal("0.01"))),
+                "quantity_liters": float(b["quantity_liters"].quantize(Decimal("0.001"))),
             }
             for b in buckets.values()
         ]
@@ -1073,6 +1081,7 @@ class BankAccountService:
                 {
                     **unassigned,
                     "amount": float(unassigned["amount"].quantize(Decimal("0.01"))),
+                    "quantity_liters": float(unassigned["quantity_liters"].quantize(Decimal("0.001"))),
                 }
             )
 

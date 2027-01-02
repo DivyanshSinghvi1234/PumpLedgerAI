@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  Banknote,
   CheckCircle2,
   Download,
   FileText,
@@ -15,6 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { extractApiError } from "@/api/client";
+import { BankAccountSelect } from "@/components/common/BankAccountSelect";
 import bankAccountService from "@/features/admin/services/bankAccountService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
@@ -47,9 +49,21 @@ export default function StaffDetailPage() {
   const [reversalReason, setReversalReason] = useState("");
 
   // Money owed entry form
+  const [entryDate, setEntryDate] = useState(today);
   const [entryType, setEntryType] = useState<StaffLedgerEntry["entry_type"]>("ADVANCE");
   const [entryAmount, setEntryAmount] = useState("");
   const [entryRemarks, setEntryRemarks] = useState("");
+
+  // Salary config & flexible payout form (any date, any amount)
+  const [editBaseSalary, setEditBaseSalary] = useState("0");
+  const [editCommRate, setEditCommRate] = useState("0");
+  const [payDate, setPayDate] = useState(today);
+  const [payMonth, setPayMonth] = useState(() => today.slice(0, 7));
+  const [payAmount, setPayAmount] = useState("");
+  const [payMode, setPayMode] = useState<"CASH" | "BANK" | "UPI">("CASH");
+  const [payBankUuid, setPayBankUuid] = useState("");
+  const [payDeductOutstanding, setPayDeductOutstanding] = useState(false);
+  const [payRemarks, setPayRemarks] = useState("");
 
   const { data: employee, isError: empError } = useQuery({
     queryKey: ["employee", employeeUuid],
@@ -57,10 +71,19 @@ export default function StaffDetailPage() {
     enabled: Boolean(employeeUuid),
   });
 
+  const isManagerProfile = (employee?.role || "").toUpperCase() === "MANAGER";
+
+  useEffect(() => {
+    if (!employee) return;
+    setEditBaseSalary(String(employee.base_salary ?? 0));
+    setEditCommRate(String(employee.commission_rate_per_liter ?? 0));
+    setPayAmount((prev) => (prev === "" && Number(employee.base_salary ?? 0) > 0 ? String(employee.base_salary) : prev));
+  }, [employee]);
+
   const { data: upiAccounts = [] } = useQuery({
     queryKey: ["upi-accounts"],
     queryFn: () => bankAccountService.getUpiAccounts(),
-    enabled: isManager,
+    enabled: isManager && !isManagerProfile,
   });
 
   const updateUpiMutation = useMutation({
@@ -75,16 +98,56 @@ export default function StaffDetailPage() {
     onError: (err) => toast.error(extractApiError(err, "Could not update UPI account")),
   });
 
+  const updateSalaryMutation = useMutation({
+    mutationFn: () =>
+      staffService.updateEmployee(employeeUuid, {
+        base_salary: Math.max(0, Number(editBaseSalary) || 0),
+        commission_rate_per_liter: Math.max(0, Number(editCommRate) || 0),
+      }),
+    onSuccess: () => {
+      toast.success("Salary updated");
+      queryClient.invalidateQueries({ queryKey: ["employee", employeeUuid] });
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["payroll-preview"] });
+      queryClient.invalidateQueries({ queryKey: ["staff-ledger", employeeUuid] });
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not update salary")),
+  });
+
+  const paySalaryMutation = useMutation({
+    mutationFn: () =>
+      staffService.paySalary(employeeUuid, {
+        billing_month: payMonth,
+        payment_date: payDate,
+        amount_override: Number(payAmount),
+        payment_mode: payMode,
+        bank_account_uuid: payMode !== "CASH" ? payBankUuid || null : null,
+        deduct_outstanding: payDeductOutstanding,
+        remarks: payRemarks.trim() || undefined,
+      }),
+    onSuccess: (res) => {
+      toast.success(`Paid ${formatCurrency(res.net_paid)} salary on ${payDate.split("-").reverse().join("-")}`);
+      setPayRemarks("");
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ["payroll-preview"] });
+      queryClient.invalidateQueries({ queryKey: ["incomes"] });
+      queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["daily-snapshot"] });
+    },
+    onError: (err) => toast.error(extractApiError(err, "Could not record salary payment")),
+  });
+
   const { data: record } = useQuery({
     queryKey: ["staff-daily-record", employeeUuid, selectedDate],
     queryFn: () => staffService.getDailyRecord(employeeUuid, selectedDate),
-    enabled: Boolean(employeeUuid),
+    enabled: Boolean(employeeUuid) && Boolean(employee) && !isManagerProfile,
   });
 
   const { data: history } = useQuery({
     queryKey: ["staff-daily-history", employeeUuid, month],
     queryFn: () => staffService.getDailyHistory(employeeUuid, month),
-    enabled: Boolean(employeeUuid),
+    enabled: Boolean(employeeUuid) && Boolean(employee) && !isManagerProfile,
   });
 
   const { data: ledger } = useQuery({
@@ -195,7 +258,7 @@ export default function StaffDetailPage() {
   const ledgerMutation = useMutation({
     mutationFn: () =>
       staffService.recordLedgerEntry(employeeUuid, {
-        entry_date: today,
+        entry_date: entryDate,
         entry_type: entryType,
         amount: Number(entryAmount),
         remarks: entryRemarks.trim() || undefined,
@@ -242,7 +305,7 @@ export default function StaffDetailPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted mt-0.5">
               <span>{employee?.role}</span>
-              {isManager && upiAccounts.length > 0 ? (
+              {!isManagerProfile && isManager && upiAccounts.length > 0 ? (
                 <select
                   aria-label="Assigned UPI account"
                   value={employee?.upi_account_uuid ?? ""}
@@ -257,7 +320,7 @@ export default function StaffDetailPage() {
                     </option>
                   ))}
                 </select>
-              ) : employee?.upi_account_name ? (
+              ) : !isManagerProfile && employee?.upi_account_name ? (
                 <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
                   <Smartphone size={10} /> {employee.upi_account_name}
                 </span>
@@ -265,15 +328,156 @@ export default function StaffDetailPage() {
             </div>
           </div>
         </div>
-        <input
-          type="date"
-          value={selectedDate}
-          onChange={(e) => setSelectedDate(e.target.value)}
-          className="h-9 rounded-lg border border-hairline bg-surface-1 px-2.5 text-xs text-ink"
-        />
+        {!isManagerProfile && (
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="h-9 rounded-lg border border-hairline bg-surface-1 px-2.5 text-xs text-ink"
+          />
+        )}
       </div>
 
-      {/* SECTION 1: TODAY (10 items — NOT tabs) */}
+      {/* SALARY & PAYOUT (visible to Admin/Manager for all staff including Managers) */}
+      {isManager && (
+        <section className="rounded-2xl border border-hairline bg-surface-1 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-ink flex items-center gap-2">
+              <Banknote size={16} className="text-emerald-600" /> Salary &amp; Payout
+            </h2>
+            <span className="text-xs font-mono font-bold text-ink-muted">
+              Monthly: <strong className="text-ink">{formatCurrency(employee?.base_salary ?? 0)}</strong>
+              {Number(employee?.commission_rate_per_liter ?? 0) > 0 && (
+                <> · Comm: <strong className="text-ink">₹{employee?.commission_rate_per_liter}/L</strong></>
+              )}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <label className="space-y-1">
+              <span className="text-ink-muted block font-semibold">Monthly Salary (₹)</span>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={editBaseSalary}
+                onChange={(e) => setEditBaseSalary(e.target.value)}
+                className="w-full h-10 rounded-lg border border-hairline bg-surface-2 px-3 font-mono text-ink"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-ink-muted block font-semibold">Commission (₹/L)</span>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={editCommRate}
+                onChange={(e) => setEditCommRate(e.target.value)}
+                className="w-full h-10 rounded-lg border border-hairline bg-surface-2 px-3 font-mono text-ink"
+              />
+            </label>
+            <div className="flex items-end">
+              <button
+                type="button"
+                disabled={updateSalaryMutation.isPending}
+                onClick={() => updateSalaryMutation.mutate()}
+                className="w-full h-10 rounded-lg border border-hairline bg-surface-2 hover:bg-surface-3 text-xs font-bold text-ink cursor-pointer disabled:opacity-40"
+              >
+                {updateSalaryMutation.isPending ? "Saving..." : "Save Salary"}
+              </button>
+            </div>
+          </div>
+
+          <div className="border-t border-hairline pt-3 space-y-3 text-xs">
+            <p className="font-bold text-ink">Pay Salary (any date, any amount)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label className="space-y-1">
+                <span className="text-ink-muted block font-semibold">Payment Date</span>
+                <input
+                  type="date"
+                  value={payDate}
+                  onChange={(e) => setPayDate(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-hairline bg-surface-2 px-2.5 text-ink"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-ink-muted block font-semibold">For Month</span>
+                <input
+                  type="month"
+                  value={payMonth}
+                  onChange={(e) => setPayMonth(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-hairline bg-surface-2 px-2.5 text-ink"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-ink-muted block font-semibold">Amount (₹)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="Enter amount"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-hairline bg-surface-2 px-3 font-mono font-bold text-ink"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-ink-muted block font-semibold">Mode</span>
+                <select
+                  value={payMode}
+                  onChange={(e) => setPayMode(e.target.value as "CASH" | "BANK" | "UPI")}
+                  className="w-full h-10 rounded-lg border border-hairline bg-surface-2 px-2.5 text-ink"
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="BANK">Bank</option>
+                  <option value="UPI">UPI</option>
+                </select>
+              </label>
+            </div>
+            {payMode !== "CASH" && (
+              <BankAccountSelect
+                value={payBankUuid}
+                onChange={setPayBankUuid}
+                label="Paid From Bank Account"
+              />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={payRemarks}
+                onChange={(e) => setPayRemarks(e.target.value)}
+                placeholder="Note (e.g. Partial salary / Advance payout)"
+                className="flex-1 min-w-[180px] h-10 rounded-lg border border-hairline bg-surface-2 px-3 text-ink"
+              />
+              <button
+                type="button"
+                disabled={!(Number(payAmount) > 0) || paySalaryMutation.isPending}
+                onClick={() => paySalaryMutation.mutate()}
+                className="h-10 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 font-bold text-white cursor-pointer disabled:opacity-40"
+              >
+                {paySalaryMutation.isPending ? "Paying..." : "Pay Salary"}
+              </button>
+            </div>
+            {(ledger?.outstanding_balance ?? 0) > 0 && (
+              <label className="flex items-center gap-2 text-ink-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={payDeductOutstanding}
+                  onChange={(e) => setPayDeductOutstanding(e.target.checked)}
+                />
+                Deduct outstanding advance/shortage ({formatCurrency(ledger?.outstanding_balance ?? 0)}) from this payout
+              </label>
+            )}
+          </div>
+        </section>
+      )}
+
+      {isManagerProfile ? (
+        <div className="rounded-xl border border-hairline bg-surface-2/60 px-4 py-3 text-xs text-ink-muted">
+          Shift cash handover records apply to forecourt operators/attendants, not Managers.
+        </div>
+      ) : (
+        <>
+          {/* SECTION 1: TODAY (10 items — NOT tabs) */}
       <section className="rounded-2xl border border-hairline bg-surface-1 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-ink flex items-center gap-2">
@@ -614,12 +818,14 @@ export default function StaffDetailPage() {
           </div>
         )}
       </section>
+        </>
+      )}
 
       {/* SECTION 3: MONEY OWED (advances, shortages, salary) */}
       <section className="rounded-2xl border border-hairline bg-surface-1 p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-ink flex items-center gap-2">
-            <Wallet size={16} className="text-fuel-amber" /> 3. Money owed
+            <Wallet size={16} className="text-fuel-amber" /> {isManagerProfile ? "Money owed" : "3. Money owed"}
           </h2>
           <p className="text-base font-mono font-black text-ink">
             Balance: {formatCurrency(ledger?.outstanding_balance ?? 0)}
@@ -627,7 +833,13 @@ export default function StaffDetailPage() {
         </div>
 
         {isManager && (
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+            <input
+              type="date"
+              value={entryDate}
+              onChange={(e) => setEntryDate(e.target.value)}
+              className="h-10 rounded-lg border border-hairline bg-surface-2 px-2.5 text-ink"
+            />
             <select
               value={entryType}
               onChange={(e) => setEntryType(e.target.value as StaffLedgerEntry["entry_type"])}

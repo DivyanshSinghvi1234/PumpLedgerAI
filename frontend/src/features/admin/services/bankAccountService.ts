@@ -159,6 +159,7 @@ export interface UpiCollectionItem {
   bank_name: string;
   bank_account_name: string;
   amount: number;
+  quantity_liters?: number;
   txn_count: number;
 }
 
