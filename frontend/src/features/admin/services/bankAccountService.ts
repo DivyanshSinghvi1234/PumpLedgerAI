@@ -20,6 +20,28 @@ class BankAccountService {
     return res.data;
   }
 
+  async getCashBreakdown(asOf: string): Promise<{
+    as_of: string;
+    prev_cash_available: number;
+    cash_vouchers: number;
+    split_cash: number;
+    cash_payments: number;
+    split_cash_payments: number;
+    cash_income: number;
+    cash_withdrawals: number;
+    cash_expenses: number;
+    cash_deposits_to_bank: number;
+    cash_adjustment: number;
+    net: number;
+    raw_total: number;
+    total_cash_available: number;
+    last_adjustment: { description: string; delta: number; created_at: string | null } | null;
+    changed_after_adjustment: Array<{ kind: string; date: string; label: string; amount: number; effect: string }>;
+  }> {
+    const res = await api.get("/v1/bank-accounts/cash-breakdown", { params: { as_of: asOf } });
+    return res.data;
+  }
+
   async adjustCashAvailable(
     targetAmount: number,
     reason?: string,

@@ -335,6 +335,7 @@ export default function RegisterPage() {
   const [editCashOpen, setEditCashOpen] = useState(false);
   const [editCashAmount, setEditCashAmount] = useState("");
   const [editCashReason, setEditCashReason] = useState("");
+  const [cashBreakdownOpen, setCashBreakdownOpen] = useState(false);
 
   // Right Page inline Cash Income / Money Lended entry
   const [rightMode, setRightMode] = useState<RightEntryMode>("INCOME");
@@ -512,6 +513,12 @@ export default function RegisterPage() {
     queryKey: ["bank-accounts-summary", date],
     queryFn: () => bankAccountService.getLiquidFundsSummary(date),
     enabled: !isOperator,
+  });
+
+  const { data: cashBreakdown, isFetching: cashBreakdownLoading } = useQuery({
+    queryKey: ["cash-breakdown", date],
+    queryFn: () => bankAccountService.getCashBreakdown(date),
+    enabled: !isOperator && cashBreakdownOpen,
   });
 
   const adjustCashMutation = useMutation({
@@ -4890,6 +4897,14 @@ export default function RegisterPage() {
                               >
                                 <Pencil size={9} /> Edit
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => setCashBreakdownOpen(true)}
+                                className="no-print inline-flex items-center rounded border border-neutral-400/50 bg-white px-1.5 py-0.2 text-[10px] font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                                title="See exact formula and any entries added after last adjustment"
+                              >
+                                Why?
+                              </button>
                             )}
                             {totalCashCounted > 0 && (
                               <span className="text-[10px] font-normal text-neutral-600">
@@ -6319,6 +6334,113 @@ export default function RegisterPage() {
                     : "Record Bank Deposit"}
               </Button>
             </div>
+          </div>
+        </ResponsiveSheet>
+      )}
+
+      {cashBreakdownOpen && (
+        <ResponsiveSheet
+          open={cashBreakdownOpen}
+          onOpenChange={(o) => {
+            if (!o) setCashBreakdownOpen(false);
+          }}
+          title={`Cash Available Breakdown — ${date.split("-").reverse().join("-")}`}
+          dialogClassName="max-w-md bg-surface-1 p-5 shadow-xl"
+        >
+          <div className="space-y-3 text-xs">
+            {cashBreakdownLoading || !cashBreakdown ? (
+              <p className="py-6 text-center text-ink-muted">Loading breakdown...</p>
+            ) : (
+              <>
+                <div className="divide-y divide-hairline rounded-xl border border-hairline bg-surface-2 px-3">
+                  {[
+                    ["Previous day cash", cashBreakdown.prev_cash_available, ""],
+                    ["Cash vouchers", cashBreakdown.cash_vouchers, "+"],
+                    ["Split vouchers (cash part)", cashBreakdown.split_cash, "+"],
+                    ["Cash Jama (customer payments)", cashBreakdown.cash_payments, "+"],
+                    ["Split Jama (cash part)", cashBreakdown.split_cash_payments, "+"],
+                    ["Cash income (incl. interest)", cashBreakdown.cash_income, "+"],
+                    ["Bank withdrawals to cash", cashBreakdown.cash_withdrawals, "+"],
+                    ["Cash expenses", cashBreakdown.cash_expenses, "−"],
+                    ["Cash deposited to bank", cashBreakdown.cash_deposits_to_bank, "−"],
+                    ["Manual Cash Adjustment (net)", cashBreakdown.cash_adjustment, cashBreakdown.cash_adjustment >= 0 ? "+" : "−"],
+                  ].map(([label, val, sign]) => {
+                    const num = Number(val);
+                    if (label !== "Previous day cash" && label !== "Manual Cash Adjustment (net)" && num === 0) return null;
+                    return (
+                      <div key={String(label)} className="flex items-center justify-between py-2">
+                        <span className="text-ink-muted">{label}</span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            sign === "−" ? "text-rose-700" : sign === "+" ? "text-emerald-700" : "text-ink"
+                          }`}
+                        >
+                          {sign && num !== 0 ? `${sign} ` : ""}₹{Math.abs(num).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <div className="flex items-center justify-between py-2.5 text-sm font-bold text-ink">
+                    <span>Total Cash Available</span>
+                    <span className="font-mono tabular-nums">
+                      ₹{cashBreakdown.total_cash_available.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                {cashBreakdown.changed_after_adjustment.length > 0 && (
+                  <div className="rounded-xl border border-amber-400/60 bg-amber-50 p-3 space-y-1.5 text-amber-950">
+                    <p className="font-bold">
+                      Entries added after your last Cash Adjustment (this is why it moved):
+                    </p>
+                    <div className="space-y-1 max-h-40 overflow-y-auto">
+                      {cashBreakdown.changed_after_adjustment.map((item, idx) => (
+                        <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate">
+                            <strong>{item.date}</strong> · {item.label}
+                          </span>
+                          <span className="font-mono font-bold shrink-0">
+                            {item.effect}₹{item.amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {cashBreakdown.last_adjustment && (
+                  <p className="text-[11px] text-ink-muted">
+                    Last adjustment: <strong>{cashBreakdown.last_adjustment.description}</strong> (
+                    {cashBreakdown.last_adjustment.delta >= 0 ? "+" : "−"}₹
+                    {Math.abs(cashBreakdown.last_adjustment.delta).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    )
+                  </p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCashBreakdownOpen(false);
+                      adjustCashMutation.reset();
+                      setEditCashAmount(String(cashAvailableForRegister));
+                      setEditCashReason("");
+                      setEditCashOpen(true);
+                    }}
+                    className="flex-1 h-9 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold cursor-pointer"
+                  >
+                    Edit / Re-sync Cash
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCashBreakdownOpen(false)}
+                    className="h-9 px-4 rounded-lg border border-hairline bg-surface-2 font-semibold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </ResponsiveSheet>
       )}

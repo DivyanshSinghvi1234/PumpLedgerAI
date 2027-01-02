@@ -72,6 +72,18 @@ def get_liquid_funds_summary(
     return service.get_liquid_funds_summary(db, pump_id, as_of=as_of)
 
 
+@router.get(
+    "/cash-breakdown",
+    dependencies=manager_required,
+)
+def get_cash_breakdown(
+    as_of: date = Query(..., description="Date (YYYY-MM-DD) to explain Cash Available"),
+    db: Session = Depends(get_db),
+):
+    pump_id = _get_active_pump_id(db)
+    return service.get_cash_breakdown(db, pump_id, as_of=as_of)
+
+
 @router.post(
     "/adjust-cash",
     response_model=LiquidFundsSummaryResponse,

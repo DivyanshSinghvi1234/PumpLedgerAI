@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Sequence
 
@@ -611,6 +611,119 @@ class BankAccountService:
         db.refresh(txn)
         return txn
 
+    def _cash_component_totals(
+        self,
+        db: Session,
+        pump_id: int,
+        *,
+        on_date: date | None = None,
+        as_of: date | None = None,
+    ) -> dict[str, Decimal]:
+        """Sum each cash-affecting component either for one day (`on_date`) or cumulatively (`as_of`)."""
+        v_filters = [Voucher.pump_id == pump_id, Voucher.is_active.is_(True)]
+        p_filters = [Payment.pump_id == pump_id, Payment.is_active.is_(True)]
+        i_filters = [Income.pump_id == pump_id, Income.is_active.is_(True)]
+        bt_filters = [BankTransaction.pump_id == pump_id]
+        if on_date is not None:
+            v_filters.append(Voucher.invoice_date == on_date)
+            p_filters.append(Payment.payment_date == on_date)
+            i_filters.append(Income.income_date == on_date)
+            bt_filters.append(BankTransaction.transaction_date == on_date)
+        elif as_of is not None:
+            v_filters.append(Voucher.invoice_date <= as_of)
+            p_filters.append(Payment.payment_date <= as_of)
+            i_filters.append(Income.income_date <= as_of)
+            bt_filters.append(BankTransaction.transaction_date <= as_of)
+
+        def _sum(stmt) -> Decimal:
+            val = db.scalar(stmt) or Decimal("0.00")
+            return Decimal(str(val)).quantize(Decimal("0.01"))
+
+        cash_vouchers = _sum(
+            select(func.coalesce(func.sum(Voucher.total_amount), Decimal("0.00")))
+            .where(*v_filters, Voucher.payment_mode == PaymentMode.CASH)
+        )
+        split_cash = _sum(
+            select(func.coalesce(func.sum(Voucher.cash_amount), Decimal("0.00")))
+            .where(*v_filters, Voucher.payment_mode == PaymentMode.SPLIT)
+        )
+        cash_payments = _sum(
+            select(func.coalesce(func.sum(Payment.amount), Decimal("0.00")))
+            .where(*p_filters, Payment.payment_mode == PaymentMode.CASH)
+        )
+        split_cash_payments = _sum(
+            select(func.coalesce(func.sum(func.coalesce(Payment.cash_amount, Decimal("0.00"))), Decimal("0.00")))
+            .where(*p_filters, Payment.payment_mode == PaymentMode.SPLIT)
+        )
+        cash_income = _sum(
+            select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
+            .where(
+                *i_filters,
+                Income.payment_mode == PaymentMode.CASH,
+                Income.kind == IncomeKind.INCOME,
+                ~is_cash_adjustment(),
+            )
+        )
+        cash_expenses = _sum(
+            select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
+            .where(
+                *i_filters,
+                Income.payment_mode == PaymentMode.CASH,
+                Income.kind == IncomeKind.EXPENSE,
+                ~is_cash_adjustment(),
+            )
+        )
+        adj_in = _sum(
+            select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
+            .where(
+                *i_filters,
+                Income.payment_mode == PaymentMode.CASH,
+                Income.kind == IncomeKind.INCOME,
+                is_cash_adjustment(),
+            )
+        )
+        adj_out = _sum(
+            select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
+            .where(
+                *i_filters,
+                Income.payment_mode == PaymentMode.CASH,
+                Income.kind == IncomeKind.EXPENSE,
+                is_cash_adjustment(),
+            )
+        )
+        cash_deposits_to_bank = _sum(
+            select(func.coalesce(func.sum(BankTransaction.amount), Decimal("0.00")))
+            .where(*bt_filters, BankTransaction.transaction_type == "DEPOSIT")
+        )
+        cash_withdrawals_from_bank = _sum(
+            select(func.coalesce(func.sum(BankTransaction.amount), Decimal("0.00")))
+            .where(*bt_filters, BankTransaction.transaction_type == "CASH_WITHDRAWAL")
+        )
+        cash_adjustment = (adj_in - adj_out).quantize(Decimal("0.01"))
+        net = (
+            cash_vouchers
+            + split_cash
+            + cash_payments
+            + split_cash_payments
+            + cash_income
+            + cash_withdrawals_from_bank
+            - cash_expenses
+            - cash_deposits_to_bank
+            + cash_adjustment
+        ).quantize(Decimal("0.01"))
+        return {
+            "cash_vouchers": cash_vouchers,
+            "split_cash": split_cash,
+            "cash_payments": cash_payments,
+            "split_cash_payments": split_cash_payments,
+            "cash_income": cash_income,
+            "cash_withdrawals": cash_withdrawals_from_bank,
+            "cash_expenses": cash_expenses,
+            "cash_deposits_to_bank": cash_deposits_to_bank,
+            "cash_adjustment": cash_adjustment,
+            "net": net,
+        }
+
     def _raw_cash_available(
         self,
         db: Session,
@@ -618,66 +731,134 @@ class BankAccountService:
         as_of: date | None = None,
     ) -> Decimal:
         """Return unclamped cumulative cash balance (optionally up to `as_of`)."""
-        v_filters = [Voucher.pump_id == pump_id, Voucher.is_active.is_(True)]
-        p_filters = [Payment.pump_id == pump_id, Payment.is_active.is_(True)]
-        i_filters = [Income.pump_id == pump_id, Income.is_active.is_(True)]
-        bt_filters = [BankTransaction.pump_id == pump_id]
-        if as_of is not None:
-            v_filters.append(Voucher.invoice_date <= as_of)
-            p_filters.append(Payment.payment_date <= as_of)
-            i_filters.append(Income.income_date <= as_of)
-            bt_filters.append(BankTransaction.transaction_date <= as_of)
+        return self._cash_component_totals(db, pump_id, as_of=as_of)["net"]
 
-        cash_vouchers_sum = db.scalar(
-            select(func.coalesce(func.sum(Voucher.total_amount), Decimal("0.00")))
-            .where(*v_filters, Voucher.payment_mode == PaymentMode.CASH)
-        ) or Decimal("0.00")
+    def get_cash_breakdown(
+        self,
+        db: Session,
+        pump_id: int,
+        as_of: date,
+    ) -> dict:
+        """Explain exact Cash Available on `as_of` and flag entries created after the last manual adjustment."""
+        prev_day = as_of - timedelta(days=1)
+        prev_raw = self._raw_cash_available(db, pump_id, as_of=prev_day)
+        day_parts = self._cash_component_totals(db, pump_id, on_date=as_of)
+        raw_total = (prev_raw + day_parts["net"]).quantize(Decimal("0.01"))
+        clamped_total = raw_total if raw_total >= Decimal("0.00") else Decimal("0.00")
 
-        split_cash_sum = db.scalar(
-            select(func.coalesce(func.sum(Voucher.cash_amount), Decimal("0.00")))
-            .where(*v_filters, Voucher.payment_mode == PaymentMode.SPLIT)
-        ) or Decimal("0.00")
-
-        cash_payments_sum = db.scalar(
-            select(func.coalesce(func.sum(Payment.amount), Decimal("0.00")))
-            .where(*p_filters, Payment.payment_mode == PaymentMode.CASH)
-        ) or Decimal("0.00")
-
-        split_cash_payments_sum = db.scalar(
-            select(func.coalesce(func.sum(func.coalesce(Payment.cash_amount, Decimal("0.00"))), Decimal("0.00")))
-            .where(*p_filters, Payment.payment_mode == PaymentMode.SPLIT)
-        ) or Decimal("0.00")
-
-        cash_income_sum = db.scalar(
-            select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
-            .where(*i_filters, Income.payment_mode == PaymentMode.CASH, Income.kind == IncomeKind.INCOME)
-        ) or Decimal("0.00")
-
-        cash_expenses_sum = db.scalar(
-            select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
-            .where(*i_filters, Income.payment_mode == PaymentMode.CASH, Income.kind == IncomeKind.EXPENSE)
-        ) or Decimal("0.00")
-
-        cash_deposits_to_bank_sum = db.scalar(
-            select(func.coalesce(func.sum(BankTransaction.amount), Decimal("0.00")))
-            .where(*bt_filters, BankTransaction.transaction_type == "DEPOSIT")
-        ) or Decimal("0.00")
-
-        cash_withdrawals_from_bank_sum = db.scalar(
-            select(func.coalesce(func.sum(BankTransaction.amount), Decimal("0.00")))
-            .where(*bt_filters, BankTransaction.transaction_type == "CASH_WITHDRAWAL")
-        ) or Decimal("0.00")
-
-        total_cash_in = (
-            cash_vouchers_sum
-            + split_cash_sum
-            + cash_payments_sum
-            + split_cash_payments_sum
-            + cash_income_sum
-            + cash_withdrawals_from_bank_sum
+        latest_adj = db.scalar(
+            select(Income)
+            .where(
+                Income.pump_id == pump_id,
+                Income.income_date == as_of,
+                Income.is_active.is_(True),
+                is_cash_adjustment(),
+            )
+            .order_by(Income.created_at.desc(), Income.id.desc())
+            .limit(1)
         )
-        total_cash_out = cash_expenses_sum + cash_deposits_to_bank_sum
-        return (total_cash_in - total_cash_out).quantize(Decimal("0.01"))
+
+        changed_after: list[dict] = []
+        if latest_adj is not None and latest_adj.created_at is not None:
+            cutoff = latest_adj.created_at
+            for v in db.scalars(
+                select(Voucher)
+                .where(
+                    Voucher.pump_id == pump_id,
+                    Voucher.is_active.is_(True),
+                    Voucher.invoice_date <= as_of,
+                    Voucher.payment_mode.in_([PaymentMode.CASH, PaymentMode.SPLIT]),
+                    Voucher.created_at > cutoff,
+                )
+                .order_by(Voucher.created_at.desc())
+                .limit(15)
+            ).all():
+                amt = v.total_amount if v.payment_mode == PaymentMode.CASH else (v.cash_amount or Decimal("0.00"))
+                if amt > 0:
+                    changed_after.append({
+                        "kind": "VOUCHER",
+                        "date": v.invoice_date.isoformat(),
+                        "label": f"#{v.invoice_number} {v.customer_name or 'Cash Sale'}",
+                        "amount": float(amt),
+                        "effect": "+",
+                    })
+            for p in db.scalars(
+                select(Payment)
+                .where(
+                    Payment.pump_id == pump_id,
+                    Payment.is_active.is_(True),
+                    Payment.payment_date <= as_of,
+                    Payment.payment_mode.in_([PaymentMode.CASH, PaymentMode.SPLIT]),
+                    Payment.created_at > cutoff,
+                )
+                .order_by(Payment.created_at.desc())
+                .limit(15)
+            ).all():
+                amt = p.amount if p.payment_mode == PaymentMode.CASH else (p.cash_amount or Decimal("0.00"))
+                if amt > 0:
+                    changed_after.append({
+                        "kind": "PAYMENT",
+                        "date": p.payment_date.isoformat(),
+                        "label": f"Jama: {p.customer.name if p.customer else 'Customer'}",
+                        "amount": float(amt),
+                        "effect": "+",
+                    })
+            for inc in db.scalars(
+                select(Income)
+                .where(
+                    Income.pump_id == pump_id,
+                    Income.is_active.is_(True),
+                    Income.income_date <= as_of,
+                    Income.payment_mode == PaymentMode.CASH,
+                    ~is_cash_adjustment(),
+                    Income.created_at > cutoff,
+                )
+                .order_by(Income.created_at.desc())
+                .limit(15)
+            ).all():
+                changed_after.append({
+                    "kind": inc.kind.value if hasattr(inc.kind, "value") else str(inc.kind),
+                    "date": inc.income_date.isoformat(),
+                    "label": inc.description,
+                    "amount": float(inc.amount),
+                    "effect": "+" if inc.kind == IncomeKind.INCOME else "-",
+                })
+            for bt in db.scalars(
+                select(BankTransaction)
+                .where(
+                    BankTransaction.pump_id == pump_id,
+                    BankTransaction.transaction_date <= as_of,
+                    BankTransaction.transaction_type.in_(["DEPOSIT", "CASH_WITHDRAWAL"]),
+                    BankTransaction.created_at > cutoff,
+                )
+                .order_by(BankTransaction.created_at.desc())
+                .limit(10)
+            ).all():
+                changed_after.append({
+                    "kind": bt.transaction_type,
+                    "date": bt.transaction_date.isoformat(),
+                    "label": bt.remarks or bt.transaction_type,
+                    "amount": float(bt.amount),
+                    "effect": "+" if bt.transaction_type == "CASH_WITHDRAWAL" else "-",
+                })
+
+        return {
+            "as_of": as_of.isoformat(),
+            "prev_cash_available": float(prev_raw),
+            **{k: float(v) for k, v in day_parts.items()},
+            "raw_total": float(raw_total),
+            "total_cash_available": float(clamped_total),
+            "last_adjustment": (
+                {
+                    "description": latest_adj.description,
+                    "delta": float(latest_adj.amount if latest_adj.kind == IncomeKind.INCOME else -latest_adj.amount),
+                    "created_at": latest_adj.created_at.isoformat() if latest_adj.created_at else None,
+                }
+                if latest_adj is not None
+                else None
+            ),
+            "changed_after_adjustment": changed_after,
+        }
 
     def get_liquid_funds_summary(
         self,
