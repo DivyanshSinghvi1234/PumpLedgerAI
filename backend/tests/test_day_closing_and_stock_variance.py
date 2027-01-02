@@ -466,3 +466,49 @@ def test_closing_rate_change_testing_rollover_upi_dues_and_admin_reopen(
         )
     )
     assert bal_after_reopen == bal_before_close
+
+    # 6. Re-closing after reopen with auto_balance_cash=True MUST NOT hit unique constraint (500)
+    reclose_resp = client.post(
+        f"{P}/day-closings",
+        headers=auth_headers,
+        json={
+            "closing_date": target.isoformat(),
+            "notes_500": 18,
+            "notes_100": 3,
+            "cash_to_next_day": "0.00",
+            "auto_balance_cash": True,
+            "settlement_bank_account_uuid": ba["uuid"],
+        },
+    )
+    assert reclose_resp.status_code == 201, reclose_resp.text
+    assert Decimal(str(reclose_resp.json()["expected_cash"])) == Decimal("9300.00")
+
+    # 7. A second pump locking the EXACT SAME date with auto_balance_cash=True MUST NOT collide
+    pumps = client.get(f"{P}/pumps", headers=auth_headers).json()
+    if len(pumps) >= 2:
+        h2 = {**auth_headers, "X-Pump-UUID": pumps[1]["uuid"]}
+        tank2 = client.post(
+            f"{P}/tanks",
+            headers=h2,
+            json={"name": "P2 Tank", "fuel_type": "DIESEL", "capacity_liters": 20000, "current_stock_liters": 5000},
+        ).json()
+        disp2 = client.post(f"{P}/nozzles/dispensers", headers=h2, json={"name": "P2 Disp"}).json()
+        noz2 = client.post(
+            f"{P}/nozzles/dispensers/{disp2['uuid']}/nozzles",
+            headers=h2,
+            json={"name": "P2 N1", "fuel_type": "DIESEL", "tank_uuid": tank2["uuid"], "last_reading": 100},
+        ).json()
+        assert client.post(
+            f"{P}/nozzles/readings/bulk",
+            headers=h2,
+            json={
+                "reading_date": target.isoformat(),
+                "readings": [{"nozzle_uuid": noz2["uuid"], "opening_reading": 100, "closing_reading": 150}],
+            },
+        ).status_code == 201
+        close_p2 = client.post(
+            f"{P}/day-closings",
+            headers=h2,
+            json={"closing_date": target.isoformat(), "physical_cash_counted": 0, "auto_balance_cash": True},
+        )
+        assert close_p2.status_code == 201, close_p2.text

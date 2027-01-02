@@ -373,29 +373,47 @@ class DayClosingService:
                 "message": "No unbilled cash gap to post.",
             }
 
-        inv_num = f"CASH-SUM-{target_date.strftime('%Y%m%d')}"
+        inv_num = (
+            f"CASH-SUM-P{pump_id}-{target_date.strftime('%Y%m%d')}"
+            if pump_id is not None
+            else f"CASH-SUM-{target_date.strftime('%Y%m%d')}"
+        )
+        legacy_inv_num = f"CASH-SUM-{target_date.strftime('%Y%m%d')}"
+        # Include inactive rows so re-locking a reopened day reactivates instead of violating unique constraint.
         stmt = select(Voucher).where(
-            Voucher.invoice_number == inv_num,
-            Voucher.is_active.is_(True),
+            Voucher.invoice_number.in_([inv_num, legacy_inv_num]),
+            Voucher.invoice_date == target_date,
         )
         if pump_id is not None:
             stmt = stmt.where(Voucher.pump_id == pump_id)
-        existing_v = db.scalar(stmt)
+        existing_v = db.scalar(stmt.order_by(Voucher.is_active.desc(), Voucher.id.desc()))
+
+        fuel_type = "DIESEL"
+        rate = Decimal("90.00")
+        if draft.nozzle_lines:
+            top_line = max(draft.nozzle_lines, key=lambda n: n.amount)
+            fuel_type = top_line.fuel_type
+            rate = Decimal(str(top_line.rate or 0)).quantize(Decimal("0.01")) or Decimal("90.00")
+        qty = (gap / rate).quantize(Decimal("0.01")) if rate > Decimal("0.00") else Decimal("0.00")
 
         if existing_v is not None:
-            existing_v.total_amount = (Decimal(str(existing_v.total_amount)) + gap).quantize(Decimal("0.01"))
+            if existing_v.is_active:
+                new_total = (Decimal(str(existing_v.total_amount)) + gap).quantize(Decimal("0.01"))
+                existing_v.total_amount = new_total
+                existing_v.quantity_liters = (new_total / rate).quantize(Decimal("0.01")) if rate > Decimal("0.00") else existing_v.quantity_liters
+            else:
+                # Reactivate previously deactivated row from reopen cleanly
+                existing_v.is_active = True
+                existing_v.fuel_type = FuelType(fuel_type)
+                existing_v.rate_per_liter = rate
+                existing_v.quantity_liters = qty
+                existing_v.total_amount = gap
+                existing_v.remarks = "Auto-balanced unbilled cash fuel from Day Closing"
             existing_v.amount_paid = existing_v.total_amount
             existing_v.cash_amount = existing_v.total_amount
             db.flush()
             voucher = existing_v
         else:
-            fuel_type = "DIESEL"
-            rate = Decimal("90.00")
-            if draft.nozzle_lines:
-                top_line = max(draft.nozzle_lines, key=lambda n: n.amount)
-                fuel_type = top_line.fuel_type
-                rate = Decimal(str(top_line.rate or 0)).quantize(Decimal("0.01")) or Decimal("90.00")
-            qty = (gap / rate).quantize(Decimal("0.01")) if rate > Decimal("0.00") else Decimal("0.00")
             voucher = Voucher(
                 pump_id=pump_id,
                 invoice_number=inv_num,
@@ -761,17 +779,22 @@ class DayClosingService:
         self._reverse_synced_bank_txns(db, closing)
 
         # Deactivate auto-balanced cash summary voucher if present so user can edit & re-close cleanly
-        inv_num = f"CASH-SUM-{closing.closing_date.strftime('%Y%m%d')}"
-        auto_cash_voucher = db.scalar(
-            select(Voucher).where(
-                Voucher.pump_id == closing.pump_id,
-                Voucher.invoice_number == inv_num,
-                Voucher.is_active.is_(True),
-                Voucher.remarks == "Auto-balanced unbilled cash fuel from Day Closing",
-            )
+        inv_nums = [
+            f"CASH-SUM-P{closing.pump_id}-{closing.closing_date.strftime('%Y%m%d')}",
+            f"CASH-SUM-{closing.closing_date.strftime('%Y%m%d')}",
+        ]
+        auto_cash_vouchers = list(
+            db.scalars(
+                select(Voucher).where(
+                    Voucher.pump_id == closing.pump_id,
+                    Voucher.invoice_number.in_(inv_nums),
+                    Voucher.is_active.is_(True),
+                    Voucher.remarks == "Auto-balanced unbilled cash fuel from Day Closing",
+                )
+            ).all()
         )
-        if auto_cash_voucher is not None:
-            auto_cash_voucher.is_active = False
+        for v in auto_cash_vouchers:
+            v.is_active = False
 
         closing.status = "DRAFT"
         db.commit()
