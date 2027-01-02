@@ -469,10 +469,34 @@ class DayClosingService:
                 actor_id=actor_id,
             )
 
+        # If user manually set Cash Balance on this date before locking, preserve that exact
+        # target after CASH-SUM and any closing bank deposit are posted (prevents jump on lock).
+        from app.database.scoping import active_pump_id
+        from app.models.income import is_cash_adjustment
+        from app.services.bank_account_service import BankAccountService
+
+        resolved_pump_id = existing.pump_id if existing else active_pump_id.get()
+        preserved_cash_target: Decimal | None = None
+        preserved_cash_reason: str | None = None
+        if resolved_pump_id is not None:
+            manual_adj = db.scalar(
+                select(Income).where(
+                    Income.pump_id == resolved_pump_id,
+                    Income.income_date == payload.closing_date,
+                    Income.is_active.is_(True),
+                    is_cash_adjustment(),
+                ).order_by(Income.id.desc())
+            )
+            if manual_adj is not None:
+                raw_target = BankAccountService()._raw_cash_available(
+                    db, resolved_pump_id, as_of=payload.closing_date
+                )
+                if raw_target >= Decimal("0.00"):
+                    preserved_cash_target = raw_target
+                    preserved_cash_reason = manual_adj.description
+
         # Auto-post walk-in cash fuel summary so Cash-in-Hand, P&L, and Tally stay connected
         if payload.auto_balance_cash:
-            from app.database.scoping import active_pump_id
-            resolved_pump_id = existing.pump_id if existing else active_pump_id.get()
             self.ensure_unbilled_cash_voucher(
                 db,
                 payload.closing_date,
@@ -612,6 +636,17 @@ class DayClosingService:
         # Freeze per-staff daily money record snapshots on lock
         from app.services.staff_daily_record_service import StaffDailyRecordService
         StaffDailyRecordService().snapshot_and_lock_date(db, payload.closing_date)
+
+        # Re-align same-day Cash Adjustment so locking preserves any explicit Edit Cash Balance target.
+        if preserved_cash_target is not None and resolved_pump_id is not None:
+            BankAccountService()._replace_cash_adjustment_row(
+                db,
+                pump_id=resolved_pump_id,
+                eff_date=payload.closing_date,
+                target_amount=preserved_cash_target,
+                reason=preserved_cash_reason,
+                actor_id=actor_id,
+            )
 
         db.commit()
         db.refresh(closing)

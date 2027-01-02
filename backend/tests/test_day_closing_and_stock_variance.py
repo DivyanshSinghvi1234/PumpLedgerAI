@@ -512,3 +512,33 @@ def test_closing_rate_change_testing_rollover_upi_dues_and_admin_reopen(
             json={"closing_date": target.isoformat(), "physical_cash_counted": 0, "auto_balance_cash": True},
         )
         assert close_p2.status_code == 201, close_p2.text
+
+        # 8. Option 1: Edit Cash Balance on an unlocked day BEFORE locking -> Lock Day posts
+        #    CASH-SUM unbilled fuel sales, yet closing Cash Available MUST stay at exact target!
+        d_opt1 = (target + timedelta(days=1)).isoformat()
+        assert client.post(
+            f"{P}/nozzles/readings/bulk",
+            headers=h2,
+            json={
+                "reading_date": d_opt1,
+                "readings": [{"nozzle_uuid": noz2["uuid"], "opening_reading": 150, "closing_reading": 250}],
+            },
+        ).status_code == 201
+        r_set = client.post(
+            f"{P}/bank-accounts/adjust-cash",
+            headers=h2,
+            json={"target_amount": 509210, "adjustment_date": d_opt1, "reason": "Real counted cash"},
+        )
+        assert r_set.status_code == 200, r_set.text
+        assert Decimal(str(r_set.json()["total_cash_available"])) == Decimal("509210.00")
+
+        r_lock_opt1 = client.post(
+            f"{P}/day-closings",
+            headers=h2,
+            json={"closing_date": d_opt1, "physical_cash_counted": 509210, "auto_balance_cash": True},
+        )
+        assert r_lock_opt1.status_code == 201, r_lock_opt1.text
+        s_after_lock = client.get(
+            f"{P}/bank-accounts/summary", headers=h2, params={"as_of": d_opt1}
+        ).json()
+        assert Decimal(str(s_after_lock["total_cash_available"])) == Decimal("509210.00")

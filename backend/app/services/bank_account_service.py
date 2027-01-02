@@ -699,39 +699,19 @@ class BankAccountService:
             "accounts": accounts,
         }
 
-    def adjust_cash_available(
+    def _replace_cash_adjustment_row(
         self,
         db: Session,
         pump_id: int,
+        eff_date: date,
         target_amount: Decimal,
         reason: str | None = None,
         actor_id: int | None = None,
-        adjustment_date: date | None = None,
-    ) -> dict:
-        """Set Total Cash Available (as of adjustment_date) to target_amount.
-
-        Locks the pump row to prevent double-submit races and replaces any
-        existing Cash Adjustment rows on `adjustment_date` instead of stacking.
-        """
-        if target_amount < Decimal("0.00"):
-            raise ValueError("Cash available cannot be negative.")
-        eff_date = adjustment_date or date.today()
-
-        from app.services.day_closing_service import DayClosingService
-
-        DayClosingService.ensure_day_open(db, eff_date)
-
-        # Serialize concurrent adjustments for the same pump on PostgreSQL.
-        db.scalar(
-            select(Pump)
-            .where(Pump.id == pump_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-
+    ) -> None:
+        """Replace active Cash Adjustment rows on `eff_date` with a single row so
+        cumulative cash as of `eff_date` equals `target_amount` exactly."""
         prev_raw = self._raw_cash_available(db, pump_id, as_of=eff_date)
 
-        # Replace any existing same-day Cash Adjustment rows cleanly so edits never stack.
         existing_adjs = list(
             db.scalars(
                 select(Income).where(
@@ -747,7 +727,6 @@ class BankAccountService:
         if existing_adjs:
             db.flush()
 
-        # Compute base cumulative cash as of eff_date without same-day adjustments.
         base_raw = self._raw_cash_available(db, pump_id, as_of=eff_date)
         delta = (target_amount - base_raw).quantize(Decimal("0.01"))
 
@@ -785,6 +764,45 @@ class BankAccountService:
                 "date": str(eff_date),
                 "reason": adj_desc,
             },
+        )
+
+    def adjust_cash_available(
+        self,
+        db: Session,
+        pump_id: int,
+        target_amount: Decimal,
+        reason: str | None = None,
+        actor_id: int | None = None,
+        adjustment_date: date | None = None,
+    ) -> dict:
+        """Set Total Cash Available (as of adjustment_date) to target_amount.
+
+        Locks the pump row to prevent double-submit races and replaces any
+        existing Cash Adjustment rows on `adjustment_date` instead of stacking.
+        """
+        if target_amount < Decimal("0.00"):
+            raise ValueError("Cash available cannot be negative.")
+        eff_date = adjustment_date or date.today()
+
+        from app.services.day_closing_service import DayClosingService
+
+        DayClosingService.ensure_day_open(db, eff_date)
+
+        # Serialize concurrent adjustments for the same pump on PostgreSQL.
+        db.scalar(
+            select(Pump)
+            .where(Pump.id == pump_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        self._replace_cash_adjustment_row(
+            db,
+            pump_id=pump_id,
+            eff_date=eff_date,
+            target_amount=target_amount,
+            reason=reason,
+            actor_id=actor_id,
         )
         db.commit()
         return self.get_liquid_funds_summary(db, pump_id, as_of=eff_date)
