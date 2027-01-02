@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Download, Layers, Plus, SlidersHorizontal } from "lucide-react";
+import incomeService from "@/features/income/services/incomeService";
 
 import LoadingState from "@/components/common/LoadingState";
 import { StatusBanner } from "@/components/common/StatusBanner";
@@ -82,6 +84,31 @@ export default function PaymentListPage({
   });
 
   const { data: customerData } = useCustomerOptions();
+
+  const { data: interestData } = useQuery({
+    queryKey: ["incomes", "interest-index"],
+    queryFn: () =>
+      incomeService.getIncomes({
+        kind: "INCOME",
+        search: "Interest Income",
+        page_size: 100,
+      }),
+    staleTime: 30_000,
+  });
+
+  const interestByPaymentKey = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const inc of interestData?.items ?? []) {
+      if ((inc.category || "").toLowerCase() !== "interest income") continue;
+      const m = (inc.description || "")
+        .trim()
+        .match(/^Interest received\s+[—-]\s+(.+?)(?:\s+\(Ref:.*\))?$/i);
+      if (!m) continue;
+      const key = `${inc.income_date}__${m[1].trim().toLowerCase()}`;
+      map.set(key, (map.get(key) ?? 0) + Number(inc.amount ?? 0));
+    }
+    return map;
+  }, [interestData]);
 
   const customerOptions = useMemo(
     () =>
@@ -209,9 +236,8 @@ export default function PaymentListPage({
           type="button"
           aria-label="Filter and more options"
           onClick={() => setSheetOpen(true)}
-          className={`relative sm:hidden shrink-0 h-12 w-12 inline-flex items-center justify-center rounded-[12px] border bg-white text-[#111827] hover:bg-[#F9FAFB] cursor-pointer ${
-            filterValue !== "ALL" ? "border-[#C2410C] text-[#C2410C]" : "border-[#D1D5DB]"
-          }`}
+          className={`relative sm:hidden shrink-0 h-12 w-12 inline-flex items-center justify-center rounded-[12px] border bg-white text-[#111827] hover:bg-[#F9FAFB] cursor-pointer ${filterValue !== "ALL" ? "border-[#C2410C] text-[#C2410C]" : "border-[#D1D5DB]"
+            }`}
         >
           <SlidersHorizontal size={18} />
           {filterValue !== "ALL" && (
@@ -235,11 +261,10 @@ export default function PaymentListPage({
                 setFilterValue(opt.value);
                 setPage(1);
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition ${
-                active
-                  ? "border-[#C2410C] bg-[#C2410C] text-white"
-                  : "border-[#D1D5DB] bg-white text-[#4B5563] hover:text-[#111827]"
-              }`}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition ${active
+                ? "border-[#C2410C] bg-[#C2410C] text-white"
+                : "border-[#D1D5DB] bg-white text-[#4B5563] hover:text-[#111827]"
+                }`}
             >
               {opt.label}
             </button>
@@ -278,6 +303,7 @@ export default function PaymentListPage({
       ) : (
         <PaymentTable
           payments={rows}
+          interestByPaymentKey={interestByPaymentKey}
           canManage={canManage}
           onEdit={handleEdit}
           onDelete={handleDelete}
@@ -331,11 +357,10 @@ export default function PaymentListPage({
                       setPage(1);
                       setSheetOpen(false);
                     }}
-                    className={`min-h-[44px] rounded-[12px] border px-3 text-sm font-semibold cursor-pointer ${
-                      active
-                        ? "border-[#C2410C] bg-[#FFF7ED] text-[#C2410C]"
-                        : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
-                    }`}
+                    className={`min-h-[44px] rounded-[12px] border px-3 text-sm font-semibold cursor-pointer ${active
+                      ? "border-[#C2410C] bg-[#FFF7ED] text-[#C2410C]"
+                      : "border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
+                      }`}
                   >
                     {opt.label}
                   </button>

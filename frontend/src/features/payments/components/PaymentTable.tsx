@@ -6,6 +6,7 @@ import type { Payment } from "../types/payment";
 
 interface Props {
   payments: Payment[];
+  interestByPaymentKey?: Map<string, number>;
   canManage?: boolean;
   onEdit?(payment: Payment): void;
   onDelete(payment: Payment): void;
@@ -13,10 +14,13 @@ interface Props {
 
 export default function PaymentTable({
   payments,
+  interestByPaymentKey,
   canManage = true,
   onEdit,
   onDelete,
 }: Props) {
+  const getInterest = (p: Payment) =>
+    interestByPaymentKey?.get(`${p.payment_date}__${(p.customer_name || "").trim().toLowerCase()}`) ?? 0;
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   if (payments.length === 0) {
@@ -50,9 +54,16 @@ export default function PaymentTable({
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-sm font-bold text-[#15803D] tabular-nums">
-                    +{formatCurrency(payment.amount)}
-                  </span>
+                  <div className="text-right">
+                    <span className="block text-sm font-bold text-[#15803D] tabular-nums">
+                      +{formatCurrency(payment.amount)}
+                    </span>
+                    {getInterest(payment) > 0 && (
+                      <span className="block text-[11px] font-semibold text-[#92400E] tabular-nums">
+                        +{formatCurrency(getInterest(payment))} int.
+                      </span>
+                    )}
+                  </div>
                   {isExpanded ? (
                     <ChevronUp className="h-4 w-4 text-[#4B5563]" />
                   ) : (
@@ -124,7 +135,12 @@ export default function PaymentTable({
                 </td>
 
                 <td className="px-4 py-3 text-right text-sm font-semibold text-[#15803D] tabular-nums whitespace-nowrap">
-                  +{formatCurrency(payment.amount)}
+                  <div>+{formatCurrency(payment.amount)}</div>
+                  {getInterest(payment) > 0 && (
+                    <div className="text-[11px] font-semibold text-[#92400E]">
+                      +{formatCurrency(getInterest(payment))} int.
+                    </div>
+                  )}
                 </td>
 
                 <td className="px-4 py-3">
