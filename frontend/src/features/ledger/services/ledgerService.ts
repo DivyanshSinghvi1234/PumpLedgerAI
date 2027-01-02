@@ -58,6 +58,25 @@ class LedgerService {
 
     return response.data;
   }
+
+  async updateAdjustment(
+    customerUuid: string,
+    entryUuid: string,
+    data: CreateAdjustmentRequest
+  ): Promise<LedgerEntry> {
+    const response = await api.put<LedgerEntry>(
+      `/v1/customers/${customerUuid}/ledger/adjustments/${entryUuid}`,
+      data
+    );
+    return response.data;
+  }
+
+  async deleteAdjustment(
+    customerUuid: string,
+    entryUuid: string
+  ): Promise<void> {
+    await api.delete(`/v1/customers/${customerUuid}/ledger/adjustments/${entryUuid}`);
+  }
 }
 
 const ledgerService = new LedgerService();

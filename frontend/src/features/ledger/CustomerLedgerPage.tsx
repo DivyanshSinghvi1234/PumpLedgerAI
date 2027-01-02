@@ -27,6 +27,8 @@ import LedgerSummary from "./components/LedgerSummary";
 import LedgerTable from "./components/LedgerTable";
 import AdjustmentDialog from "./components/AdjustmentDialog";
 import ReconciliationDialog from "./components/ReconciliationDialog";
+import ledgerService from "./services/ledgerService";
+import type { LedgerEntry } from "./types/ledger";
 import { useCustomerLedger } from "./hooks/useCustomerLedger";
 import AuditTimelineDialog from "@/components/common/AuditTimelineDialog";
 
@@ -38,6 +40,7 @@ export default function CustomerLedgerPage() {
 
   const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingAdjustment, setEditingAdjustment] = useState<LedgerEntry | null>(null);
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [upiOpen, setUpiOpen] = useState(false);
@@ -428,7 +431,26 @@ export default function CustomerLedgerPage() {
         </div>
       )}
 
-      <LedgerTable entries={data.items} />
+      <LedgerTable
+        entries={data.items}
+        canManage={canManage}
+        onEditAdjustment={(entry) => {
+          setEditingAdjustment(entry);
+          setDialogOpen(true);
+        }}
+        onDeleteAdjustment={async (entry) => {
+          if (!window.confirm(`Delete this ${entry.entry_type.replace("_", " ")} (₹${Math.abs(entry.amount)})?`)) return;
+          try {
+            await ledgerService.deleteAdjustment(customerUuid, entry.uuid);
+            toast.success("Adjustment deleted");
+            queryClient.invalidateQueries({ queryKey: ["customerLedger", customerUuid] });
+            queryClient.invalidateQueries({ queryKey: ["customers"] });
+            queryClient.invalidateQueries({ queryKey: ["registerLedgerAdjustments"] });
+          } catch (err: any) {
+            toast.error(err?.response?.data?.detail || "Could not delete adjustment");
+          }
+        }}
+      />
 
       <div className="flex items-center justify-end gap-2">
         <button
@@ -460,7 +482,11 @@ export default function CustomerLedgerPage() {
           <AdjustmentDialog
             open={dialogOpen}
             customerUuid={customerUuid}
-            onOpenChange={setDialogOpen}
+            editEntry={editingAdjustment}
+            onOpenChange={(o) => {
+              setDialogOpen(o);
+              if (!o) setEditingAdjustment(null);
+            }}
           />
           <ReconciliationDialog
             open={reconcileOpen}

@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.dependencies import get_db, require_roles
+from app.core.dependencies import get_current_user, get_db, require_roles
 from app.core.enums import LedgerEntryType, UserRole, signed_amount
+from app.models.user import User
 from app.core.exceptions import CustomerNotFoundError
 from app.models.ledger_entry import LedgerEntry
 from datetime import date
@@ -121,12 +122,14 @@ def create_ledger_adjustment(
     customer_uuid: str,
     data: LedgerAdjustmentCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         entry = service.create_adjustment(
             db,
             customer_uuid,
             data,
+            actor_id=current_user.id,
         )
     except CustomerNotFoundError as exc:
         raise HTTPException(
@@ -146,3 +149,57 @@ def create_ledger_adjustment(
         reference_type=entry.reference_type,
         remarks=entry.remarks,
     )
+
+
+@router.put(
+    "/{customer_uuid}/ledger/adjustments/{entry_uuid}",
+    response_model=LedgerEntryResponse,
+    dependencies=manager,
+)
+def update_ledger_adjustment(
+    customer_uuid: str,
+    entry_uuid: str,
+    data: LedgerAdjustmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        entry = service.update_adjustment(
+            db, customer_uuid, entry_uuid, data, actor_id=current_user.id
+        )
+    except CustomerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return LedgerEntryResponse(
+        uuid=entry.uuid,
+        entry_type=entry.entry_type,
+        amount=entry.amount,
+        signed_amount=signed_amount(entry.entry_type, entry.amount),
+        balance_after=entry.customer.outstanding_balance,
+        entry_date=entry.entry_date,
+        reference_type=entry.reference_type,
+        remarks=entry.remarks,
+    )
+
+
+@router.delete(
+    "/{customer_uuid}/ledger/adjustments/{entry_uuid}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=manager,
+)
+def delete_ledger_adjustment(
+    customer_uuid: str,
+    entry_uuid: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        service.delete_adjustment(
+            db, customer_uuid, entry_uuid, actor_id=current_user.id
+        )
+    except CustomerNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

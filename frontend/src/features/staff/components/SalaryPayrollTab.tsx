@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { extractApiError } from "@/api/client";
 import BankAccountSelect from "@/components/common/BankAccountSelect";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
+import { useWorkingDate } from "@/lib/workingDate";
 import staffService, {
   type EmployeeItem,
   type StaffPayrollPreview,
@@ -37,9 +38,14 @@ export default function SalaryPayrollTab({
   onRefresh,
 }: Props) {
   const queryClient = useQueryClient();
-  const [paymentDate, setPaymentDate] = useState(getTodayDateString());
+  const [workingDate] = useWorkingDate();
+  const [paymentDate, setPaymentDate] = useState(() => workingDate || getTodayDateString());
   const [deductOutstanding, setDeductOutstanding] = useState(false);
   const [bulkRemarks, setBulkRemarks] = useState("");
+
+  useEffect(() => {
+    if (workingDate) setPaymentDate(workingDate);
+  }, [workingDate]);
 
   // Inline editable salary & commission drafts per employee
   const [salaryDrafts, setSalaryDrafts] = useState<
@@ -118,6 +124,8 @@ export default function SalaryPayrollTab({
     queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
     queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
     queryClient.invalidateQueries({ queryKey: ["daily-snapshot"] });
+    queryClient.invalidateQueries({ queryKey: ["daily-timeline"] });
+    queryClient.invalidateQueries({ queryKey: ["cash-breakdown"] });
     queryClient.invalidateQueries({ queryKey: ["staff-payroll"] });
   };
 

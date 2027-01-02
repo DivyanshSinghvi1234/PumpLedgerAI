@@ -25,6 +25,7 @@ import bankAccountService from "@/features/admin/services/bankAccountService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import inventoryService from "@/features/inventory/services/inventoryService";
 import { formatCurrency, getTodayDateString } from "@/lib/utils";
+import { useWorkingDate } from "@/lib/workingDate";
 import staffService, {
   formatLeftDate,
   type EmployeeItem,
@@ -37,6 +38,7 @@ export default function StaffPayrollPage() {
   const { hasRole, activePump } = useCurrentUser();
   const isAdmin = hasRole("ADMIN");
   const today = getTodayDateString();
+  const [workingDate] = useWorkingDate();
 
   const [statusFilter, setStatusFilter] = useState<"active" | "left">("active");
   const [viewTab, setViewTab] = useState<"active" | "left" | "salary">("active");
@@ -524,6 +526,7 @@ export default function StaffPayrollPage() {
     mutationFn: () =>
       staffService.payAllSalaries({
         billing_month: billingMonth,
+        payment_date: workingDate || today,
         payment_mode: payoutMode,
         bank_account_uuid: payoutMode !== "CASH" && payoutBankUuid ? payoutBankUuid : null,
         deduct_outstanding: true,

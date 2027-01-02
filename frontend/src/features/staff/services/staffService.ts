@@ -445,6 +445,7 @@ const staffService = {
 
   async payAllSalaries(data: {
     billing_month: string;
+    payment_date?: string;
     payment_mode: string;
     bank_account_uuid?: string | null;
     deduct_outstanding?: boolean;

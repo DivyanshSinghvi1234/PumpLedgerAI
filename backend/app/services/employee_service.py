@@ -882,6 +882,7 @@ class EmployeeService:
                 row.employee_uuid,
                 StaffPayrollPayRequest(
                     billing_month=data.billing_month,
+                    payment_date=data.payment_date,
                     payment_mode=data.payment_mode,
                     bank_account_uuid=data.bank_account_uuid,
                     deduct_outstanding=data.deduct_outstanding,

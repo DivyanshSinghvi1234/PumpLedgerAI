@@ -210,6 +210,7 @@ class StaffPayrollPayResponse(BaseModel):
 
 class StaffBatchPayrollRequest(BaseModel):
     billing_month: str = Field(..., pattern=r"^\d{4}-\d{2}$")
+    payment_date: date | None = None
     payment_mode: str = Field(default="CASH")
     bank_account_uuid: UUID | None = None
     deduct_outstanding: bool = True

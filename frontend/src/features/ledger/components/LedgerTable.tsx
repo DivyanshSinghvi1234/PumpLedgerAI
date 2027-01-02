@@ -6,6 +6,9 @@ import { invoiceImageUrl } from "@/features/vouchers/utils/invoiceImage";
 
 interface Props {
   entries: LedgerEntry[];
+  canManage?: boolean;
+  onEditAdjustment?(entry: LedgerEntry): void;
+  onDeleteAdjustment?(entry: LedgerEntry): void;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -18,6 +21,9 @@ const TYPE_LABELS: Record<string, string> = {
 
 export default function LedgerTable({
   entries,
+  canManage = false,
+  onEditAdjustment,
+  onDeleteAdjustment,
 }: Props) {
   const [selectedEntry, setSelectedEntry] = useState<LedgerEntry | null>(null);
 
@@ -62,6 +68,11 @@ export default function LedgerTable({
               <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Balance
               </th>
+              {canManage && (
+                <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Actions
+                </th>
+              )}
             </tr>
           </thead>
 
@@ -142,6 +153,34 @@ export default function LedgerTable({
                     ₹
                     {entry.balance_after.toLocaleString()}
                   </td>
+                  {canManage && (
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                      {entry.reference_type === "ADJUSTMENT" ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          {onEditAdjustment && (
+                            <button
+                              type="button"
+                              onClick={() => onEditAdjustment(entry)}
+                              className="rounded-lg border border-[#D1D5DB] bg-white px-2.5 py-1 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {onDeleteAdjustment && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteAdjustment(entry)}
+                              className="rounded-lg border border-[#D1D5DB] bg-white px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}

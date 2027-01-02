@@ -197,6 +197,116 @@ class LedgerService:
             actor_id=actor_id,
         )
 
+    def _get_manual_adjustment(
+        self, db: Session, customer: Customer, entry_uuid: str
+    ) -> LedgerEntry:
+        from sqlalchemy import select
+
+        entry = db.scalar(
+            select(LedgerEntry).where(
+                LedgerEntry.uuid == entry_uuid,
+                LedgerEntry.customer_id == customer.id,
+                LedgerEntry.is_active.is_(True),
+            )
+        )
+        if entry is None:
+            raise ValueError("Ledger adjustment not found.")
+        if entry.reference_type != "ADJUSTMENT":
+            raise ValueError(
+                "Only manual adjustments can be edited or deleted here. "
+                "Edit vouchers, payments, or loans from their own pages."
+            )
+        return entry
+
+    def update_adjustment(
+        self,
+        db: Session,
+        customer_uuid: str,
+        entry_uuid: str,
+        data: LedgerAdjustmentCreate,
+        actor_id: int | None = None,
+    ) -> LedgerEntry:
+        from app.services.day_closing_service import DayClosingService
+
+        customer = self.customer_repository.get_by_uuid(db, customer_uuid)
+        if customer is None:
+            raise CustomerNotFoundError(customer_uuid)
+        entry = self._get_manual_adjustment(db, customer, entry_uuid)
+
+        DayClosingService.ensure_day_open(db, entry.entry_date)
+        DayClosingService.ensure_day_open(db, data.entry_date)
+
+        old_values = {
+            "entry_type": entry.entry_type.value,
+            "amount": str(entry.amount),
+            "entry_date": str(entry.entry_date),
+            "remarks": entry.remarks,
+        }
+        old_signed = signed_amount(entry.entry_type, entry.amount)
+        new_signed = signed_amount(data.entry_type, data.amount)
+
+        entry.entry_type = data.entry_type
+        entry.amount = data.amount
+        entry.entry_date = data.entry_date
+        entry.remarks = data.remarks
+        customer.outstanding_balance = customer.outstanding_balance - old_signed + new_signed
+
+        db.commit()
+        db.refresh(entry)
+
+        self.audit_service.log_action(
+            db,
+            action="Updated Ledger Adjustment",
+            target_table="ledger_entries",
+            target_id=str(entry.id),
+            actor_id=actor_id,
+            old_values=old_values,
+            new_values={
+                "entry_type": entry.entry_type.value,
+                "amount": str(entry.amount),
+                "entry_date": str(entry.entry_date),
+                "remarks": entry.remarks,
+                "new_balance": str(customer.outstanding_balance),
+            },
+        )
+        return entry
+
+    def delete_adjustment(
+        self,
+        db: Session,
+        customer_uuid: str,
+        entry_uuid: str,
+        actor_id: int | None = None,
+    ) -> None:
+        from app.services.day_closing_service import DayClosingService
+
+        customer = self.customer_repository.get_by_uuid(db, customer_uuid)
+        if customer is None:
+            raise CustomerNotFoundError(customer_uuid)
+        entry = self._get_manual_adjustment(db, customer, entry_uuid)
+        DayClosingService.ensure_day_open(db, entry.entry_date)
+
+        old_values = {
+            "customer_uuid": customer.uuid,
+            "entry_type": entry.entry_type.value,
+            "amount": str(entry.amount),
+            "entry_date": str(entry.entry_date),
+            "remarks": entry.remarks,
+        }
+        undo = signed_amount(entry.entry_type, entry.amount)
+        new_balance = customer.outstanding_balance - undo
+        self.repository.remove(db, [entry], customer, new_balance)
+
+        self.audit_service.log_action(
+            db,
+            action="Deleted Ledger Adjustment",
+            target_table="ledger_entries",
+            target_id=str(entry.id),
+            actor_id=actor_id,
+            old_values=old_values,
+            new_values={"new_balance": str(new_balance)},
+        )
+
     # -----------------------------------
     # Read: ledger with running balance
     # -----------------------------------
