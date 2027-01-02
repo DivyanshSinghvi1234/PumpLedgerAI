@@ -285,12 +285,12 @@ class NozzleService:
             if not nozzle:
                 return 0.0
 
-            # Find the latest reading before reading_date
+            # Find the latest active reading before reading_date
             prev_reading = db.scalar(
                 select(NozzleReading)
                 .where(
                     NozzleReading.nozzle_id == nozzle.id,
-                    NozzleReading.reading_date < reading_date
+                    NozzleReading.reading_date < reading_date,
                 )
                 .order_by(desc(NozzleReading.reading_date))
                 .limit(1)
@@ -346,23 +346,23 @@ class NozzleService:
             readings = db.scalars(
                 select(NozzleReading).where(
                     NozzleReading.nozzle_id.in_(all_nozzle_ids),
-                    NozzleReading.reading_date == reading_date
+                    NozzleReading.reading_date == reading_date,
                 )
             ).all()
             readings_on_date = {r.nozzle_id: r for r in readings}
 
-        # Identify nozzles that don't have a reading on the target date (need their previous latest reading)
-        needed_prev_ids = [nid for nid in all_nozzle_ids if nid not in readings_on_date]
+        # Fetch latest previous reading for ALL nozzles so yesterday_closing
+        # is always accurate even when reading_date already has a saved reading.
         prev_readings_map = {}
 
-        if needed_prev_ids:
+        if all_nozzle_ids:
             # Greatest-n-per-group subquery join to retrieve the latest previous reading per nozzle
             subq = select(
                 NozzleReading.nozzle_id,
                 func.max(NozzleReading.reading_date).label("max_date")
             ).where(
-                NozzleReading.nozzle_id.in_(needed_prev_ids),
-                NozzleReading.reading_date < reading_date
+                NozzleReading.nozzle_id.in_(all_nozzle_ids),
+                NozzleReading.reading_date < reading_date,
             ).group_by(
                 NozzleReading.nozzle_id
             ).subquery()

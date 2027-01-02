@@ -172,6 +172,8 @@ export interface BulkFormNozzleItem {
   meter_capacity?: number;
   is_rollover?: boolean;
   is_meter_replaced?: boolean;
+  yesterday_closing?: number | null;
+  yesterday_sales?: number | null;
 }
 
 

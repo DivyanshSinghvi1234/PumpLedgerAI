@@ -98,6 +98,7 @@ function fmtTrim(n: number): string {
 
 interface NozzleDraftItem {
   opening: string;
+  openingEdited?: boolean;
   closing: string;
   net: string;
   interim6am: string;
@@ -332,7 +333,7 @@ export default function RegisterPage() {
   const [settlementBankUuid, setSettlementBankUuid] = useState("");
 
   const cacheKey = `ledger_denominations_${date}`;
-  const nozzleDraftKey = `register_nozzle_draft_${date}`;
+  const nozzleDraftKey = `register_nozzle_draft_${activePump?.uuid || "default"}_${date}`;
 
   const [notes, setNotes] = useState(() => ({
     n500: 0,
@@ -638,7 +639,9 @@ export default function RegisterPage() {
     for (const item of nozzleData.items) {
       const fKey = normalizeFuelType(item.fuel_type);
       const local = savedDraft[item.nozzle_uuid];
-      const openStr = local?.opening ?? String(Number(item.opening_reading) || 0);
+      const openStr = local?.openingEdited && local?.opening !== undefined
+        ? local.opening
+        : String(Number(item.opening_reading) || 0);
       const closeStr =
         local?.closing ??
         (item.closing_reading != null ? String(item.closing_reading) : "");
@@ -667,6 +670,7 @@ export default function RegisterPage() {
 
       next[item.nozzle_uuid] = {
         opening: openStr,
+        openingEdited: Boolean(local?.openingEdited),
         closing: closeStr,
         net: netStr,
         interim6am: interimVal,
@@ -741,7 +745,11 @@ export default function RegisterPage() {
         testing: "0",
       };
       const sanitizedValue = field === "net" ? value.replace(/^-+/, "") : value;
-      const nextItem: NozzleDraftItem = { ...cur, [field]: sanitizedValue };
+      const nextItem: NozzleDraftItem = {
+        ...cur,
+        [field]: sanitizedValue,
+        ...(field === "opening" ? { openingEdited: true } : {}),
+      };
       const o = Number(field === "opening" ? sanitizedValue : cur.opening) || 0;
 
       if (field === "opening" || field === "closing") {
@@ -1827,11 +1835,23 @@ export default function RegisterPage() {
     }));
 
   const nonUpiVouchers = activeVouchers.filter(
-    (v) => v.paymentMode !== "UPI" && v.paymentMode !== "CASH"
+    (v) => v.paymentMode !== "UPI" && v.paymentMode !== "CASH" && v.paymentMode !== "BANK"
   );
+  const posBankVouchers = activeVouchers.filter((v) => v.paymentMode === "BANK");
+  const totalPosBankAmount = posBankVouchers.reduce((sum, item) => sum + item.amount, 0);
+  const totalPosBankQty = posBankVouchers.reduce((sum, item) => sum + item.quantity_liters, 0);
+  const posSummaryRow = {
+    uuid: "pos-bank-sum",
+    kind: "POS_SUMMARY" as const,
+    typeLabel: "POS",
+    quantity_liters: totalPosBankQty,
+    customer_name: `POS / Direct Bank${posBankVouchers.length ? ` [${posBankVouchers.length}]` : ""}`,
+    amount: totalPosBankAmount,
+    isLoan: false,
+  };
   const totalNonUpiVouchers = nonUpiVouchers.reduce((sum, item) => sum + item.amount, 0);
   const totalAutoUpiAmount = autoUpiRows.reduce((sum, item) => sum + item.amount, 0);
-  const totalVouchersAndUpi = totalNonUpiVouchers + totalAutoUpiAmount;
+  const totalVouchersAndUpi = totalNonUpiVouchers + totalAutoUpiAmount + totalPosBankAmount;
 
   // Link cash deposits recorded in Cash & Bank for this business date.
   const bankDepositsForDate = (bankTransactions ?? [])
@@ -1855,12 +1875,13 @@ export default function RegisterPage() {
   const effectiveDeposit = bankDepositsTotal > 0 ? bankDepositsTotal : prevDeposit;
 
   // All Left-Page rows stay on one expandable sheet (no Sheet 1/2 pagination).
-  // Grouped cleanly: Slips & Credit | UPI Accounts | Expenses & Loans | Bank Deposits.
+  // Grouped cleanly: Slips & Credit | UPI & POS Accounts | Expenses & Loans | Bank Deposits.
   // Note: realUpiOtherIncomes and upiPaymentsForDate are display-only detail lines (already counted in autoUpiRows).
   const combinedLeftRows = [
     ...nonUpiVouchers,
     ...realExpenses,
     ...autoUpiRows,
+    posSummaryRow,
     ...realUpiOtherIncomes,
     ...upiPaymentsForDate,
     ...bankDepositsForDate,
@@ -1878,20 +1899,17 @@ export default function RegisterPage() {
         ...nonUpiVouchers,
       ]
       : []),
-    ...(autoUpiRows.length > 0 || realUpiOtherIncomes.length > 0 || upiPaymentsForDate.length > 0
-      ? [
-        {
-          uuid: "sec-upi",
-          kind: "SECTION" as const,
-          label: "UPI Accounts",
-          total: totalAutoUpiAmount,
-          tone: "emerald" as const,
-        },
-        ...autoUpiRows,
-        ...realUpiOtherIncomes,
-        ...upiPaymentsForDate,
-      ]
-      : []),
+    {
+      uuid: "sec-upi",
+      kind: "SECTION" as const,
+      label: "UPI & POS Accounts",
+      total: totalAutoUpiAmount + totalPosBankAmount,
+      tone: "emerald" as const,
+    },
+    ...autoUpiRows,
+    posSummaryRow,
+    ...realUpiOtherIncomes,
+    ...upiPaymentsForDate,
     ...(realExpenses.length > 0
       ? [
         {
@@ -2027,6 +2045,7 @@ export default function RegisterPage() {
         fuel_type: item.fuel_type,
         opening_reading: openNum,
         opening_str: openStr,
+        yesterday_closing: item.yesterday_closing ?? null,
         closing_reading: closeNum,
         closing_str: closeStr,
         net_str: netStr,
@@ -2039,6 +2058,41 @@ export default function RegisterPage() {
       };
     })
     : [];
+
+  const mismatchedOpenings = activeNozzles.filter(
+    (n) => n.yesterday_closing !== null && Math.abs(n.opening_reading - n.yesterday_closing) > 0.01
+  );
+
+  const syncOpeningsFromLastClosing = () => {
+    setNozzleDrafts((prev) => {
+      const next = { ...prev };
+      for (const n of mismatchedOpenings) {
+        if (n.yesterday_closing === null) continue;
+        const cur = next[n.nozzle_uuid] ?? {
+          opening: String(n.opening_reading),
+          closing: n.closing_str,
+          net: n.net_str,
+          interim6am: n.interim_str,
+          testing: String(n.testing || 0),
+        };
+        const yStr = String(n.yesterday_closing);
+        const cStr = cur.closing;
+        const nextNet =
+          cStr !== "" && !Number.isNaN(Number(cStr))
+            ? fmtTrim(Number(cStr) - n.yesterday_closing)
+            : cur.net;
+        next[n.nozzle_uuid] = {
+          ...cur,
+          opening: yStr,
+          openingEdited: false,
+          net: nextNet,
+        };
+      }
+      persistNozzleDrafts(next);
+      return next;
+    });
+    toast.success(`Synced ${mismatchedOpenings.length} opening reading(s) from last day closing.`);
+  };
 
   const groupedDispensers: Record<string, typeof activeNozzles> = {};
   activeNozzles.forEach((item) => {
@@ -3514,16 +3568,30 @@ export default function RegisterPage() {
                                   {formatLedgerAmount(row.amount)}
                                 </div>
                               </div>
-                            ) : row.kind === "UPI_SUMMARY" ? (
+                            ) : row.kind === "UPI_SUMMARY" || row.kind === "POS_SUMMARY" ? (
                               <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
-                                <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-emerald-800">
-                                  UPI
+                                <div
+                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${
+                                    row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
+                                  }`}
+                                >
+                                  {row.kind === "POS_SUMMARY" ? "POS" : "UPI"}
                                 </div>
-                                <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] text-emerald-900">
+                                <div
+                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${
+                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                  }`}
+                                >
                                   {row.quantity_liters > 0 ? fmtTrim(row.quantity_liters) : "—"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
-                                  <span className="pl-handwritten-strong text-emerald-900 truncate">{row.customer_name}</span>
+                                  <span
+                                    className={`pl-handwritten-strong truncate ${
+                                      row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                    }`}
+                                  >
+                                    {row.customer_name}
+                                  </span>
                                   {canManageSlips && !isLocked && (
                                     <button
                                       type="button"
@@ -3532,14 +3600,22 @@ export default function RegisterPage() {
                                         setNewUpiAccBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
                                         setUpiSheetOpen(true);
                                       }}
-                                      className="inline-flex items-center gap-0.5 text-[10px] font-sans font-bold text-emerald-800 hover:text-emerald-950 ml-1 shrink-0 no-print cursor-pointer rounded border border-emerald-700/30 bg-emerald-50/80 px-1"
-                                      title="Add / Edit UPI or POS / Direct Bank amount & qty"
+                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${
+                                        row.kind === "POS_SUMMARY"
+                                          ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
+                                          : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
+                                      }`}
+                                      title={row.kind === "POS_SUMMARY" ? "Add / Edit POS / Direct Bank amount & qty" : "Add / Edit UPI amount & qty"}
                                     >
-                                      + UPI/POS
+                                      {row.kind === "POS_SUMMARY" ? "+ POS" : "+ UPI"}
                                     </button>
                                   )}
                                 </div>
-                                <div className="text-right font-bold pr-1 pl-handwritten-strong text-emerald-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                <div
+                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${
+                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                  }`}
+                                >
                                   {formatLedgerAmount(row.amount)}
                                 </div>
                               </div>
@@ -4078,6 +4154,20 @@ export default function RegisterPage() {
                       </div>
 
                       {/* Editable Nozzle Readings inside the book lines */}
+                      {mismatchedOpenings.length > 0 && !isLocked && (
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/50 bg-amber-50 px-2 py-1 text-[10px] font-sans text-amber-900 no-print">
+                          <span>
+                            ⚠ {mismatchedOpenings.length} nozzle opening(s) don&apos;t match last day&apos;s closing.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={syncOpeningsFromLastClosing}
+                            className="rounded border border-amber-600/40 bg-white px-2 py-0.5 font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                          >
+                            Sync from Last Closing
+                          </button>
+                        </div>
+                      )}
                       <div data-tour="register-nozzles" className="text-[12px] relative mt-[0px]">
                         {activeNozzles.length === 0 ? (
                           <div className="py-8 text-center text-xs text-neutral-600 font-sans">
@@ -5523,6 +5613,51 @@ export default function RegisterPage() {
             </div>
 
             {/* Existing UPI vouchers for the day */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                Today&apos;s POS / Direct Bank Entries
+              </h4>
+              {posBankVouchers.length === 0 ? (
+                <p className="text-xs text-ink-muted">No POS / Direct Bank entries for this date.</p>
+              ) : (
+                <div className="divide-y divide-hairline rounded-lg border border-hairline bg-surface-2/50">
+                  {posBankVouchers.map((r) => (
+                    <div key={`pbank-${r.uuid}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink truncate">{r.customer_name}</p>
+                        <p className="text-[11px] text-ink-muted font-mono">
+                          {r.quantity_liters > 0 ? `${fmtTrim(r.quantity_liters)} L · ` : ""}
+                          {r.voucher.remarks || "POS / Direct Bank"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono font-bold text-ink">{formatCurrency(r.amount)}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUpiSheetOpen(false);
+                            setEditingVoucher(r.voucher);
+                          }}
+                          className="p-1.5 rounded border border-hairline bg-surface-1 text-ink hover:text-fuel-amber cursor-pointer"
+                          title="Edit POS / Direct Bank entry"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteVoucherMutation.mutate(r.uuid)}
+                          className="p-1.5 rounded border border-hairline bg-surface-1 text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          title="Delete POS / Direct Bank entry"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                 Today&apos;s UPI Entries
