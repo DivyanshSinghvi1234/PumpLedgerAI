@@ -96,7 +96,7 @@ export default function LuckyDrawQrModal({
             .join("")
         : `
           <div class="empty-prize-hero">
-            <div class="empty-prize-tag">WIN BIG EVERY MONTH</div>
+            <div class="empty-prize-tag">EXCITING PRIZES TO BE WON</div>
             <div class="empty-prize-title">EXCITING PRIZES<br/>UP FOR GRABS!</div>
             <div class="empty-prize-sub">Ask at the counter or scan QR to see the latest prize list</div>
           </div>`;
@@ -292,7 +292,7 @@ export default function LuckyDrawQrModal({
       <div class="right">
         <div class="qr-card">
           ${svgMarkup}
-          <div class="qr-label">Scan to Check Coupons</div>
+          <div class="qr-label">Scan to Check Coupons, Results &amp; Rules</div>
           <div class="qr-url">${escapeHtml(url)}</div>
         </div>
         <div class="draw-info">
@@ -308,7 +308,7 @@ export default function LuckyDrawQrModal({
     </div>
 
     <div class="footer">
-      Per-bill calculation (no carryover across bills). Max 1 prize per person / mobile number. Staff &amp; family excluded. Phone verification required to claim prize. Place away from fuel dispensers. T&amp;C apply.
+      <strong>Terms &amp; Conditions*:</strong> 100% free digital coupon (regular fuel RSP applies; no extra fee). Per-bill calculation; no carryover. Max 1 prize per person / mobile number. Age 18+ only; staff, family &amp; credit/bulk accounts excluded. Claim prize within 7 days with valid Govt. photo ID &amp; registered mobile verification. Non-cash prizes cannot be exchanged for cash; images for illustration only. Management may modify or cancel the scheme anytime; decision is final. Scan QR for full rules.
     </div>
   </div>
   <script>window.onload = () => setTimeout(() => window.print(), 250);</script>

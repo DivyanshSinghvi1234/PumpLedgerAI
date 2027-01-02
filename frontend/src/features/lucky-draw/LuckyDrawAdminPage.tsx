@@ -1454,7 +1454,9 @@ export default function LuckyDrawAdminPage() {
                                 </h3>
                               </div>
                               <p className="shrink-0 font-mono text-sm font-black text-[#0F2744]">
-                                ₹{preset.total_value.toLocaleString("en-IN")}
+                                {preset.total_value > 0
+                                  ? `₹${preset.total_value.toLocaleString("en-IN")}`
+                                  : "Items"}
                               </p>
                             </div>
                             <div className="flex flex-wrap gap-1">
@@ -1463,7 +1465,8 @@ export default function LuckyDrawAdminPage() {
                                   key={i}
                                   className="rounded-md bg-white border border-[#E5E7EB] px-1.5 py-0.5 text-[10px] font-mono text-[#374151]"
                                 >
-                                  {formatTierRange(t)}: ₹{t.value.toLocaleString("en-IN")}
+                                  {formatTierRange(t)}:{" "}
+                                  {t.value > 0 ? `₹${t.value.toLocaleString("en-IN")}` : t.title}
                                 </span>
                               ))}
                             </div>
@@ -1557,7 +1560,8 @@ export default function LuckyDrawAdminPage() {
                       {stats.prizes.length > 0 && (
                         <>
                           <span className="rounded-lg bg-[#FFF7ED] border border-orange-200 px-2.5 py-1 text-xs font-mono font-bold text-[#9A3412]">
-                            {stats.prizes.length} winners · ₹{totalPrizeVal.toLocaleString("en-IN")}
+                            {stats.prizes.length} winners
+                            {totalPrizeVal > 0 ? ` · ₹${totalPrizeVal.toLocaleString("en-IN")}` : ""}
                           </span>
                           <button
                             type="button"
@@ -1617,7 +1621,11 @@ export default function LuckyDrawAdminPage() {
                                 )}
                               </div>
                               <div className="font-mono text-[#4B5563] whitespace-nowrap">
-                                {count > 1 ? (
+                                {t.value <= 0 ? (
+                                  <strong className="text-[#111827]">
+                                    {count > 1 ? `${count} items` : "Item"}
+                                  </strong>
+                                ) : count > 1 ? (
                                   <>
                                     {count} × ₹{t.value.toLocaleString("en-IN")} ={" "}
                                     <strong className="text-[#111827]">
@@ -1710,7 +1718,9 @@ export default function LuckyDrawAdminPage() {
                                         #{p.rank} {p.title}
                                       </span>
                                       <span className="font-mono text-[#4B5563]">
-                                        ₹{p.value.toLocaleString("en-IN")}
+                                        {p.value > 0
+                                          ? `₹${p.value.toLocaleString("en-IN")}`
+                                          : "Item"}
                                       </span>
                                     </div>
                                     {!isLocked && (
@@ -1762,7 +1772,7 @@ export default function LuckyDrawAdminPage() {
                         required
                         value={prizeTitle}
                         onChange={(e) => setPrizeTitle(e.target.value)}
-                        placeholder="Add single prize (e.g. Smart TV)"
+                        placeholder="Cash or any item (e.g. Engine Oil 1L, Helmet, ₹500)"
                         className="sm:col-span-2 h-10 rounded-xl border border-[#D1D5DB] px-3 text-sm"
                       />
                       <div className="flex gap-2">
@@ -1771,7 +1781,7 @@ export default function LuckyDrawAdminPage() {
                           min="0"
                           value={prizeValue}
                           onChange={(e) => setPrizeValue(e.target.value)}
-                          placeholder="₹"
+                          placeholder="₹ (optional)"
                           className="flex-1 h-10 rounded-xl border border-[#D1D5DB] px-3 text-sm font-mono"
                         />
                         <button

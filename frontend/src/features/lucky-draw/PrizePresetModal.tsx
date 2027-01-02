@@ -56,7 +56,7 @@ export default function PrizePresetModal({
     const nextRank = last ? Math.max(last.fromRank, last.toRank) + 1 : 1;
     setTiers((prev) => [
       ...prev,
-      { fromRank: nextRank, toRank: nextRank, title: "Cash Prize", value: 100 },
+      { fromRank: nextRank, toRank: nextRank, title: "Prize / Item", value: 0 },
     ]);
   }
 
@@ -232,20 +232,21 @@ export default function PrizePresetModal({
                       />
                     </div>
                     <div className="col-span-6 sm:col-span-4">
-                      <label className="text-[10px] font-semibold text-[#4B5563]">Prize Name</label>
+                      <label className="text-[10px] font-semibold text-[#4B5563]">Prize / Item Name</label>
                       <input
                         value={t.title}
                         onChange={(e) => updateTier(idx, { title: e.target.value })}
-                        placeholder="Cash Prize"
+                        placeholder="e.g. Engine Oil 1L, Cash"
                         className="mt-0.5 w-full h-10 rounded-lg border border-[#D1D5DB] bg-white px-2.5 text-sm"
                       />
                     </div>
                     <div className="col-span-9 sm:col-span-3">
-                      <label className="text-[10px] font-semibold text-[#4B5563]">₹ Each</label>
+                      <label className="text-[10px] font-semibold text-[#4B5563]">₹ Value (opt.)</label>
                       <input
                         type="number"
                         min="0"
-                        value={t.value}
+                        value={t.value === 0 ? "" : t.value}
+                        placeholder="Item / 0"
                         onChange={(e) => updateTier(idx, { value: Number(e.target.value) || 0 })}
                         className="mt-0.5 w-full h-10 rounded-lg border border-[#D1D5DB] bg-white px-2.5 text-sm font-mono"
                       />
@@ -267,7 +268,7 @@ export default function PrizePresetModal({
                       {count} winner{count > 1 ? "s" : ""}
                     </span>
                     <span className="font-mono font-bold text-[#111827]">
-                      Subtotal: ₹{sub.toLocaleString("en-IN")}
+                      {t.value > 0 ? `Subtotal: ₹${sub.toLocaleString("en-IN")}` : "Non-cash item"}
                     </span>
                   </div>
                 </div>
@@ -285,7 +286,7 @@ export default function PrizePresetModal({
               </p>
             </div>
             <p className="text-xl font-black font-mono text-amber-300">
-              ₹{summary.total.toLocaleString("en-IN")}
+              {summary.total > 0 ? `₹${summary.total.toLocaleString("en-IN")}` : "Item Prizes"}
             </p>
           </div>
 
