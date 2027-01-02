@@ -30,6 +30,7 @@ import staffService, {
   type EmployeeItem,
   type OffboardingCheck,
 } from "./services/staffService";
+import SalaryPayrollTab from "./components/SalaryPayrollTab";
 
 export default function StaffPayrollPage() {
   const queryClient = useQueryClient();
@@ -38,6 +39,7 @@ export default function StaffPayrollPage() {
   const today = getTodayDateString();
 
   const [statusFilter, setStatusFilter] = useState<"active" | "left">("active");
+  const [viewTab, setViewTab] = useState<"active" | "left" | "salary">("active");
   const [summaryDate, setSummaryDate] = useState(today);
   const [showPayroll, setShowPayroll] = useState(false);
   const [billingMonth, setBillingMonth] = useState(() => {
@@ -220,7 +222,7 @@ export default function StaffPayrollPage() {
   const { data: payroll } = useQuery({
     queryKey: ["staff-payroll", billingMonth],
     queryFn: () => staffService.previewPayroll(billingMonth),
-    enabled: showPayroll,
+    enabled: showPayroll || viewTab === "salary",
   });
 
   const summaryMap = new Map(
@@ -579,13 +581,16 @@ export default function StaffPayrollPage() {
         </div>
       </div>
 
-      {/* Active / Left Filter + Totals */}
+      {/* Active / Left / Salary & Payroll Tabs + Totals */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-xl border border-hairline bg-surface-2 p-1 text-xs font-semibold">
           <button
             type="button"
-            onClick={() => setStatusFilter("active")}
-            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${statusFilter === "active"
+            onClick={() => {
+              setStatusFilter("active");
+              setViewTab("active");
+            }}
+            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${viewTab === "active"
               ? "bg-white text-ink shadow-xs dark:bg-surface-1"
               : "text-ink-muted"
               }`}
@@ -594,13 +599,29 @@ export default function StaffPayrollPage() {
           </button>
           <button
             type="button"
-            onClick={() => setStatusFilter("left")}
-            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${statusFilter === "left"
+            onClick={() => {
+              setStatusFilter("left");
+              setViewTab("left");
+            }}
+            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${viewTab === "left"
               ? "bg-white text-ink shadow-xs dark:bg-surface-1"
               : "text-ink-muted"
               }`}
           >
             Left
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter("active");
+              setViewTab("salary");
+            }}
+            className={`px-3.5 py-1.5 rounded-lg cursor-pointer transition ${viewTab === "salary"
+              ? "bg-white text-ink shadow-xs dark:bg-surface-1"
+              : "text-ink-muted"
+              }`}
+          >
+            Salary &amp; Payroll
           </button>
         </div>
 
@@ -616,10 +637,24 @@ export default function StaffPayrollPage() {
         )}
       </div>
 
+      {viewTab === "salary" && (
+        <SalaryPayrollTab
+          employees={employees}
+          payroll={payroll}
+          billingMonth={billingMonth}
+          onBillingMonthChange={setBillingMonth}
+          payoutMode={payoutMode}
+          onPayoutModeChange={setPayoutMode}
+          payoutBankUuid={payoutBankUuid}
+          onPayoutBankUuidChange={setPayoutBankUuid}
+          onRefresh={invalidateStaff}
+        />
+      )}
+
       {/* Quick Daily Entry Grid — all active attendants/non-managers on one screen */}
       {(() => {
         const quickEmployees = employees.filter((e) => e.role.toUpperCase() !== "MANAGER");
-        if (statusFilter !== "active" || quickEmployees.length === 0) return null;
+        if (viewTab !== "active" || quickEmployees.length === 0) return null;
         return (
         <div className="rounded-2xl border border-hairline bg-surface-1 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1187,7 +1222,7 @@ export default function StaffPayrollPage() {
       })()}
 
       {/* Staff Cards (mobile-first 360px & desktop) */}
-      {isLoading ? (
+      {viewTab !== "salary" && (isLoading ? (
         <div className="rounded-xl border border-hairline bg-surface-1 p-6 text-sm text-ink-muted">
           Loading staff...
         </div>
@@ -1291,9 +1326,10 @@ export default function StaffPayrollPage() {
             );
           })}
         </div>
-      )}
+      ))}
 
       {/* Quick Tools & Monthly Payroll */}
+      {viewTab !== "salary" && (
       <div className="rounded-2xl border border-hairline bg-surface-1 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
@@ -1375,6 +1411,7 @@ export default function StaffPayrollPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* Mobile Sticky Bottom "Add staff" Button */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-surface-1/95 backdrop-blur px-4 py-3">
