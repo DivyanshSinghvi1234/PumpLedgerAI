@@ -47,6 +47,27 @@ from app.schemas.staff_daily import (
     StaffReviewRequest,
 )
 from app.services.employee_service import EmployeeService
+from app.services.payroll_service import (
+    PayrollConflictError,
+    PayrollPermissionError,
+    PayrollService,
+)
+from app.schemas.payroll import (
+    BatchSafePayRequest,
+    BatchSafePayResponse,
+    BulkSalaryRequest,
+    PayrollAdjustmentCreate,
+    PayrollAdjustmentResponse,
+    PayrollMonthResponse,
+    PayrollRowResponse,
+    ResolveNeedsReviewRequest,
+    ReversePaymentRequest,
+    SafePayrollPayRequest,
+    SafePayrollPayResult,
+    SalaryHistoryCreate,
+    SalaryHistoryResponse,
+    TimelineEvent,
+)
 from app.services.staff_daily_record_service import (
     DayLockedConflictError,
     StaffDailyRecordService,
@@ -54,6 +75,7 @@ from app.services.staff_daily_record_service import (
 
 router = APIRouter(prefix="/employees", tags=["Employee Management"])
 service = EmployeeService()
+payroll_service = PayrollService()
 daily_service = StaffDailyRecordService()
 
 
@@ -121,6 +143,76 @@ def get_staff_daily_summary(
 ):
     """Daily money summary across all staff (used by Staff cards, Day Closing, WhatsApp)."""
     return daily_service.get_daily_summary(db, on_date or date.today())
+
+
+@router.get(
+    "/payroll/safe",
+    response_model=PayrollMonthResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def get_safe_payroll(
+    month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
+    db: Session = Depends(get_db),
+):
+    """Return safe monthly payroll (defaults to last completed month, Decimal math, status flags)."""
+    return payroll_service.get_month_payroll(db, month)
+
+
+@router.post(
+    "/salaries/bulk",
+    response_model=list[SalaryHistoryResponse],
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+def bulk_set_salaries(
+    data: BulkSalaryRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Set salaries & effective start dates for many staff at once (Owner/ADMIN only)."""
+    try:
+        return payroll_service.bulk_set_salaries(db, data, actor=current_user)
+    except PayrollPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/payroll/pay-batch",
+    response_model=BatchSafePayResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def pay_batch_salaries_safe(
+    data: BatchSafePayRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Atomically pay each selected employee with idempotency keys & per-person results."""
+    return payroll_service.pay_batch_atomic(db, data, actor=current_user)
+
+
+@router.post(
+    "/payroll/payments/{payment_uuid}/reverse",
+    response_model=SafePayrollPayResult,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def reverse_salary_payment(
+    payment_uuid: str,
+    data: ReversePaymentRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Reverse a salary payment without editing or deleting the original record."""
+    try:
+        return payroll_service.reverse_payment_atomic(db, payment_uuid, data, actor=current_user)
+    except PayrollPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except PayrollConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.get(
@@ -218,7 +310,12 @@ def update_employee(
 ):
     """Update an employee profile."""
     try:
-        return service.update(db, uuid, data, actor_id=current_user.id)
+        return service.update(db, uuid, data, actor_id=current_user.id, actor=current_user)
+    except PayrollPermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
     except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -675,6 +772,124 @@ def record_employee_ledger_entry(
         ) from exc
 
 
+@router.get(
+    "/{uuid}/salary-history",
+    response_model=list[SalaryHistoryResponse],
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def get_employee_salary_history(uuid: str, db: Session = Depends(get_db)):
+    try:
+        return payroll_service.get_salary_history(db, uuid)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/salary-history",
+    response_model=SalaryHistoryResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+def add_employee_salary_history(
+    uuid: str,
+    data: SalaryHistoryCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return payroll_service.add_salary_history(db, uuid, data, actor=current_user)
+    except PayrollPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/adjustments",
+    response_model=PayrollAdjustmentResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def add_employee_adjustment(
+    uuid: str,
+    data: PayrollAdjustmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return payroll_service.add_adjustment(db, uuid, data, actor=current_user)
+    except PayrollConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/payroll/pay",
+    response_model=SafePayrollPayResult,
+    dependencies=[Depends(require_roles(UserRole.ADMIN, UserRole.MANAGER))],
+)
+def pay_employee_salary_safe(
+    uuid: str,
+    data: SafePayrollPayRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return payroll_service.pay_salary_atomic(db, uuid, data, actor=current_user)
+    except PayrollPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except PayrollConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{uuid}/payroll/{billing_month}/resolve-review",
+    response_model=PayrollRowResponse,
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+def resolve_employee_needs_review(
+    uuid: str,
+    billing_month: str,
+    data: ResolveNeedsReviewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return payroll_service.resolve_needs_review(db, uuid, billing_month, data, actor=current_user)
+    except PayrollPermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except PayrollConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get(
+    "/{uuid}/timeline",
+    response_model=list[TimelineEvent],
+)
+def get_employee_timeline(
+    uuid: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        emp = service.get_by_uuid(db, uuid)
+        daily_service.ensure_can_access_employee(current_user, emp)
+        return payroll_service.get_employee_timeline(db, uuid)
+    except EmployeeNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+
 @router.post(
     "/{uuid}/pay-salary",
     response_model=StaffPayrollPayResponse,
@@ -688,7 +903,14 @@ def pay_employee_salary(
 ):
     """Settle monthly salary, auto-deduct advances/shortages, and record expense."""
     try:
+        emp = service.get_by_uuid(db, uuid)
+        payroll_service.ensure_can_pay_employee(current_user, emp)
         return service.pay_salary(db, uuid, data, actor_id=current_user.id)
+    except PayrollPermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
     except EmployeeNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

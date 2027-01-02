@@ -198,6 +198,7 @@ class EmployeeService:
         employee_uuid: str,
         data: EmployeeUpdate,
         actor_id: int | None = None,
+        actor: User | None = None,
     ) -> Employee:
 
         employee = self.repository.get_by_uuid(
@@ -209,6 +210,16 @@ class EmployeeService:
             raise EmployeeNotFoundError(
                 employee_uuid,
             )
+
+        # Enforce Owner-only rule: Managers cannot change ANY salary or commission rate.
+        update_fields = data.model_fields_set
+        changing_salary = (
+            ("base_salary" in update_fields and data.base_salary is not None and Decimal(str(data.base_salary)) != Decimal(str(employee.base_salary or 0)))
+            or ("commission_rate_per_liter" in update_fields and data.commission_rate_per_liter is not None and Decimal(str(data.commission_rate_per_liter)) != Decimal(str(employee.commission_rate_per_liter or 0)))
+        )
+        if changing_salary and actor is not None:
+            from app.services.payroll_service import PayrollService
+            PayrollService().ensure_can_edit_salary(actor)
 
         old_values = {
             "full_name": employee.full_name,

@@ -22,6 +22,7 @@ class AuditLogService:
         actor_id: int | None = None,
         old_values: dict[str, Any] | None = None,
         new_values: dict[str, Any] | None = None,
+        commit: bool = True,
     ) -> AuditLog:
         changes = None
         if old_values or new_values:
@@ -37,7 +38,11 @@ class AuditLogService:
             target_id=target_id,
             changes_json=changes,
         )
-        return self.repository.create(db, log)
+        if commit:
+            return self.repository.create(db, log)
+        db.add(log)
+        db.flush()
+        return log
 
     def get_logs_for_target(
         self,

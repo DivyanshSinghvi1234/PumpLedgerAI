@@ -15,6 +15,7 @@ class EmployeeCreate(BaseModel):
     role: str = Field(default="OPERATOR", max_length=50)
     base_salary: Decimal = Field(default=Decimal("0.00"), ge=0)
     commission_rate_per_liter: Decimal = Field(default=Decimal("0.0000"), ge=0)
+    joined_date: date | None = None
     user_uuid: str | None = None
     upi_account_uuid: str | None = None
     assigned_nozzle_uuids: list[str] | None = None
@@ -27,6 +28,7 @@ class EmployeeUpdate(BaseModel):
     role: str | None = Field(default=None, max_length=50)
     base_salary: Decimal | None = Field(default=None, ge=0)
     commission_rate_per_liter: Decimal | None = Field(default=None, ge=0)
+    joined_date: date | None = None
     is_active: bool | None = None
     user_uuid: str | None = None
     upi_account_uuid: str | None = None
@@ -44,6 +46,7 @@ class EmployeeResponse(BaseModel):
     base_salary: Decimal = Decimal("0.00")
     commission_rate_per_liter: Decimal = Decimal("0.0000")
     is_active: bool
+    joined_date: date | None = None
     left_date: date | None = None
     left_reason: str | None = None
     left_note: str | None = None
@@ -74,6 +77,7 @@ class EmployeeResponse(BaseModel):
             "base_salary": data.base_salary,
             "commission_rate_per_liter": data.commission_rate_per_liter,
             "is_active": data.is_active,
+            "joined_date": data.joined_date,
             "left_date": data.left_date,
             "left_reason": data.left_reason,
             "left_note": data.left_note,
@@ -221,7 +225,15 @@ class StaffBatchPayrollResponse(BaseModel):
     results: list[StaffPayrollPayResponse]
 
 
-AttendanceStatus = Literal["PRESENT", "ABSENT", "HALF_DAY", "LEAVE"]
+AttendanceStatus = Literal[
+    "PRESENT",
+    "ABSENT",
+    "HALF_DAY",
+    "PAID_LEAVE",
+    "UNPAID_LEAVE",
+    "WEEKLY_OFF",
+    "LEAVE",
+]
 
 
 class AttendanceRecordUpsert(BaseModel):

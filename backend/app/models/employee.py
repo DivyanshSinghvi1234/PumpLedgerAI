@@ -68,6 +68,11 @@ class Employee(
         nullable=False,
     )
 
+    joined_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
     left_date: Mapped[date | None] = mapped_column(
         Date,
         nullable=True,
