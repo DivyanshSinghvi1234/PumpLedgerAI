@@ -16,11 +16,11 @@ import type {
 
 const TYPE_OPTIONS: { label: string; value: AdjustmentType }[] = [
   {
-    label: "Debit (increase dues)",
+    label: "Debit — item, urea, oil or charge (increase dues)",
     value: "DEBIT_ADJUSTMENT",
   },
   {
-    label: "Credit (reduce dues)",
+    label: "Credit — discount / return (reduce dues)",
     value: "CREDIT_ADJUSTMENT",
   },
 ];
@@ -127,7 +127,8 @@ export default function AdjustmentForm({
       </div>
 
       <FormTextarea
-        label="Remarks"
+        label="Item / Remarks"
+        placeholder="e.g. Urea bucket, engine oil, spare item (no cash/fuel)"
         rows={3}
         error={errors.remarks?.message}
         {...register("remarks")}

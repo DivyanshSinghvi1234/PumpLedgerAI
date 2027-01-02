@@ -243,7 +243,7 @@ export default function CustomerLedgerPage() {
                 onClick={() => setDialogOpen(true)}
                 className="h-10 rounded-[10px] px-3.5 font-semibold"
               >
-                + Adjustment
+                + Item / Adjustment
               </Button>
             )}
           </div>

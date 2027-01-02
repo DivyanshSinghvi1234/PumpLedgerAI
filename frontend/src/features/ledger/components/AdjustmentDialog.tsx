@@ -47,7 +47,7 @@ export default function AdjustmentDialog({
     >
       <DialogContent className="max-w-2xl bg-card p-6 shadow-xl">
         <DialogTitle className="mb-6 text-xl font-semibold">
-          Post Adjustment
+          Add Item / Adjustment
         </DialogTitle>
 
         <AdjustmentForm
