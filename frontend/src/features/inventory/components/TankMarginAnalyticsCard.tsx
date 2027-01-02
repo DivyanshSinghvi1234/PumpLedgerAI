@@ -99,19 +99,15 @@ export function TankMarginAnalyticsCard() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const up = await api.post("/upload", fd, {
+      const up = await api.post("/v1/uploads", fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      const imagePath = up.data?.file_path || up.data?.image_path;
-      if (imagePath) {
-        const ocr = await api.post("/vision/ocr", null, { params: { image_path: imagePath } });
-        const d = ocr.data || {};
-        if (d.invoice_number) setInvoiceNumber(String(d.invoice_number));
-        if (d.quantity_liters) setQuantityLiters(String(d.quantity_liters));
-        if (d.total_amount) setTotalAmount(String(d.total_amount));
-        if (d.invoice_date) setDeliveryDate(String(d.invoice_date));
-        toast.success("OMC Invoice scanned — verify fields and run Auto-Pilot.");
-      }
+      const d = up.data?.ocr || up.data || {};
+      if (d.invoice_number) setInvoiceNumber(String(d.invoice_number));
+      if (d.quantity_liters) setQuantityLiters(String(d.quantity_liters));
+      if (d.total_amount) setTotalAmount(String(d.total_amount));
+      if (d.invoice_date) setDeliveryDate(String(d.invoice_date));
+      toast.success("OMC Invoice scanned — verify fields and run Auto-Pilot.");
     } catch {
       toast.info("Could not auto-extract all fields — please fill manually.");
     } finally {

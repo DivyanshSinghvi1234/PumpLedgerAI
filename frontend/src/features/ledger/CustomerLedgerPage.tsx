@@ -17,7 +17,7 @@ import LoadingState from "@/components/common/LoadingState";
 import EmptyState from "@/components/common/EmptyState";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { Button } from "@/components/ui/button";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, getTodayDateString } from "@/lib/utils";
 import { getWhatsAppShareUrl } from "@/lib/whatsapp";
 
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
@@ -87,9 +87,10 @@ export default function CustomerLedgerPage() {
     const bal = Number(data.closing_balance);
     if (bal <= 0 || bal > 10) return;
     try {
-      await api.post(`/v1/ledger/customer/${customerUuid}/adjustment`, {
+      await api.post(`/v1/customers/${customerUuid}/ledger/adjustments`, {
         entry_type: "CREDIT_ADJUSTMENT",
         amount: bal,
+        entry_date: getTodayDateString(),
         remarks: "Round-off / small paisa write-off",
       });
       toast.success(`Written off ₹${bal.toFixed(2)} round-off.`);

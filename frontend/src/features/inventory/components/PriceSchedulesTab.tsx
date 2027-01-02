@@ -82,7 +82,7 @@ export default function PriceSchedulesTab({ isAdminOrManager }: { isAdminOrManag
   const { data: meterSnapshot } = useQuery({
     queryKey: ["daily-snapshot-rate-check", activeDate],
     queryFn: async () => {
-      const res = await api.get("/v1/pipeline/daily-snapshot", {
+      const res = await api.get("/v1/pipeline/snapshot", {
         params: { target_date: activeDate },
       });
       return res.data as {
