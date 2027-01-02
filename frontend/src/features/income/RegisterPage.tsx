@@ -3615,21 +3615,24 @@ export default function RegisterPage() {
                             ) : row.kind === "UPI_SUMMARY" || row.kind === "POS_SUMMARY" ? (
                               <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div
-                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
-                                    }`}
+                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${
+                                    row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
+                                  }`}
                                 >
                                   {row.kind === "POS_SUMMARY" ? "POS" : "UPI"}
                                 </div>
                                 <div
-                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                    }`}
+                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${
+                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                  }`}
                                 >
                                   {row.quantity_liters > 0 ? fmtTrim(row.quantity_liters) : "—"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span
-                                    className={`pl-handwritten-strong truncate ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                      }`}
+                                    className={`pl-handwritten-strong truncate ${
+                                      row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                    }`}
                                   >
                                     {row.customer_name}
                                   </span>
@@ -3641,10 +3644,11 @@ export default function RegisterPage() {
                                         setNewUpiAccBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
                                         setUpiSheetOpen(true);
                                       }}
-                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${row.kind === "POS_SUMMARY"
+                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${
+                                        row.kind === "POS_SUMMARY"
                                           ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
                                           : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
-                                        }`}
+                                      }`}
                                       title={row.kind === "POS_SUMMARY" ? "Add / Edit POS / Direct Bank amount & qty" : "Add / Edit UPI amount & qty"}
                                     >
                                       {row.kind === "POS_SUMMARY" ? "+ POS" : "+ UPI"}
@@ -3652,8 +3656,9 @@ export default function RegisterPage() {
                                   )}
                                 </div>
                                 <div
-                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                    }`}
+                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${
+                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                  }`}
                                 >
                                   {formatLedgerAmount(row.amount)}
                                 </div>
