@@ -640,12 +640,21 @@ export default function SlipEntryForm({
           {/* Business Date + Night-Shift toggle */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-2 px-3 py-2 text-xs">
-              <div className="flex items-center gap-2">
-                <Moon size={14} className="text-indigo-400" />
-                <span className="font-medium text-ink">
-                  Business Date: <strong className="font-mono">{invoiceDate}</strong>
-                </span>
-              </div>
+              <label className="flex items-center gap-2">
+                <Moon size={14} className="text-indigo-400 shrink-0" />
+                <span className="font-medium text-ink shrink-0">Business Date:</span>
+                <input
+                  type="date"
+                  aria-label="Business Date"
+                  value={invoiceDate}
+                  onChange={(e) => {
+                    setInvoiceDate(e.target.value);
+                    setAssignYesterday(e.target.value === yesterday);
+                    clearError("invoice_date");
+                  }}
+                  className="h-7 rounded-md border border-hairline bg-surface-1 px-2 text-xs font-mono font-bold text-ink outline-none focus:border-fuel-amber cursor-pointer"
+                />
+              </label>
               <button
                 type="button"
                 onClick={toggleYesterday}
@@ -1067,22 +1076,9 @@ export default function SlipEntryForm({
           )}
 
           {/* Extra Settings: Invoice #, Invoice Date, Remarks (open by default in OCR, 1-tap toggle in manual) */}
-          <div className="space-y-1">
-            <Label className="text-xs font-semibold text-ink-muted">Slip / Invoice Date</Label>
-            <Input
-              type="date"
-              value={invoiceDate}
-              onChange={(e) => {
-                setInvoiceDate(e.target.value);
-                setAssignYesterday(e.target.value === yesterday);
-                clearError("invoice_date");
-              }}
-              className="h-10 text-sm font-mono"
-            />
-            {fieldErrors.invoice_date && (
-              <p className="text-xs text-rose-500">{fieldErrors.invoice_date}</p>
-            )}
-          </div>
+          {fieldErrors.invoice_date && (
+            <p className="text-xs text-rose-500">{fieldErrors.invoice_date}</p>
+          )}
 
           <div className="rounded-xl border border-hairline bg-surface-2/40">
             <button
