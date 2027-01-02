@@ -8,9 +8,10 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.models.bank_account import BankAccount, BankTransaction, UpiAccount
+from app.models.pump import Pump
 from app.models.voucher import Voucher
 from app.models.payment import Payment
-from app.models.income import Income
+from app.models.income import CASH_ADJUSTMENT_CATEGORY, Income, is_cash_adjustment
 from app.schemas.bank_account import (
     BankAccountCreate,
     BankAccountUpdate,
@@ -509,6 +510,10 @@ class BankAccountService:
         txn = db.scalar(select(BankTransaction).where(BankTransaction.uuid == txn_uuid))
         if txn is None:
             raise BankAccountNotFoundError(f"Bank transaction '{txn_uuid}' not found.")
+        if txn.transaction_type == "DEPOSIT":
+            from app.services.day_closing_service import DayClosingService
+
+            DayClosingService.ensure_day_open(db, txn.transaction_date)
         if txn.bank_account_id:
             acc = db.get(BankAccount, txn.bank_account_id)
             if acc is not None:
@@ -549,6 +554,12 @@ class BankAccountService:
             raise BankAccountNotFoundError(f"Bank transaction '{txn_uuid}' not found.")
         if txn.transaction_type != "DEPOSIT":
             raise ValueError("Only cash deposit transactions can be edited here.")
+
+        from app.services.day_closing_service import DayClosingService
+
+        DayClosingService.ensure_day_open(db, txn.transaction_date)
+        if deposit_date is not None and deposit_date != txn.transaction_date:
+            DayClosingService.ensure_day_open(db, deposit_date)
 
         old_values = {
             "bank_account_id": txn.bank_account_id,
@@ -697,45 +708,99 @@ class BankAccountService:
         actor_id: int | None = None,
         adjustment_date: date | None = None,
     ) -> dict:
-        """Set Total Cash Available (as of adjustment_date) to target_amount via an audited Cash Adjustment row."""
+        """Set Total Cash Available (as of adjustment_date) to target_amount.
+
+        Locks the pump row to prevent double-submit races and replaces any
+        existing Cash Adjustment rows on `adjustment_date` instead of stacking.
+        """
         if target_amount < Decimal("0.00"):
             raise ValueError("Cash available cannot be negative.")
         eff_date = adjustment_date or date.today()
-        # Use unclamped raw balance so adjusting from a negative underlying cash sum actually lands on target_amount.
-        current_raw = self._raw_cash_available(db, pump_id, as_of=eff_date)
-        delta = (target_amount - current_raw).quantize(Decimal("0.01"))
-        if delta == Decimal("0.00"):
-            return self.get_liquid_funds_summary(db, pump_id, as_of=eff_date)
 
-        adj = Income(
-            kind=IncomeKind.INCOME if delta > 0 else IncomeKind.EXPENSE,
-            income_date=eff_date,
-            amount=abs(delta),
-            category="Cash Adjustment",
-            description=reason.strip() if reason and reason.strip() else "Opening / manual cash drawer adjustment",
-            payment_mode=PaymentMode.CASH,
-            pump_id=pump_id,
+        from app.services.day_closing_service import DayClosingService
+
+        DayClosingService.ensure_day_open(db, eff_date)
+
+        # Serialize concurrent adjustments for the same pump on PostgreSQL.
+        db.scalar(
+            select(Pump)
+            .where(Pump.id == pump_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-        db.add(adj)
-        db.flush()
+
+        prev_raw = self._raw_cash_available(db, pump_id, as_of=eff_date)
+
+        # Replace any existing same-day Cash Adjustment rows cleanly so edits never stack.
+        existing_adjs = list(
+            db.scalars(
+                select(Income).where(
+                    Income.pump_id == pump_id,
+                    Income.income_date == eff_date,
+                    Income.is_active.is_(True),
+                    is_cash_adjustment(),
+                )
+            ).all()
+        )
+        for row in existing_adjs:
+            row.is_active = False
+        if existing_adjs:
+            db.flush()
+
+        # Compute base cumulative cash as of eff_date without same-day adjustments.
+        base_raw = self._raw_cash_available(db, pump_id, as_of=eff_date)
+        delta = (target_amount - base_raw).quantize(Decimal("0.01"))
+
+        adj_id = "cleared"
+        adj_desc = reason.strip() if reason and reason.strip() else "Opening / manual cash drawer adjustment"
+        if delta != Decimal("0.00"):
+            adj = Income(
+                kind=IncomeKind.INCOME if delta > 0 else IncomeKind.EXPENSE,
+                income_date=eff_date,
+                amount=abs(delta),
+                category=CASH_ADJUSTMENT_CATEGORY,
+                description=adj_desc,
+                payment_mode=PaymentMode.CASH,
+                pump_id=pump_id,
+            )
+            db.add(adj)
+            db.flush()
+            adj_id = str(adj.id)
 
         self.audit_service.log_action(
             db,
             action="Adjusted Cash Available",
             target_table="incomes",
-            target_id=str(adj.id),
+            target_id=adj_id,
             actor_id=actor_id,
-            old_values={"total_cash_available": str(current_raw), "date": str(eff_date)},
-            new_values={"total_cash_available": str(target_amount), "delta": str(delta), "date": str(eff_date), "reason": adj.description},
+            old_values={
+                "total_cash_available": str(prev_raw),
+                "base_cash_available": str(base_raw),
+                "replaced_count": len(existing_adjs),
+                "date": str(eff_date),
+            },
+            new_values={
+                "total_cash_available": str(target_amount),
+                "delta": str(delta),
+                "date": str(eff_date),
+                "reason": adj_desc,
+            },
         )
         db.commit()
         return self.get_liquid_funds_summary(db, pump_id, as_of=eff_date)
 
-    def list_transactions(self, db: Session, pump_id: int, limit: int = 50) -> list[dict]:
+    def list_transactions(
+        self,
+        db: Session,
+        pump_id: int,
+        limit: int = 50,
+        on_date: date | None = None,
+    ) -> list[dict]:
+        stmt = select(BankTransaction).where(BankTransaction.pump_id == pump_id)
+        if on_date is not None:
+            stmt = stmt.where(BankTransaction.transaction_date == on_date)
         txns = db.scalars(
-            select(BankTransaction)
-            .where(BankTransaction.pump_id == pump_id)
-            .order_by(BankTransaction.transaction_date.desc(), BankTransaction.id.desc())
+            stmt.order_by(BankTransaction.transaction_date.desc(), BankTransaction.id.desc())
             .limit(limit)
         ).all()
 

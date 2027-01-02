@@ -587,7 +587,7 @@ class ReportService:
         from datetime import datetime, timezone
         from app.core.enums import IncomeKind
         from app.models.fuel_tank import FuelTank, TankerDelivery
-        from app.models.income import Income
+        from app.models.income import Income, not_cash_adjustment
         from app.models.nozzle import Nozzle
         from app.models.nozzle_reading import NozzleReading
         from app.models.shift_settlement import ShiftSettlement
@@ -725,11 +725,13 @@ class ReportService:
         else:
             margin_source = "UNCONFIGURED"
 
+        from app.models.income import not_cash_adjustment
         incomes = db.scalars(
             select(Income).where(
                 Income.is_active.is_(True),
                 Income.income_date >= start,
                 Income.income_date <= end,
+                not_cash_adjustment(),
             )
         ).all()
 
@@ -793,7 +795,7 @@ class ReportService:
         """One-screen Money In vs. Money Out summary across Cash and Bank."""
         from sqlalchemy import func
         from app.models.payment import Payment
-        from app.models.income import Income
+        from app.models.income import Income, not_cash_adjustment
         from app.core.enums import IncomeKind, PaymentMode
 
         today = date.today()
@@ -834,6 +836,7 @@ class ReportService:
                 Income.kind == IncomeKind.INCOME,
                 Income.income_date >= start,
                 Income.income_date <= end,
+                not_cash_adjustment(),
             )
         ) or Decimal("0.00")
 
@@ -844,6 +847,7 @@ class ReportService:
                 Income.kind == IncomeKind.EXPENSE,
                 Income.income_date >= start,
                 Income.income_date <= end,
+                not_cash_adjustment(),
             )
         ).all()
 

@@ -333,10 +333,11 @@ def reconcile_bank_statement(
 )
 def list_transactions(
     limit: int = 50,
+    on_date: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     pump_id = _get_active_pump_id(db)
-    return service.list_transactions(db, pump_id, limit=limit)
+    return service.list_transactions(db, pump_id, limit=limit, on_date=on_date)
 
 
 @router.patch(

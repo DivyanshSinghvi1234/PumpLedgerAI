@@ -187,9 +187,16 @@ class DayClosingService:
             elif v.payment_mode == PaymentMode.UPI:
                 upi_sales += v.total_amount
                 upi_count += 1
-            elif v.payment_mode in (PaymentMode.CARD, PaymentMode.BPCL):
+            elif v.payment_mode == PaymentMode.CARD:
                 card_sales += v.total_amount
                 card_count += 1
+            elif v.payment_mode == PaymentMode.BPCL:
+                # BPCL vouchers auto-credit the BPCL CMS wallet on save; avoid double-crediting at closing.
+                if v.bank_account_id is not None:
+                    bank_sales += v.total_amount
+                else:
+                    card_sales += v.total_amount
+                    card_count += 1
             elif v.payment_mode == PaymentMode.BANK:
                 bank_sales += v.total_amount
             elif v.payment_mode == PaymentMode.CREDIT:
@@ -215,13 +222,15 @@ class DayClosingService:
             Decimal("0.01")
         )
 
-        # 3. Cash expenses from register
+        # 3. Cash expenses from register (exclude Cash Adjustment balance reconciliations)
+        from app.models.income import not_cash_adjustment
         cash_expenses = db.scalar(
             select(func.coalesce(func.sum(Income.amount), Decimal("0.00"))).where(
                 Income.income_date == target_date,
                 Income.kind == IncomeKind.EXPENSE,
                 Income.payment_mode == PaymentMode.CASH,
                 Income.is_active.is_(True),
+                not_cash_adjustment(),
             )
         ) or Decimal("0.00")
         cash_expenses = Decimal(str(cash_expenses)).quantize(Decimal("0.01"))

@@ -66,9 +66,9 @@ class BankAccountService {
     return res.data;
   }
 
-  async getTransactions(limit = 50): Promise<BankTransaction[]> {
+  async getTransactions(limit = 50, onDate?: string): Promise<BankTransaction[]> {
     const res = await api.get<BankTransaction[]>("/v1/bank-accounts/transactions", {
-      params: { limit },
+      params: onDate ? { limit, on_date: onDate } : { limit },
     });
     return res.data;
   }

@@ -28,7 +28,8 @@ import api from "@/api/client";
 import { pipelineService } from "@/features/pipeline/services/pipelineService";
 import { BooksHealthCard } from "@/features/pipeline/components/BooksHealthModal";
 import { CashBankTimelineCard } from "@/features/pipeline/components/CashBankTimelineCard";
-import { getTodayDateString } from "@/lib/utils";
+import { getTodayDateString, formatDateDDMMYYYY } from "@/lib/utils";
+import { useWorkingDate } from "@/lib/workingDate";
 import { numberToIndianWords } from "@/lib/formatters";
 
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -73,17 +74,22 @@ export default function BankAccountsPage() {
   const [editCashAmount, setEditCashAmount] = useState("");
   const [editCashReason, setEditCashReason] = useState("");
 
+  const [workingDate] = useWorkingDate();
+  const isHistoricalDate = workingDate !== getTodayDateString();
+  const workingDateLabel = formatDateDDMMYYYY(workingDate);
+
   const adjustCashMutation = useMutation({
     mutationFn: () =>
       bankAccountService.adjustCashAvailable(
         Math.round(Number(editCashAmount)),
-        editCashReason
+        editCashReason,
+        workingDate
       ),
     onSuccess: (updatedSummary) => {
-      toast.success("Cash available updated!");
+      toast.success(`Cash available updated for ${workingDateLabel}!`);
       setEditCashOpen(false);
       setEditCashReason("");
-      queryClient.setQueryData(["bank-accounts-summary"], updatedSummary);
+      queryClient.setQueryData(["bank-accounts-summary", workingDate], updatedSummary);
       queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
       queryClient.invalidateQueries({ queryKey: ["incomes"] });
       queryClient.invalidateQueries({ queryKey: ["command-center"] });
@@ -225,9 +231,8 @@ export default function BankAccountsPage() {
 
   // Queries
   const { data: summary, isLoading, isError } = useQuery({
-
-    queryKey: ["bank-accounts-summary"],
-    queryFn: () => bankAccountService.getLiquidFundsSummary(),
+    queryKey: ["bank-accounts-summary", workingDate],
+    queryFn: () => bankAccountService.getLiquidFundsSummary(workingDate),
   });
 
   const { data: transactions } = useQuery({
@@ -462,17 +467,18 @@ export default function BankAccountsPage() {
         <Card className="surface-card border-t-2 border-t-amber-500">
           <CardHeader className="pb-2">
             <CardTitle className="pl-micro-label flex items-center justify-between">
-              <span>Total Cash Available</span>
+              <span>Total Cash Available{isHistoricalDate ? ` (${workingDateLabel})` : ""}</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  disabled={!summary}
                   onClick={() => {
                     setEditCashAmount(String(Math.round(Number(summary?.total_cash_available ?? 0))));
                     setEditCashReason("");
                     setEditCashOpen(true);
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-ink hover:text-amber-600 cursor-pointer"
-                  title="Edit Cash Available"
+                  className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-ink hover:text-amber-600 cursor-pointer disabled:opacity-40"
+                  title={`Edit Cash Available for ${workingDateLabel}`}
                 >
                   <Pencil size={11} /> Edit
                 </button>
@@ -1503,15 +1509,15 @@ export default function BankAccountsPage() {
       <Dialog open={editCashOpen} onOpenChange={setEditCashOpen}>
         <DialogContent className="bg-surface-1 border-hairline text-ink max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold">Edit Cash Available</DialogTitle>
+            <DialogTitle className="text-base font-bold">Edit Cash Available — {workingDateLabel}</DialogTitle>
             <DialogDescription className="text-xs text-ink-muted">
-              Set the actual cash in hand (safe / drawer). Posts an audited Cash Adjustment entry synced with the Register Book.
+              Set the actual cash in hand (safe / drawer) as of {workingDateLabel}. Posts an audited Cash Adjustment entry synced with the Register Book.
             </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (editCashAmount === "" || Number(editCashAmount) < 0) return;
+              if (adjustCashMutation.isPending || editCashAmount === "" || Number(editCashAmount) < 0) return;
               adjustCashMutation.mutate();
             }}
             className="space-y-3 py-2 text-xs"

@@ -261,3 +261,102 @@ def test_cash_deposit_edit_move_date_switch_bank_and_delete(client, auth_headers
     # 29th & 30th also include the ₹500 cash withdrawal above
     assert cash_on("2026-12-29") == base_29 + Decimal("10500.00")
     assert cash_on("2026-12-30") == base_30 + Decimal("10500.00")
+
+
+def test_cash_adjustment_replaces_instead_of_stacking_and_does_not_pollute_pnl(client, auth_headers):
+    target_date = "2026-12-25"
+
+    def cash_on(d: str) -> Decimal:
+        r = client.get("/api/v1/bank-accounts/summary", headers=auth_headers, params={"as_of": d})
+        assert r.status_code == 200, r.text
+        return Decimal(str(r.json()["total_cash_available"]))
+
+    def active_adjs(d: str) -> list[dict]:
+        r = client.get(
+            "/api/v1/income",
+            headers=auth_headers,
+            params={"income_date": d, "page_size": 100},
+        )
+        assert r.status_code == 200, r.text
+        return [
+            row for row in r.json()["items"]
+            if (row.get("category") or "").lower() == "cash adjustment"
+        ]
+
+    # Seed baseline cash sale on 2026-12-25
+    r_sale = client.post(
+        "/api/v1/vouchers",
+        headers=auth_headers,
+        json={
+            "invoice_number": "ADJ-ISO-SALE",
+            "invoice_date": target_date,
+            "customer_name": "Cash Buyer",
+            "fuel_type": "PETROL",
+            "quantity_liters": 100,
+            "rate_per_liter": 100,
+            "total_amount": 10000,
+            "payment_mode": "CASH",
+        },
+    )
+    assert r_sale.status_code == 201, r_sale.text
+    base_cash = cash_on(target_date)
+    pnl_before = client.get(
+        "/api/v1/reports/pnl",
+        headers=auth_headers,
+        params={"from_date": target_date, "to_date": target_date},
+    ).json()
+    summary_before = client.get(
+        "/api/v1/income/summary",
+        headers=auth_headers,
+        params={"on_date": target_date},
+    ).json()
+    snap_before = client.get(
+        "/api/v1/pipeline/snapshot",
+        headers=auth_headers,
+        params={"target_date": target_date},
+    ).json()
+
+    # Edit repeatedly: +5000 -> +12000 -> back to base
+    for target in (base_cash + Decimal("5000"), base_cash + Decimal("12000")):
+        r = client.post(
+            "/api/v1/bank-accounts/adjust-cash",
+            headers=auth_headers,
+            json={"target_amount": float(target), "adjustment_date": target_date, "reason": "Edit"},
+        )
+        assert r.status_code == 200, r.text
+        assert cash_on(target_date) == target
+        assert len(active_adjs(target_date)) == 1
+
+    # Operational P&L, income summary, and expected drawer cash must NOT include Cash Adjustment rows
+    pnl_after = client.get(
+        "/api/v1/reports/pnl",
+        headers=auth_headers,
+        params={"from_date": target_date, "to_date": target_date},
+    ).json()
+    summary_after = client.get(
+        "/api/v1/income/summary",
+        headers=auth_headers,
+        params={"on_date": target_date},
+    ).json()
+    snap_after = client.get(
+        "/api/v1/pipeline/snapshot",
+        headers=auth_headers,
+        params={"target_date": target_date},
+    ).json()
+    assert Decimal(str(pnl_after["other_income"])) == Decimal(str(pnl_before["other_income"]))
+    assert Decimal(str(pnl_after["total_expenses"])) == Decimal(str(pnl_before["total_expenses"]))
+    assert Decimal(str(summary_after["total_incomes"])) == Decimal(str(summary_before["total_incomes"]))
+    assert Decimal(str(summary_after["total_expenses"])) == Decimal(str(summary_before["total_expenses"]))
+    assert Decimal(str(snap_after["cash_proof"]["expected_drawer_cash"])) == Decimal(
+        str(snap_before["cash_proof"]["expected_drawer_cash"])
+    )
+
+    # Restoring back to base_cash leaves ZERO active Cash Adjustment rows
+    r_back = client.post(
+        "/api/v1/bank-accounts/adjust-cash",
+        headers=auth_headers,
+        json={"target_amount": float(base_cash), "adjustment_date": target_date},
+    )
+    assert r_back.status_code == 200, r_back.text
+    assert cash_on(target_date) == base_cash
+    assert len(active_adjs(target_date)) == 0

@@ -249,6 +249,8 @@ export default function StockReconciliationTab({ isAdminOrManager }: { isAdminOr
       );
       queryClient.invalidateQueries({ queryKey: ["tank-deliveries"] });
       queryClient.invalidateQueries({ queryKey: ["tanks"] });
+      queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
       queryClient.invalidateQueries({ queryKey: ["tank-forecasts"] });
       queryClient.invalidateQueries({ queryKey: ["stock-variance-daily"] });
       setAddStockOpen(false);

@@ -76,6 +76,7 @@ class IncomeRepository(BaseRepository[Income]):
         self, db: Session, income_date: date
     ) -> dict[IncomeKind, float]:
         """Sum of active amounts on a date, grouped by kind (INCOME/EXPENSE)."""
+        from app.models.income import not_cash_adjustment
         rows = db.execute(
             select(
                 Income.kind,
@@ -84,6 +85,7 @@ class IncomeRepository(BaseRepository[Income]):
             .where(
                 Income.is_active.is_(True),
                 Income.income_date == income_date,
+                not_cash_adjustment(),
             )
             .group_by(Income.kind)
         ).all()

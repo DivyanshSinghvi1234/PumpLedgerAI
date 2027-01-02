@@ -462,10 +462,12 @@ class NozzleService:
         data: BulkNozzleReadingCreate,
         actor_id: int | None = None,
     ) -> list[NozzleReading]:
+        from app.services.day_closing_service import DayClosingService
         from app.services.fuel_tank_service import FuelTankService
         tank_service = FuelTankService()
         readings = []
         r_date = data.reading_date
+        DayClosingService.ensure_day_open(db, r_date)
 
         def parse_time(t: str | None) -> time_type | None:
             if not t:
@@ -555,6 +557,28 @@ class NozzleService:
                     diff = tank_drawdown - old_drawdown
                     net_deduction[nozzle.tank_id] = net_deduction.get(nozzle.tank_id, 0.0) + diff
 
+            # Prevent corrupting tank stock if editing an earlier day above the next day's closing reading.
+            next_reading = db.scalar(
+                select(NozzleReading)
+                .where(
+                    NozzleReading.nozzle_id == nozzle.id,
+                    NozzleReading.reading_date > r_date,
+                )
+                .order_by(NozzleReading.reading_date.asc())
+                .limit(1)
+            )
+            if (
+                next_reading is not None
+                and not next_reading.is_meter_replaced
+                and not next_reading.is_rollover
+                and item.closing_reading > next_reading.closing_reading
+            ):
+                raise ValueError(
+                    f"Closing reading ({item.closing_reading}) for nozzle '{nozzle.name}' exceeds "
+                    f"next day's closing reading ({next_reading.closing_reading}) on "
+                    f"{next_reading.reading_date}. Edit that later date first."
+                )
+
             plan.append({
                 "item": item, "nozzle": nozzle, "existing": existing,
                 "opening": opening, "sales": sales, "testing_liters": testing_liters,
@@ -629,9 +653,45 @@ class NozzleService:
                 if nozzle.tank_id:
                     tank_service.deduct_tank_stock(db, nozzle.tank_id, tank_drawdown)
 
-            # Update the nozzle's last_reading (latest state)
-            nozzle.last_reading = item.closing_reading
-            self.nozzle_repo.update(db, nozzle)
+            # Cascade updated closing_reading into the immediate next day's opening_reading
+            # so editing an earlier day never double-deducts/credits tank stock.
+            next_reading = db.scalar(
+                select(NozzleReading)
+                .where(
+                    NozzleReading.nozzle_id == nozzle.id,
+                    NozzleReading.reading_date > r_date,
+                )
+                .order_by(NozzleReading.reading_date.asc())
+                .limit(1)
+            )
+            if next_reading is not None:
+                if (
+                    not next_reading.is_meter_replaced
+                    and next_reading.opening_reading != item.closing_reading
+                ):
+                    if next_reading.is_rollover:
+                        next_gross = (nozzle.meter_capacity - item.closing_reading) + next_reading.closing_reading
+                    else:
+                        next_gross = next_reading.closing_reading - item.closing_reading
+                    if next_gross >= 0:
+                        next_old_return = getattr(next_reading, "return_testing_to_storage", True)
+                        next_old_draw = (
+                            next_reading.sales
+                            if next_old_return
+                            else (next_reading.sales + next_reading.testing_liters)
+                        )
+                        next_sales = max(0.0, next_gross - (next_reading.testing_liters or 0.0))
+                        next_new_draw = next_gross if not next_old_return else next_sales
+                        next_reading.opening_reading = item.closing_reading
+                        next_reading.sales = next_sales
+                        next_reading.total_sales = next_sales
+                        self.reading_repo.update(db, next_reading)
+                        if nozzle.tank_id:
+                            tank_service.deduct_tank_stock(db, nozzle.tank_id, next_new_draw - next_old_draw)
+            else:
+                # Only update nozzle.last_reading when saving the latest reading date.
+                nozzle.last_reading = item.closing_reading
+                self.nozzle_repo.update(db, nozzle)
 
             readings.append(reading)
 

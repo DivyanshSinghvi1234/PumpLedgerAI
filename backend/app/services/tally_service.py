@@ -861,10 +861,15 @@ class TallyService:
         ET.SubElement(req_desc, "REPORTNAME").text = "Vouchers"
         req_data = ET.SubElement(import_data, "REQUESTDATA")
 
+        from app.models.income import not_cash_adjustment
         exp_query = (
             select(Income)
             .options(joinedload(Income.bank_account))
-            .where(Income.is_active.is_(True), Income.kind == IncomeKind.EXPENSE)
+            .where(
+                Income.is_active.is_(True),
+                Income.kind == IncomeKind.EXPENSE,
+                not_cash_adjustment(),
+            )
         )
         if from_date:
             exp_query = exp_query.filter(Income.income_date >= from_date)

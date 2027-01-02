@@ -11,6 +11,7 @@ from sqlalchemy import (
     JSON,
     Numeric,
     String,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,6 +24,18 @@ from app.database.mixins import (
     UUIDMixin,
     PumpScopedMixin,
 )
+
+CASH_ADJUSTMENT_CATEGORY = "Cash Adjustment"
+
+
+def is_cash_adjustment():
+    """SQL predicate matching manual Cash Adjustment balance-reconciliation rows."""
+    return func.lower(func.coalesce(Income.category, "")) == CASH_ADJUSTMENT_CATEGORY.lower()
+
+
+def not_cash_adjustment():
+    """SQL predicate excluding manual Cash Adjustment rows from operational P&L/totals."""
+    return func.lower(func.coalesce(Income.category, "")) != CASH_ADJUSTMENT_CATEGORY.lower()
 
 
 class Income(

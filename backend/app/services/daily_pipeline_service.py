@@ -111,7 +111,8 @@ class DailyPipelineService:
             )
         )
 
-        # Cash Lube / Other Income
+        # Cash Lube / Other Income (exclude Cash Adjustment balance reconciliations)
+        from app.models.income import not_cash_adjustment
         cash_other_income = _q(
             db.scalar(
                 select(func.coalesce(func.sum(Income.amount), Decimal("0.00"))).where(
@@ -120,6 +121,7 @@ class DailyPipelineService:
                     Income.kind == IncomeKind.INCOME,
                     Income.payment_mode == PaymentMode.CASH,
                     Income.is_active.is_(True),
+                    not_cash_adjustment(),
                 )
             )
         )

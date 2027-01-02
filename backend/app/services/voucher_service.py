@@ -954,33 +954,6 @@ class VoucherService:
             )
             for item in voucher.items:
                 self.tank_service.restore_stock(db, item.fuel_type, item.quantity_liters)
-            
-            if voucher.payment_mode in (PaymentMode.BANK, PaymentMode.BPCL):
-                from app.services.bank_account_service import BankAccountService
-
-                ba_svc = BankAccountService()
-                target_bank_uuid = data.bank_account_uuid
-                if not target_bank_uuid and voucher.payment_mode == PaymentMode.BPCL:
-                    bpcl_acc = ba_svc.resolve_bpcl_account(db, voucher.pump_id)
-                    target_bank_uuid = bpcl_acc.uuid if bpcl_acc else None
-                if target_bank_uuid:
-                    acc = ba_svc.sync_from_entity(
-                        db,
-                        bank_account_uuid=target_bank_uuid,
-                        amount=total,
-                        transaction_type="INCOME",
-                        transaction_date=voucher.invoice_date,
-                        reference_number=f"VCH-{voucher.id}",
-                        remarks=(
-                            f"BPCL Card Sale — Invoice {voucher.invoice_number}"
-                            if voucher.payment_mode == PaymentMode.BPCL
-                            else f"Direct Bank Sale — Invoice {voucher.invoice_number}"
-                        ),
-                        pump_id=voucher.pump_id,
-                    )
-                    if acc is not None:
-                        voucher.bank_account_id = acc.id
-                    db.commit()
 
             # Log audit log
             self.audit_service.log_action(

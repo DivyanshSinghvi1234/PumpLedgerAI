@@ -468,8 +468,9 @@ export default function RegisterPage() {
         editCashReason,
         date
       ),
-    onSuccess: () => {
+    onSuccess: (updatedSummary) => {
       toast.success(`Cash balance updated for ${date.split("-").reverse().join("-")}`);
+      queryClient.setQueryData(["bank-accounts-summary", date], updatedSummary);
       setEditCashOpen(false);
       invalidateAll();
     },
@@ -479,8 +480,8 @@ export default function RegisterPage() {
   });
 
   const { data: bankTransactions } = useQuery({
-    queryKey: ["bank-transactions"],
-    queryFn: () => bankAccountService.getTransactions(200),
+    queryKey: ["bank-transactions", date],
+    queryFn: () => bankAccountService.getTransactions(200, date),
     enabled: !isOperator,
   });
 
@@ -2881,12 +2882,13 @@ export default function RegisterPage() {
                     {!isOperator && (
                       <button
                         type="button"
+                        disabled={!liquidSummary}
                         onClick={() => {
                           setEditCashAmount(String(cashAvailableForRegister));
                           setEditCashReason("");
                           setEditCashOpen(true);
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-ink hover:text-fuel-amber cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-ink hover:text-fuel-amber cursor-pointer disabled:opacity-40"
                         title="Edit cash balance for this date"
                       >
                         <Pencil size={10} /> Edit Cash
@@ -4357,12 +4359,13 @@ export default function RegisterPage() {
                             {!isOperator && (
                               <button
                                 type="button"
+                                disabled={!liquidSummary}
                                 onClick={() => {
                                   setEditCashAmount(String(cashAvailableForRegister));
                                   setEditCashReason("");
                                   setEditCashOpen(true);
                                 }}
-                                className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                                className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-40"
                                 title="Edit cash balance for this date"
                               >
                                 <Pencil size={9} /> Edit
@@ -5642,7 +5645,7 @@ export default function RegisterPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (editCashAmount === "" || Number(editCashAmount) < 0) return;
+              if (adjustCashMutation.isPending || editCashAmount === "" || Number(editCashAmount) < 0) return;
               adjustCashMutation.mutate();
             }}
             className="space-y-3 text-sm"

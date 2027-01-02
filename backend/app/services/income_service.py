@@ -600,6 +600,7 @@ class IncomeService:
         ).quantize(Decimal("0.01"))
 
         # Payment mode breakdowns for incomes, payments, and vouchers
+        from app.models.income import not_cash_adjustment
         income_mode_rows = db.execute(
             select(
                 Income.payment_mode,
@@ -608,6 +609,7 @@ class IncomeService:
             .where(Income.income_date == on_date)
             .where(Income.kind == IncomeKind.INCOME)
             .where(Income.is_active == True)
+            .where(not_cash_adjustment())
             .group_by(Income.payment_mode)
         ).all()
         income_by_mode = {mode: Decimal(str(amt)) for mode, amt in income_mode_rows}
@@ -688,6 +690,7 @@ class IncomeService:
             .where(Income.income_date == on_date)
             .where(Income.kind == IncomeKind.EXPENSE)
             .where(Income.is_active == True)
+            .where(not_cash_adjustment())
             .group_by(Income.payment_mode)
         ).all()
         non_cash_expenses = Decimal("0.00")
@@ -708,6 +711,7 @@ class IncomeService:
                     .where(Income.kind == IncomeKind.INCOME)
                     .where(Income.is_sale == False)
                     .where(Income.is_active == True)
+                    .where(not_cash_adjustment())
                 )
                 or 0
             )
