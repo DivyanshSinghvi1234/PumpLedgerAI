@@ -20,8 +20,14 @@ class PurchaseIndentService:
 
     def generate_indent_number(self, db: Session) -> str:
         date_str = datetime.now().strftime("%Y%m%d")
-        rand_str = f"{random.randint(1000, 9999)}"
-        return f"IND-{date_str}-{rand_str}"
+        for _ in range(15):
+            candidate = f"IND-{date_str}-{random.randint(1000, 9999)}"
+            exists = db.scalar(
+                select(PurchaseIndent.id).where(PurchaseIndent.indent_number == candidate)
+            )
+            if exists is None:
+                return candidate
+        return f"IND-{date_str}-{random.randint(100000, 999999)}"
 
     def create_indent(
         self,

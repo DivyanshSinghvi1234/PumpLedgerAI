@@ -49,9 +49,10 @@ class Voucher(
 
     __table_args__ = (
         UniqueConstraint(
+            "pump_id",
             "invoice_number",
             "invoice_date",
-            name="uq_invoice_number_date",
+            name="uq_voucher_pump_invoice_date",
         ),
         UniqueConstraint(
             "pump_id",

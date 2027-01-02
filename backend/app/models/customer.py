@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import Numeric, String
+from sqlalchemy import Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.orm import relationship
 
@@ -25,10 +25,14 @@ class Customer(
     PumpScopedMixin,
 ):
     __tablename__ = "customers"
+    __table_args__ = (
+        UniqueConstraint("pump_id", "customer_code", name="uq_customer_pump_code"),
+        UniqueConstraint("pump_id", "mobile", name="uq_customer_pump_mobile"),
+        UniqueConstraint("pump_id", "gst_number", name="uq_customer_pump_gst"),
+    )
 
     customer_code: Mapped[str | None] = mapped_column(
         String(20),
-        unique=True,
         index=True,
         nullable=True,
     )
@@ -41,7 +45,6 @@ class Customer(
 
     mobile: Mapped[str | None] = mapped_column(
         String(20),
-        unique=True,
         nullable=True,
         index=True,
     )
@@ -53,7 +56,6 @@ class Customer(
 
     gst_number: Mapped[str | None] = mapped_column(
         String(20),
-        unique=True,
         nullable=True,
         index=True,
     )

@@ -350,6 +350,73 @@ def _ensure_enum_types() -> None:
                         pass
 
 
+def _ensure_pump_scoped_uniques() -> None:
+    """Idempotently replace legacy global unique constraints/indexes on
+    customers, vehicles, and vouchers with pump_id-scoped UNIQUE constraints
+    on PostgreSQL (safe when Render stamps Alembic past new revisions)."""
+    if engine.dialect.name != "postgresql":
+        return
+
+    from sqlalchemy import text
+
+    specs = [
+        ("customers", {"customer_code"}, "uq_customer_pump_code", ("pump_id", "customer_code"), "ix_customers_customer_code"),
+        ("customers", {"mobile"}, "uq_customer_pump_mobile", ("pump_id", "mobile"), "ix_customers_mobile"),
+        ("customers", {"gst_number"}, "uq_customer_pump_gst", ("pump_id", "gst_number"), "ix_customers_gst_number"),
+        ("vehicles", {"vehicle_number"}, "uq_vehicle_pump_number", ("pump_id", "vehicle_number"), "ix_vehicles_vehicle_number"),
+        ("vouchers", {"invoice_number", "invoice_date"}, "uq_voucher_pump_invoice_date", ("pump_id", "invoice_number", "invoice_date"), None),
+    ]
+
+    with engine.begin() as conn:
+        for table, old_cols, new_name, new_cols, non_unique_idx in specs:
+            cons = conn.execute(
+                text("""
+                    SELECT c.conname, array_agg(a.attname ORDER BY a.attname) AS cols
+                    FROM pg_constraint c
+                    JOIN pg_class t ON t.oid = c.conrelid
+                    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+                    WHERE t.relname = :tbl AND c.contype = 'u'
+                    GROUP BY c.conname
+                """),
+                {"tbl": table},
+            ).fetchall()
+            for cname, cols in cons:
+                if set(cols) == old_cols:
+                    conn.execute(text(f'ALTER TABLE {table} DROP CONSTRAINT IF EXISTS "{cname}"'))
+
+            idxs = conn.execute(
+                text("""
+                    SELECT i.relname, array_agg(a.attname ORDER BY a.attname) AS cols
+                    FROM pg_index ix
+                    JOIN pg_class t ON t.oid = ix.indrelid
+                    JOIN pg_class i ON i.oid = ix.indexrelid
+                    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
+                    WHERE t.relname = :tbl AND ix.indisunique AND NOT ix.indisprimary
+                    GROUP BY i.relname
+                """),
+                {"tbl": table},
+            ).fetchall()
+            for idxname, cols in idxs:
+                if set(cols) == old_cols:
+                    conn.execute(text(f'DROP INDEX IF EXISTS "{idxname}"'))
+
+            if non_unique_idx:
+                col_expr = ", ".join(old_cols)
+                conn.execute(text(f'CREATE INDEX IF NOT EXISTS "{non_unique_idx}" ON {table} ({col_expr})'))
+
+            exists = conn.execute(
+                text("""
+                    SELECT 1 FROM pg_constraint c
+                    JOIN pg_class t ON t.oid = c.conrelid
+                    WHERE t.relname = :tbl AND c.conname = :cname
+                """),
+                {"tbl": table, "cname": new_name},
+            ).scalar()
+            if not exists:
+                cols_sql = ", ".join(new_cols)
+                conn.execute(text(f'ALTER TABLE {table} ADD CONSTRAINT "{new_name}" UNIQUE ({cols_sql})'))
+
+
 def init_db() -> None:
     # Pre-create PostgreSQL-only enum types before create_all references them.
     _ensure_enum_types()
@@ -358,6 +425,9 @@ def init_db() -> None:
 
     # Column backfills run after tables exist.
     check_and_update_schema()
+
+    # Replace legacy global unique constraints with per-pump ones on PostgreSQL.
+    _ensure_pump_scoped_uniques()
 
     seed_admin()
     seed_pumps()

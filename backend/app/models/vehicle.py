@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -22,6 +22,9 @@ class Vehicle(
     PumpScopedMixin,
 ):
     __tablename__ = "vehicles"
+    __table_args__ = (
+        UniqueConstraint("pump_id", "vehicle_number", name="uq_vehicle_pump_number"),
+    )
 
     customer_id: Mapped[int] = mapped_column(
         ForeignKey("customers.id"),
@@ -31,7 +34,6 @@ class Vehicle(
 
     vehicle_number: Mapped[str] = mapped_column(
         String(20),
-        unique=True,
         nullable=False,
         index=True,
     )
