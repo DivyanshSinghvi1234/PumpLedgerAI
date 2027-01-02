@@ -120,7 +120,23 @@ export default function RegisterPage() {
   const [directUpiDrafts, setDirectUpiDrafts] = useState<
     Record<string, { qty: string; amt: string }>
   >({});
-  const [leftDirectBankUuid, setLeftDirectBankUuid] = useState("");
+  const posDefaultBankKey = `pos_default_bank_${activePump?.uuid || "default"}`;
+  const [leftDirectBankUuid, setLeftDirectBankUuid] = useState(() => {
+    try {
+      return localStorage.getItem(`pos_default_bank_${activePump?.uuid || "default"}`) || "";
+    } catch {
+      return "";
+    }
+  });
+  const selectPosBank = (uuid: string) => {
+    setLeftDirectBankUuid(uuid);
+    try {
+      if (uuid) localStorage.setItem(posDefaultBankKey, uuid);
+      else localStorage.removeItem(posDefaultBankKey);
+    } catch {
+      // ignore
+    }
+  };
   const [directBankDraft, setDirectBankDraft] = useState({
     label: "",
     qty: "",
@@ -597,7 +613,19 @@ export default function RegisterPage() {
     if (bankAccounts && bankAccounts.length > 0 && !settlementBankUuid) {
       setSettlementBankUuid(bankAccounts[0].uuid);
     }
-  }, [bankAccounts, settlementBankUuid]);
+    if (bankAccounts && bankAccounts.length > 0) {
+      try {
+        const saved = localStorage.getItem(posDefaultBankKey) || "";
+        if (saved && bankAccounts.some((b) => b.uuid === saved)) {
+          setLeftDirectBankUuid(saved);
+        } else if (leftDirectBankUuid && !bankAccounts.some((b) => b.uuid === leftDirectBankUuid)) {
+          setLeftDirectBankUuid("");
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [bankAccounts, settlementBankUuid, posDefaultBankKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (upiAccounts && upiAccounts.length > 0 && !leftUpiUuid) {
@@ -2896,7 +2924,7 @@ export default function RegisterPage() {
                     {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
                       <select
                         value={leftDirectBankUuid || settlementBankUuid || bankAccounts[0]?.uuid || ""}
-                        onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                        onChange={(e) => selectPosBank(e.target.value)}
                         className="h-10 w-full rounded-lg border border-hairline bg-surface-1 px-2.5 text-sm font-semibold text-blue-600 dark:text-blue-400 outline-none"
                       >
                         {bankAccounts.map((acc) => (
@@ -3587,24 +3615,21 @@ export default function RegisterPage() {
                             ) : row.kind === "UPI_SUMMARY" || row.kind === "POS_SUMMARY" ? (
                               <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div
-                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${
-                                    row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
-                                  }`}
+                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
+                                    }`}
                                 >
                                   {row.kind === "POS_SUMMARY" ? "POS" : "UPI"}
                                 </div>
                                 <div
-                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${
-                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                  }`}
+                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                    }`}
                                 >
                                   {row.quantity_liters > 0 ? fmtTrim(row.quantity_liters) : "—"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span
-                                    className={`pl-handwritten-strong truncate ${
-                                      row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                    }`}
+                                    className={`pl-handwritten-strong truncate ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                      }`}
                                   >
                                     {row.customer_name}
                                   </span>
@@ -3616,11 +3641,10 @@ export default function RegisterPage() {
                                         setNewUpiAccBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
                                         setUpiSheetOpen(true);
                                       }}
-                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${
-                                        row.kind === "POS_SUMMARY"
+                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${row.kind === "POS_SUMMARY"
                                           ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
                                           : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
-                                      }`}
+                                        }`}
                                       title={row.kind === "POS_SUMMARY" ? "Add / Edit POS / Direct Bank amount & qty" : "Add / Edit UPI amount & qty"}
                                     >
                                       {row.kind === "POS_SUMMARY" ? "+ POS" : "+ UPI"}
@@ -3628,9 +3652,8 @@ export default function RegisterPage() {
                                   )}
                                 </div>
                                 <div
-                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${
-                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                  }`}
+                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                    }`}
                                 >
                                   {formatLedgerAmount(row.amount)}
                                 </div>
@@ -3865,7 +3888,7 @@ export default function RegisterPage() {
                                 {leftMode === "BANK" && bankAccounts && bankAccounts.length > 0 && (
                                   <select
                                     value={leftDirectBankUuid || settlementBankUuid || bankAccounts[0]?.uuid || ""}
-                                    onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                                    onChange={(e) => selectPosBank(e.target.value)}
                                     className="h-7 sm:h-5 max-w-[200px] rounded border border-blue-700/35 bg-white/85 px-1.5 text-blue-900 font-semibold outline-none"
                                   >
                                     {bankAccounts.map((acc) => (
@@ -4984,7 +5007,7 @@ export default function RegisterPage() {
                     <select
                       disabled={isLocked}
                       value={leftDirectBankUuid || settlementBankUuid || bankAccounts[0]?.uuid || ""}
-                      onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                      onChange={(e) => selectPosBank(e.target.value)}
                       className="h-9 w-full rounded-md border border-hairline bg-surface-2 px-2 text-xs text-ink outline-none"
                     >
                       {bankAccounts.map((acc) => (
@@ -5569,7 +5592,7 @@ export default function RegisterPage() {
                 <div className="space-y-2">
                   <select
                     value={leftDirectBankUuid || settlementBankUuid || bankAccounts?.[0]?.uuid || ""}
-                    onChange={(e) => setLeftDirectBankUuid(e.target.value)}
+                    onChange={(e) => selectPosBank(e.target.value)}
                     className="h-9 w-full rounded-md border border-hairline bg-surface-1 px-2 text-xs text-ink font-semibold"
                   >
                     {(bankAccounts ?? []).map((acc) => (
@@ -5578,6 +5601,9 @@ export default function RegisterPage() {
                       </option>
                     ))}
                   </select>
+                  <p className="text-[10px] text-blue-700/80 dark:text-blue-300/80">
+                    Remembered automatically as your default POS bank for this pump.
+                  </p>
                   <div className="flex items-center gap-2 text-xs">
                     <Input
                       type="text"

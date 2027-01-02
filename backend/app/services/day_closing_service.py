@@ -811,6 +811,30 @@ class DayClosingService:
         closing = db.scalar(select(DayClosing).where(DayClosing.uuid == closing_uuid))
         if not closing:
             raise ValueError("Day closing record not found.")
+
+        # Preserve any manual Edit Cash Balance target across reopen so deactivating
+        # CASH-SUM doesn't leave behind the negative post-lock adjustment delta.
+        from app.models.income import is_cash_adjustment
+        from app.services.bank_account_service import BankAccountService
+
+        preserved_cash_target: Decimal | None = None
+        preserved_cash_reason: str | None = None
+        manual_adj = db.scalar(
+            select(Income).where(
+                Income.pump_id == closing.pump_id,
+                Income.income_date == closing.closing_date,
+                Income.is_active.is_(True),
+                is_cash_adjustment(),
+            ).order_by(Income.id.desc())
+        )
+        if manual_adj is not None:
+            raw_target = BankAccountService()._raw_cash_available(
+                db, closing.pump_id, as_of=closing.closing_date
+            )
+            if raw_target >= Decimal("0.00"):
+                preserved_cash_target = raw_target
+                preserved_cash_reason = manual_adj.description
+
         self._reverse_synced_bank_txns(db, closing)
 
         # Deactivate auto-balanced cash summary voucher if present so user can edit & re-close cleanly
@@ -830,6 +854,17 @@ class DayClosingService:
         )
         for v in auto_cash_vouchers:
             v.is_active = False
+
+        if preserved_cash_target is not None:
+            db.flush()
+            BankAccountService()._replace_cash_adjustment_row(
+                db,
+                pump_id=closing.pump_id,
+                eff_date=closing.closing_date,
+                target_amount=preserved_cash_target,
+                reason=preserved_cash_reason,
+                actor_id=actor_id,
+            )
 
         closing.status = "DRAFT"
         db.commit()
