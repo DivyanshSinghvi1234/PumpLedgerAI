@@ -632,6 +632,8 @@ export default function CustomerListPage({
                 overdueDays={item.overdueDays > 0 ? item.overdueDays : undefined}
                 vehicles={item.vehicles}
                 onOpenDetail={() => navigate(`/dashboard/customers/${c.uuid}/ledger`)}
+                onEdit={canManage ? () => handleEdit(c) : undefined}
+                onDelete={canManage ? () => handleDelete(c) : undefined}
                 onGiveCredit={() => openCreditSheet(item)}
                 onReceivePayment={
                   canManage

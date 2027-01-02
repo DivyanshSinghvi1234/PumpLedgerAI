@@ -83,6 +83,8 @@ class VoucherService:
         db: Session,
         customer_uuid,
         customer_name: str | None,
+        *,
+        auto_create: bool = True,
     ):
         """Resolve the customer a voucher should link to.
 
@@ -90,10 +92,12 @@ class VoucherService:
           1. An explicit ``customer_uuid`` (chosen from the autocomplete).
           2. An existing active customer whose name matches the free-text
              ``customer_name`` (case-insensitive exact) — reuse it.
-          3. Otherwise, auto-create a minimal customer from the name so the
-             master list stays complete and future vouchers can match it.
+          3. When ``auto_create`` is True (credit sales), create a minimal
+             customer from the name so the master list stays complete.
+             Non-credit labels like "Paytm (PAYTM)" or "POS Machine" are NOT
+             turned into fake customers.
 
-        Returns ``None`` only for a walk-in with no name at all.
+        Returns ``None`` only for a walk-in with no matching/credit customer.
         """
         if customer_uuid is not None:
             return self._resolve_customer(db, customer_uuid)
@@ -105,6 +109,9 @@ class VoucherService:
         existing = self.customer_repository.get_by_name(db, name)
         if existing is not None:
             return existing
+
+        if not auto_create:
+            return None
 
         # Auto-create a minimal customer. Its code is backfilled to
         # ``CUST{id:06d}`` the same way CustomerService.create does.
@@ -198,10 +205,15 @@ class VoucherService:
                 data.invoice_number,
             )
 
+        needs_customer_create = data.payment_mode == PaymentMode.CREDIT or (
+            data.payment_mode == PaymentMode.SPLIT
+            and (data.credit_amount or Decimal("0.00")) > Decimal("0.00")
+        )
         customer = self._link_or_create_customer(
             db,
             data.customer_uuid,
             data.customer_name,
+            auto_create=needs_customer_create,
         )
 
         # Resolve/create the vehicle under that customer so the voucher links

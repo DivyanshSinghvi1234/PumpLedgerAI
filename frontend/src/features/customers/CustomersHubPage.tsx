@@ -39,7 +39,7 @@ export default function CustomersHubPage() {
   return (
     <div className="space-y-4">
       <HubHeader
-        title="Credit"
+        title="Customers"
         dataTour="customers-tabs"
         action={
           canManage ? (

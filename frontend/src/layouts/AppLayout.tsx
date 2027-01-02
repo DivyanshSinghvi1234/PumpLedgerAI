@@ -227,7 +227,7 @@ export default function AppLayout() {
                 }
               >
                 <Users size={19} />
-                <span>Credit</span>
+                <span>Customers</span>
               </NavLink>
               <button
                 type="button"

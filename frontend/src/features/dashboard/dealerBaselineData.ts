@@ -143,7 +143,7 @@ export const DEALER_QUICK_ACTIONS: DealerNavAction[] = [
   { id: "qa-register", label: "Daily Register", to: "/dashboard/register", iconKey: "sales" },
   { id: "qa-slips", label: "Slips & OCR", to: "/dashboard/slips", iconKey: "purchase" },
   { id: "qa-inventory", label: "Tank & Tanker", to: "/dashboard/inventory", iconKey: "inventory" },
-  { id: "qa-customers", label: "Credit", to: "/dashboard/customers", iconKey: "customers" },
+  { id: "qa-customers", label: "Customers", to: "/dashboard/customers", iconKey: "customers" },
   { id: "qa-reports", label: "Reports & CA", to: "/dashboard/reports", iconKey: "reports" },
 ];
 

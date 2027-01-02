@@ -1,4 +1,4 @@
-import { MessageCircle, Phone } from "lucide-react";
+import { MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "./MoneyText";
 
@@ -11,6 +11,8 @@ export interface PartyCardProps {
   vehicles?: string[];
   onGiveCredit?: () => void;
   onReceivePayment?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
   whatsappHref?: string;
   onOpenDetail?: () => void;
   className?: string;
@@ -30,6 +32,8 @@ export function PartyCard({
   vehicles,
   onGiveCredit,
   onReceivePayment,
+  onEdit,
+  onDelete,
   whatsappHref,
   onOpenDetail,
   className,
@@ -50,19 +54,43 @@ export function PartyCard({
         className
       )}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          {onOpenDetail ? (
-            <button
-              type="button"
-              onClick={onOpenDetail}
-              className="w-full max-w-full text-left text-base sm:text-[17px] font-bold text-[#111827] hover:text-[#C2410C] truncate block cursor-pointer"
-            >
-              {name}
-            </button>
-          ) : (
-            <h3 className="text-base sm:text-[17px] font-bold text-[#111827] truncate">{name}</h3>
-          )}
+          <div className="flex items-center gap-1 min-w-0">
+            {onOpenDetail ? (
+              <button
+                type="button"
+                onClick={onOpenDetail}
+                className="min-w-0 flex-1 text-left text-base sm:text-[17px] font-bold text-[#111827] hover:text-[#C2410C] truncate block cursor-pointer"
+              >
+                {name}
+              </button>
+            ) : (
+              <h3 className="min-w-0 flex-1 text-base sm:text-[17px] font-bold text-[#111827] truncate">{name}</h3>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={`Edit ${name}`}
+                title="Edit customer"
+                className="shrink-0 p-1.5 rounded-lg text-[#4B5563] hover:text-[#C2410C] hover:bg-[#FFF7ED] cursor-pointer"
+              >
+                <Pencil size={14} aria-hidden="true" />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                aria-label={`Delete ${name}`}
+                title="Delete customer"
+                className="shrink-0 p-1.5 rounded-lg text-[#4B5563] hover:text-[#B91C1C] hover:bg-[#FEE2E2]/60 cursor-pointer"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[#4B5563]">
             {phone && (

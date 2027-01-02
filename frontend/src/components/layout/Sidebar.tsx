@@ -49,7 +49,7 @@ const MANAGER_OWNER_NAV_ITEMS: NavEntry[] = [
     icon: Camera,
   },
   {
-    title: "Credit",
+    title: "Customers",
     path: "/dashboard/customers",
     icon: Users,
     allowedRoles: ["ADMIN", "MANAGER"],

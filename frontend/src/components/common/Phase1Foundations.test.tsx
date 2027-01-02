@@ -128,7 +128,7 @@ describe("Phase 1 Foundations", () => {
     );
 
     expect(screen.getByText("Home")).toBeInTheDocument();
-    expect(screen.getByText("Credit")).toBeInTheDocument();
+    expect(screen.getByText("Customers")).toBeInTheDocument();
     expect(screen.getByText("Money")).toBeInTheDocument();
     expect(screen.queryByText("PumpLedger Tools")).not.toBeInTheDocument();
   });

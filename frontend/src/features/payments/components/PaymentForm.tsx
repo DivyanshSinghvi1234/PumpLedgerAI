@@ -12,6 +12,7 @@ import FormTextarea from "@/components/forms/FormTextarea";
 import FormDatePicker from "@/components/forms/FormDatePicker";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
 import customerService from "@/features/customers/services/customerService";
+import incomeService from "@/features/income/services/incomeService";
 import ledgerService from "@/features/ledger/services/ledgerService";
 import VehicleAutocomplete from "@/features/vehicles/components/VehicleAutocomplete";
 import { getTodayDateString } from "@/lib/utils";
@@ -51,6 +52,9 @@ const paymentSchema = z.object({
 
   // Optional previous pending due when creating a brand-new customer on the fly.
   opening_balance: z.coerce.number().min(0).optional(),
+
+  // Optional interest collected alongside principal payment (posted as Interest Income).
+  interest_amount: z.coerce.number().min(0).optional(),
 
   // Optional: scope FIFO allocation to one vehicle's vouchers.
   vehicle_uuid: z.string().optional(),
@@ -159,6 +163,7 @@ export default function PaymentForm({
   const [pendingSubmit, setPendingSubmit] = useState<PaymentFormData | null>(null);
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const openingBal = Number(watch("opening_balance") ?? 0) || 0;
+  const interestAmt = Number(watch("interest_amount") ?? 0) || 0;
   const isNewCustomer = !customerUuid && customerName.trim().length > 0;
   const effectiveBalance =
     customerBalance !== null ? customerBalance + openingBal : openingBal > 0 ? openingBal : null;
@@ -291,7 +296,7 @@ export default function PaymentForm({
       }
     }
     setPendingSubmit(null);
-    return onSubmit({
+    await onSubmit({
       customer_uuid: targetCustomerUuid,
       amount: data.amount,
       payment_mode: data.payment_mode,
@@ -304,6 +309,41 @@ export default function PaymentForm({
       vehicle_uuid: data.vehicle_uuid || null,
       vehicle_number: data.vehicle_number || null,
     });
+
+    if (data.interest_amount && data.interest_amount > 0) {
+      const interestMode =
+        data.payment_mode === "SPLIT"
+          ? data.bank_account_uuid
+            ? "BANK"
+            : "CASH"
+          : data.payment_mode === "CREDIT"
+            ? "CASH"
+            : data.payment_mode;
+      try {
+        await incomeService.createIncome({
+          kind: "INCOME",
+          income_date: data.payment_date,
+          amount: data.interest_amount,
+          category: "Interest Income",
+          description: `Interest received — ${data.customer_name || "Customer"}${data.reference_number ? ` (Ref: ${data.reference_number})` : ""}`,
+          payment_mode: interestMode,
+          bank_account_uuid:
+            interestMode !== "CASH" ? data.bank_account_uuid || null : null,
+        });
+        queryClient.invalidateQueries({ queryKey: ["incomes"] });
+        queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
+        queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
+        queryClient.invalidateQueries({ queryKey: ["daily-snapshot"] });
+        queryClient.invalidateQueries({ queryKey: ["report-pnl"] });
+        toast.success(`Recorded ${formatCurrency(data.interest_amount)} as Interest Income`);
+      } catch (err: any) {
+        toast.error(
+          `Payment saved, but interest income failed: ${
+            err?.response?.data?.detail || err?.message || "unknown error"
+          }. Add it manually in Money/Register.`
+        );
+      }
+    }
   }
 
 
@@ -398,14 +438,29 @@ export default function PaymentForm({
         <FormInput
           type="number"
           step="0.01"
-          label="Amount"
+          label="Amount (Principal)"
           required
           error={errors.amount?.message}
           {...register("amount")}
         />
-        {totalAmt > 0 && (
+        <FormInput
+          type="number"
+          step="0.01"
+          min={0}
+          label="Interest Collected (₹, optional)"
+          placeholder="e.g. 5000 (posted as Interest Income)"
+          error={errors.interest_amount?.message}
+          {...register("interest_amount")}
+        />
+        {(totalAmt > 0 || interestAmt > 0) && (
           <div className="col-span-1 sm:col-span-2 -mt-3 text-[11px] text-ink-muted italic">
-            {numberToIndianWords(totalAmt)}
+            {totalAmt > 0 ? numberToIndianWords(totalAmt) : ""}
+            {interestAmt > 0 && (
+              <span className="not-italic font-semibold text-emerald-700 dark:text-emerald-400">
+                {totalAmt > 0 ? " · " : ""}
+                + {formatCurrency(interestAmt)} Interest Income (Total collected: {formatCurrency(totalAmt + interestAmt)})
+              </span>
+            )}
           </div>
         )}
 
@@ -563,7 +618,9 @@ export default function PaymentForm({
             ? "This will create the new customer account first, then record the payment against it."
             : (pendingSubmit?.opening_balance ?? 0) > 0
               ? `This will add ${formatCurrency(pendingSubmit?.opening_balance ?? 0)} backlog to the customer ledger first, then record the payment.`
-              : "Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
+              : (pendingSubmit?.interest_amount ?? 0) > 0
+                ? `${formatCurrency(pendingSubmit?.interest_amount ?? 0)} interest will be recorded separately as Interest Income so the customer balance stays exact (total collected: ${formatCurrency((pendingSubmit?.amount ?? 0) + (pendingSubmit?.interest_amount ?? 0))}).`
+                : "Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
         }
         tone={
           pendingSubmit &&
