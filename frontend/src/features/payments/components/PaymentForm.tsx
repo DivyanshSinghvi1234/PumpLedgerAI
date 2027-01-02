@@ -118,13 +118,17 @@ interface Props {
   onSubmit(
     data: CreatePaymentRequest
   ): void | Promise<void>;
+
+  onSaved?(): void;
 }
 
 export default function PaymentForm({
+  customerOptions,
   defaultValues,
   loading = false,
   onCancel,
   onSubmit,
+  onSaved,
 }: Props) {
 
   const {
@@ -319,13 +323,17 @@ export default function PaymentForm({
           : data.payment_mode === "CREDIT"
             ? "CASH"
             : data.payment_mode;
+      const resolvedName =
+        data.customer_name?.trim() ||
+        customerOptions.find((o) => o.value === targetCustomerUuid)?.label ||
+        "Customer";
       try {
         await incomeService.createIncome({
           kind: "INCOME",
           income_date: data.payment_date,
           amount: data.interest_amount,
           category: "Interest Income",
-          description: `Interest received — ${data.customer_name || "Customer"}${data.reference_number ? ` (Ref: ${data.reference_number})` : ""}`,
+          description: `Interest received — ${resolvedName}${data.reference_number ? ` (Ref: ${data.reference_number})` : ""}`,
           payment_mode: interestMode,
           bank_account_uuid:
             interestMode !== "CASH" ? data.bank_account_uuid || null : null,
@@ -344,8 +352,10 @@ export default function PaymentForm({
             err?.response?.data?.detail || err?.message || "unknown error"
           }. Add it manually in Money/Register.`
         );
+        return;
       }
     }
+    onSaved?.();
   }
 
 

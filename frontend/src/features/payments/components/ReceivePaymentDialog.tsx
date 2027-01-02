@@ -72,13 +72,13 @@ export default function ReceivePaymentDialog({
       }
       try {
         await createMutation.mutateAsync(data);
-        onOpenChange(false);
       } catch (err: any) {
         toast.error(
           `Old payment was removed, but saving the updated payment failed: ${
             err?.response?.data?.detail || err?.message || "unknown error"
           }. Please re-enter it.`
         );
+        throw err;
       } finally {
         setReplacing(false);
       }
@@ -86,7 +86,6 @@ export default function ReceivePaymentDialog({
     }
 
     await createMutation.mutateAsync(data);
-    onOpenChange(false);
   }
 
   useEffect(() => {
@@ -115,6 +114,7 @@ export default function ReceivePaymentDialog({
         defaultValues={formDefaults}
         onCancel={() => onOpenChange(false)}
         onSubmit={handleSubmit}
+        onSaved={() => onOpenChange(false)}
       />
     </ResponsiveSheet>
   );
