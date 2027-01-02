@@ -484,6 +484,8 @@ export default function RegisterPage() {
   });
   const debitAdjustments = dailyAdjustments.filter((a) => a.entry_type === "DEBIT_ADJUSTMENT");
   const creditAdjustments = dailyAdjustments.filter((a) => a.entry_type === "CREDIT_ADJUSTMENT");
+  const debitAdjustmentsTotal = debitAdjustments.reduce((s, a) => s + Number(a.amount ?? 0), 0);
+  const creditAdjustmentsTotal = creditAdjustments.reduce((s, a) => s + Number(a.amount ?? 0), 0);
 
   const { data: incomesData } = useQuery({
     queryKey: ["incomes", date],
@@ -1956,7 +1958,8 @@ export default function RegisterPage() {
   };
   const totalNonUpiVouchers = nonUpiVouchers.reduce((sum, item) => sum + item.amount, 0);
   const totalAutoUpiAmount = autoUpiRows.reduce((sum, item) => sum + item.amount, 0);
-  const totalVouchersAndUpi = totalNonUpiVouchers + totalAutoUpiAmount + totalPosBankAmount;
+  const totalVouchersAndUpi =
+    totalNonUpiVouchers + totalAutoUpiAmount + totalPosBankAmount + debitAdjustmentsTotal;
 
   // Link cash deposits recorded in Cash & Bank for this business date.
   const bankDepositsForDate = (bankTransactions ?? [])
@@ -3714,8 +3717,8 @@ export default function RegisterPage() {
                                         setUpiSheetOpen(true);
                                       }}
                                       className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${row.kind === "POS_SUMMARY"
-                                          ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
-                                          : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
+                                        ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
+                                        : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
                                         }`}
                                       title={row.kind === "POS_SUMMARY" ? "Add / Edit POS / Direct Bank amount & qty" : "Add / Edit UPI amount & qty"}
                                     >
@@ -3804,8 +3807,11 @@ export default function RegisterPage() {
                           {/* Non-cash Debit Adjustments from Customer Ledger (LEFT side, does not change Cash) */}
                           {debitAdjustments.length > 0 && (
                             <div className="pt-1 border-t border-dashed border-[#A33A32]/25 space-y-0.5">
-                              <div className="text-[9px] font-sans font-bold uppercase tracking-wider text-amber-800 px-1">
-                                Ledger Debit Adjustments (Non-cash)
+                              <div className="flex items-center justify-between gap-2 text-[9px] font-sans font-bold uppercase tracking-wider text-amber-800 px-1">
+                                <span>Ledger Debit Adjustments (incl. in Credit)</span>
+                                <span className="font-mono tabular-nums text-[10px]">
+                                  {formatLedgerAmount(debitAdjustmentsTotal)}
+                                </span>
                               </div>
                               {debitAdjustments.map((adj) => (
                                 <div
@@ -4193,7 +4199,9 @@ export default function RegisterPage() {
                             </span>
                           </div>
                           <div className="grid grid-cols-[1fr_auto] items-center gap-1 h-6 sm:h-[20px]">
-                            <span className="text-[#103F91] truncate">Slips &amp; Credit{totalAutoUpiAmount > 0 ? " (incl. UPI)" : ""}:</span>
+                            <span className="text-[#103F91] truncate">
+                              Slips &amp; Credit{totalAutoUpiAmount > 0 ? " (incl. UPI)" : ""}{debitAdjustmentsTotal > 0 ? " + Dr" : ""}:
+                            </span>
                             <span className="pl-handwritten-strong font-bold text-neutral-800 text-[13px] text-right">
                               {Math.round(totalVouchersAndUpi).toLocaleString("en-IN")}
                             </span>
@@ -4783,8 +4791,11 @@ export default function RegisterPage() {
                           {/* Non-cash Credit Adjustments from Customer Ledger (RIGHT side, does not change Cash) */}
                           {creditAdjustments.length > 0 && (
                             <div className="pt-1 border-t border-dashed border-[#A33A32]/25 space-y-0.5">
-                              <div className="flex items-center min-h-[22px] sm:h-[18px] text-[10px] font-sans font-bold uppercase tracking-wide text-emerald-800">
-                                <span className="flex-1">Ledger Credit Adjustments (Non-cash)</span>
+                              <div className="flex items-center justify-between gap-2 min-h-[22px] sm:h-[18px] text-[10px] font-sans font-bold uppercase tracking-wide text-emerald-800">
+                                <span className="flex-1 truncate">Ledger Credit Adjustments (Non-cash)</span>
+                                <span className="font-mono tabular-nums pr-1 shrink-0">
+                                  {formatLedgerAmount(creditAdjustmentsTotal)}
+                                </span>
                               </div>
                               {creditAdjustments.map((adj) => (
                                 <div key={adj.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px] text-emerald-900">
@@ -4884,28 +4895,28 @@ export default function RegisterPage() {
                             </Link>
                             {!isOperator && (
                               <>
-                              <button
-                                type="button"
-                                disabled={!liquidSummary}
-                                onClick={() => {
-                                  adjustCashMutation.reset();
-                                  setEditCashAmount(String(cashAvailableForRegister));
-                                  setEditCashReason("");
-                                  setEditCashOpen(true);
-                                }}
-                                className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-40"
-                                title="Edit cash balance for this date"
-                              >
-                                <Pencil size={9} /> Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setCashBreakdownOpen(true)}
-                                className="no-print inline-flex items-center rounded border border-neutral-400/50 bg-white px-1.5 py-0.2 text-[10px] font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-                                title="See exact formula and any entries added after last adjustment"
-                              >
-                                Why?
-                              </button>
+                                <button
+                                  type="button"
+                                  disabled={!liquidSummary}
+                                  onClick={() => {
+                                    adjustCashMutation.reset();
+                                    setEditCashAmount(String(cashAvailableForRegister));
+                                    setEditCashReason("");
+                                    setEditCashOpen(true);
+                                  }}
+                                  className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-40"
+                                  title="Edit cash balance for this date"
+                                >
+                                  <Pencil size={9} /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCashBreakdownOpen(true)}
+                                  className="no-print inline-flex items-center rounded border border-neutral-400/50 bg-white px-1.5 py-0.2 text-[10px] font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                                  title="See exact formula and any entries added after last adjustment"
+                                >
+                                  Why?
+                                </button>
                               </>
                             )}
                             {totalCashCounted > 0 && (
@@ -6373,9 +6384,8 @@ export default function RegisterPage() {
                       <div key={String(label)} className="flex items-center justify-between py-2">
                         <span className="text-ink-muted">{label}</span>
                         <span
-                          className={`font-mono font-semibold tabular-nums ${
-                            sign === "−" ? "text-rose-700" : sign === "+" ? "text-emerald-700" : "text-ink"
-                          }`}
+                          className={`font-mono font-semibold tabular-nums ${sign === "−" ? "text-rose-700" : sign === "+" ? "text-emerald-700" : "text-ink"
+                            }`}
                         >
                           {sign && num !== 0 ? `${sign} ` : ""}₹{Math.abs(num).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                         </span>
