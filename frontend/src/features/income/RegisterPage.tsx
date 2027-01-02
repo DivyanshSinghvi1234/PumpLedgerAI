@@ -3717,8 +3717,8 @@ export default function RegisterPage() {
                                         setUpiSheetOpen(true);
                                       }}
                                       className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${row.kind === "POS_SUMMARY"
-                                        ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
-                                        : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
+                                          ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
+                                          : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
                                         }`}
                                       title={row.kind === "POS_SUMMARY" ? "Add / Edit POS / Direct Bank amount & qty" : "Add / Edit UPI amount & qty"}
                                     >
@@ -4895,28 +4895,28 @@ export default function RegisterPage() {
                             </Link>
                             {!isOperator && (
                               <>
-                                <button
-                                  type="button"
-                                  disabled={!liquidSummary}
-                                  onClick={() => {
-                                    adjustCashMutation.reset();
-                                    setEditCashAmount(String(cashAvailableForRegister));
-                                    setEditCashReason("");
-                                    setEditCashOpen(true);
-                                  }}
-                                  className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-40"
-                                  title="Edit cash balance for this date"
-                                >
-                                  <Pencil size={9} /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setCashBreakdownOpen(true)}
-                                  className="no-print inline-flex items-center rounded border border-neutral-400/50 bg-white px-1.5 py-0.2 text-[10px] font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
-                                  title="See exact formula and any entries added after last adjustment"
-                                >
-                                  Why?
-                                </button>
+                              <button
+                                type="button"
+                                disabled={!liquidSummary}
+                                onClick={() => {
+                                  adjustCashMutation.reset();
+                                  setEditCashAmount(String(cashAvailableForRegister));
+                                  setEditCashReason("");
+                                  setEditCashOpen(true);
+                                }}
+                                className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer disabled:opacity-40"
+                                title="Edit cash balance for this date"
+                              >
+                                <Pencil size={9} /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCashBreakdownOpen(true)}
+                                className="no-print inline-flex items-center rounded border border-neutral-400/50 bg-white px-1.5 py-0.2 text-[10px] font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                                title="See exact formula and any entries added after last adjustment"
+                              >
+                                Why?
+                              </button>
                               </>
                             )}
                             {totalCashCounted > 0 && (
@@ -6384,8 +6384,9 @@ export default function RegisterPage() {
                       <div key={String(label)} className="flex items-center justify-between py-2">
                         <span className="text-ink-muted">{label}</span>
                         <span
-                          className={`font-mono font-semibold tabular-nums ${sign === "−" ? "text-rose-700" : sign === "+" ? "text-emerald-700" : "text-ink"
-                            }`}
+                          className={`font-mono font-semibold tabular-nums ${
+                            sign === "−" ? "text-rose-700" : sign === "+" ? "text-emerald-700" : "text-ink"
+                          }`}
                         >
                           {sign && num !== 0 ? `${sign} ` : ""}₹{Math.abs(num).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                         </span>
