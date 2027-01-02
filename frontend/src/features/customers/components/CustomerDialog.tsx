@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 
 import {
   Dialog,
@@ -27,6 +29,7 @@ export default function CustomerDialog({
   onOpenChange,
   customer,
 }: Props) {
+  const navigate = useNavigate();
   const createMutation = useCreateCustomer();
   const updateMutation = useUpdateCustomer();
 
@@ -68,11 +71,25 @@ export default function CustomerDialog({
       onOpenChange={onOpenChange}
     >
       <DialogContent className="max-w-3xl bg-card p-6 shadow-xl">
-        <DialogTitle className="mb-6 text-xl font-semibold">
-          {customer
-            ? "Edit Customer"
-            : "New Customer"}
-        </DialogTitle>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 pr-8">
+          <DialogTitle className="text-xl font-semibold">
+            {customer
+              ? "Edit Customer"
+              : "New Customer"}
+          </DialogTitle>
+          {customer && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenChange(false);
+                navigate(`/dashboard/customers/${customer.uuid}/ledger`);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#C2410C] hover:bg-[#FFF7ED] cursor-pointer"
+            >
+              View Slips &amp; Ledger <ArrowRight size={13} />
+            </button>
+          )}
+        </div>
 
         <CustomerForm
           loading={loading}

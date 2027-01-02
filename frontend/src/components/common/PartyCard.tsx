@@ -1,4 +1,4 @@
-import { MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
+import { ChevronRight, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MoneyText } from "./MoneyText";
 
@@ -61,9 +61,11 @@ export function PartyCard({
               <button
                 type="button"
                 onClick={onOpenDetail}
-                className="min-w-0 flex-1 text-left text-base sm:text-[17px] font-bold text-[#111827] hover:text-[#C2410C] truncate block cursor-pointer"
+                title="View slips, payments & ledger"
+                className="min-w-0 flex-1 text-left text-base sm:text-[17px] font-bold text-[#111827] hover:text-[#C2410C] inline-flex items-center gap-0.5 cursor-pointer"
               >
-                {name}
+                <span className="truncate">{name}</span>
+                <ChevronRight size={15} className="shrink-0 text-[#9CA3AF]" aria-hidden="true" />
               </button>
             ) : (
               <h3 className="min-w-0 flex-1 text-base sm:text-[17px] font-bold text-[#111827] truncate">{name}</h3>

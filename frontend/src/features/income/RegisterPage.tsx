@@ -1799,6 +1799,13 @@ export default function RegisterPage() {
       };
     });
 
+  const extractInterestCustomer = (item: { category?: string | null; description?: string | null }): string | null => {
+    if ((item.category || "").toLowerCase() !== "interest income") return null;
+    const desc = (item.description || "").trim();
+    const match = desc.match(/^Interest received\s+[—-]\s+(.+?)(?:\s+\(Ref:.*\))?$/i);
+    return match ? match[1].trim().toLowerCase() : null;
+  };
+
   const realCashOtherIncomes = rawIncomesChrono
     .filter(
       (item) =>
@@ -1809,20 +1816,59 @@ export default function RegisterPage() {
     .map((item) => ({
       uuid: item.uuid,
       customer_name: `${item.description} [CASH]`,
+      interestFor: extractInterestCustomer(item),
       amount: Number(item.amount ?? 0),
     }));
+
+  const matchedCashInterestUuids = new Set<string>();
+  const cashInterestByPaymentUuid = new Map<string, typeof realCashOtherIncomes>();
+  for (const p of cashPaymentsForDate) {
+    const key = p.customer_name.trim().toLowerCase();
+    const matches = realCashOtherIncomes.filter(
+      (inc) => inc.interestFor === key && !matchedCashInterestUuids.has(inc.uuid)
+    );
+    if (matches.length > 0) {
+      matches.forEach((m) => matchedCashInterestUuids.add(m.uuid));
+      cashInterestByPaymentUuid.set(p.uuid, matches);
+    }
+  }
+  const unpairedCashOtherIncomes = realCashOtherIncomes.filter(
+    (inc) => !matchedCashInterestUuids.has(inc.uuid)
+  );
 
   const realUpiOtherIncomes = rawIncomesChrono
     .filter((item) => item.kind === "INCOME" && item.payment_mode === "UPI")
     .map((item) => ({
       uuid: item.uuid,
       kind: "UPI_INCOME" as const,
-      typeLabel: "UPI+",
+      typeLabel: extractInterestCustomer(item) ? "Int" : "UPI+",
       quantity_liters: 0,
-      customer_name: `${item.description} [UPI]`,
+      interestFor: extractInterestCustomer(item),
+      customer_name: extractInterestCustomer(item)
+        ? `${item.description.replace(/^Interest received\s+[—-]\s+/i, "")} — Interest [UPI]`
+        : `${item.description} [UPI]`,
       amount: Number(item.amount ?? 0),
       isLoan: false,
     }));
+
+  const matchedUpiInterestUuids = new Set<string>();
+  const interleavedUpiPaymentRows: (
+    | (typeof upiPaymentsForDate)[number]
+    | (typeof realUpiOtherIncomes)[number]
+  )[] = [];
+  for (const p of upiPaymentsForDate) {
+    interleavedUpiPaymentRows.push(p);
+    const rawCust = p.customer_name.replace(/^Jama:\s*/i, "").replace(/\s*\[.*\]$/, "").trim().toLowerCase();
+    for (const inc of realUpiOtherIncomes) {
+      if (inc.interestFor === rawCust && !matchedUpiInterestUuids.has(inc.uuid)) {
+        matchedUpiInterestUuids.add(inc.uuid);
+        interleavedUpiPaymentRows.push(inc);
+      }
+    }
+  }
+  const unpairedUpiOtherIncomes = realUpiOtherIncomes.filter(
+    (inc) => !matchedUpiInterestUuids.has(inc.uuid)
+  );
 
   const totalExpensesAmount = realExpenses.reduce((s, e) => s + e.amount, 0);
 
@@ -1915,8 +1961,8 @@ export default function RegisterPage() {
     ...realExpenses,
     ...autoUpiRows,
     posSummaryRow,
-    ...realUpiOtherIncomes,
-    ...upiPaymentsForDate,
+    ...unpairedUpiOtherIncomes,
+    ...interleavedUpiPaymentRows,
     ...bankDepositsForDate,
   ];
   const visibleLeftRows = [
@@ -1941,8 +1987,8 @@ export default function RegisterPage() {
     },
     ...autoUpiRows,
     posSummaryRow,
-    ...realUpiOtherIncomes,
-    ...upiPaymentsForDate,
+    ...unpairedUpiOtherIncomes,
+    ...interleavedUpiPaymentRows,
     ...(realExpenses.length > 0
       ? [
         {
@@ -3666,7 +3712,7 @@ export default function RegisterPage() {
                             ) : row.kind === "UPI_INCOME" ? (
                               <div key={`upii-${row.uuid}`} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-semibold text-emerald-700">
-                                  Inc
+                                  {row.typeLabel === "Int" ? "Int" : "Inc"}
                                 </div>
                                 <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[11px] text-neutral-500">
                                   UPI
@@ -4622,7 +4668,7 @@ export default function RegisterPage() {
                                 </span>
                               </div>
                             ))}
-                          {realCashOtherIncomes.map((row) => (
+                          {unpairedCashOtherIncomes.map((row) => (
                             <div key={row.uuid} className="group flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
                               <span className="truncate flex-1 pr-2">
                                 {row.customer_name}
@@ -4648,14 +4694,39 @@ export default function RegisterPage() {
                               <span className="font-mono pr-1">{formatLedgerAmount(totalCashPayments)}</span>
                             </div>
                           )}
-                          {cashPaymentsForDate.map((p) => (
-                            <div key={p.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
-                              <span className="truncate flex-1 pr-2">Jama: {p.customer_name} [CASH]</span>
-                              <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
-                                {formatLedgerAmount(p.amount)}
-                              </span>
-                            </div>
-                          ))}
+                          {cashPaymentsForDate.map((p) => {
+                            const interestRows = cashInterestByPaymentUuid.get(p.uuid) ?? [];
+                            return (
+                              <div key={p.uuid}>
+                                <div className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px]">
+                                  <span className="truncate flex-1 pr-2">Jama: {p.customer_name} [CASH]</span>
+                                  <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                                    {formatLedgerAmount(p.amount)}
+                                  </span>
+                                </div>
+                                {interestRows.map((inc) => (
+                                  <div key={inc.uuid} className="group flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px] text-emerald-900">
+                                    <span className="truncate flex-1 pl-3 pr-2">
+                                      ↳ {p.customer_name} — Interest [CASH]
+                                      {!isLocked && (
+                                        <button
+                                          type="button"
+                                          onClick={() => deleteIncomeMutation.mutate(inc.uuid)}
+                                          className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-rose-600 ml-1 no-print cursor-pointer"
+                                          title="Delete interest income"
+                                        >
+                                          <Trash2 size={12} className="inline" />
+                                        </button>
+                                      )}
+                                    </span>
+                                    <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                                      {formatLedgerAmount(inc.amount)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
 
                           {/* Inline Right-Page Cash Income / Money Lended Entry */}
                           {!isLocked && (

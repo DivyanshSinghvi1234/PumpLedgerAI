@@ -175,7 +175,7 @@ export default function CustomerLedgerPage() {
           <div className="flex items-center gap-2 min-w-0">
             <Link
               to="/dashboard/customers"
-              aria-label="Back to Credit"
+              aria-label="Back to Customers"
               className="h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-[10px] border border-[#D1D5DB] bg-white text-[#111827] hover:bg-[#F5F6F8]"
             >
               <ArrowLeft size={18} />
