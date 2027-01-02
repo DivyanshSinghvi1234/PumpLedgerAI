@@ -12,6 +12,7 @@ import FormTextarea from "@/components/forms/FormTextarea";
 import FormDatePicker from "@/components/forms/FormDatePicker";
 import CustomerAutocomplete from "@/features/customers/components/CustomerAutocomplete";
 import customerService from "@/features/customers/services/customerService";
+import ledgerService from "@/features/ledger/services/ledgerService";
 import VehicleAutocomplete from "@/features/vehicles/components/VehicleAutocomplete";
 import { getTodayDateString } from "@/lib/utils";
 import { numberToIndianWords } from "@/lib/formatters";
@@ -159,6 +160,8 @@ export default function PaymentForm({
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   const openingBal = Number(watch("opening_balance") ?? 0) || 0;
   const isNewCustomer = !customerUuid && customerName.trim().length > 0;
+  const effectiveBalance =
+    customerBalance !== null ? customerBalance + openingBal : openingBal > 0 ? openingBal : null;
 
   // Fetch customer's live outstanding balance for Overpayment warning
   useEffect(() => {
@@ -263,6 +266,29 @@ export default function PaymentForm({
       } finally {
         setCreatingCustomer(false);
       }
+    } else if (data.opening_balance && data.opening_balance > 0) {
+      // Existing customer: record pre-existing backlog / direct credit before applying payment.
+      setCreatingCustomer(true);
+      try {
+        await ledgerService.createAdjustment(targetCustomerUuid, {
+          entry_type: "DEBIT_ADJUSTMENT",
+          amount: data.opening_balance,
+          entry_date: data.payment_date,
+          remarks: "Previous backlog / opening due added with payment",
+        });
+        queryClient.invalidateQueries({ queryKey: ["customers"] });
+        queryClient.invalidateQueries({ queryKey: ["customer-ledger", targetCustomerUuid] });
+        toast.success(`Added ${formatCurrency(data.opening_balance)} backlog to ${data.customer_name || "customer"}`);
+      } catch (err: any) {
+        toast.error(
+          err?.response?.data?.detail ||
+            err?.message ||
+            "Could not record previous backlog."
+        );
+        return;
+      } finally {
+        setCreatingCustomer(false);
+      }
     }
     setPendingSubmit(null);
     return onSubmit({
@@ -311,22 +337,34 @@ export default function PaymentForm({
           />
         </div>
 
-        {isNewCustomer && (
+        {(isNewCustomer || Boolean(customerUuid)) && (
           <div className="col-span-1 sm:col-span-2 rounded-lg border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/20 p-3 space-y-1.5">
             <FormInput
-              label="Previous Pending Due / Opening Balance (₹, optional)"
+              label={
+                isNewCustomer
+                  ? "Previous Pending Due / Opening Balance (₹, optional)"
+                  : `Add Previous Backlog / Direct Credit (₹, optional${customerBalance !== null ? ` · Current due: ${formatCurrency(customerBalance)}` : ""})`
+              }
               type="number"
               inputMode="decimal"
               min={0}
               step="0.01"
-              placeholder="e.g. 15000 owed before start date (leave 0 if none)"
+              placeholder={
+                isNewCustomer
+                  ? "e.g. 15000 owed before start date (leave 0 if none)"
+                  : "e.g. 10000 old pending due not yet entered (leave 0 if none)"
+              }
               error={errors.opening_balance?.message}
               {...register("opening_balance")}
             />
             <p className="text-[11px] text-amber-800 dark:text-amber-300">
-              {openingBal > 0 && totalAmt > 0
-                ? `Will create "${customerName.trim()}" with ${formatCurrency(openingBal)} due − ${formatCurrency(totalAmt)} paid = ${formatCurrency(Math.max(0, openingBal - totalAmt))} remaining${openingBal - totalAmt < 0 ? ` (${formatCurrency(totalAmt - openingBal)} advance)` : ""}.`
-                : `Will auto-create "${customerName.trim()}" on save. Enter their old pending balance if they owed money before this date.`}
+              {isNewCustomer
+                ? openingBal > 0 && totalAmt > 0
+                  ? `Will create "${customerName.trim()}" with ${formatCurrency(openingBal)} due − ${formatCurrency(totalAmt)} paid = ${formatCurrency(Math.max(0, openingBal - totalAmt))} remaining${openingBal - totalAmt < 0 ? ` (${formatCurrency(totalAmt - openingBal)} advance)` : ""}.`
+                  : `Will auto-create "${customerName.trim()}" on save. Enter their old pending balance if they owed money before this date.`
+                : openingBal > 0 && totalAmt > 0
+                  ? `Will add ${formatCurrency(openingBal)} backlog to "${customerName.trim()}" (new total due: ${formatCurrency((customerBalance ?? 0) + openingBal)}) − ${formatCurrency(totalAmt)} paid = ${formatCurrency(Math.max(0, (customerBalance ?? 0) + openingBal - totalAmt))} remaining${(customerBalance ?? 0) + openingBal - totalAmt < 0 ? ` (${formatCurrency(totalAmt - (customerBalance ?? 0) - openingBal)} advance)` : ""}.`
+                  : "If this customer has an old pending balance not entered yet, type it here so it gets added before this payment (overdue stays ₹0 if paid in full)."}
             </p>
           </div>
         )}
@@ -371,12 +409,12 @@ export default function PaymentForm({
           </div>
         )}
 
-        {customerBalance !== null && totalAmt > customerBalance && (
+        {effectiveBalance !== null && totalAmt > effectiveBalance && (
           <div className="col-span-1 sm:col-span-2">
             <StatusBanner
               tone="warning"
-              title={`${formatCurrency(totalAmt - customerBalance)} will stay as advance credit. Confirm?`}
-              description={`Customer due is ${formatCurrency(customerBalance)} — extra amount will be recorded as unallocated advance.`}
+              title={`${formatCurrency(totalAmt - effectiveBalance)} will stay as advance credit. Confirm?`}
+              description={`Customer due${openingBal > 0 ? " (including backlog)" : ""} is ${formatCurrency(effectiveBalance)} — extra amount will be recorded as unallocated advance.`}
             />
           </div>
         )}
@@ -384,8 +422,8 @@ export default function PaymentForm({
         {customerUuid && totalAmt > 0 && (
           <div className="col-span-1 sm:col-span-2">
             <StatusBanner
-              tone={customerBalance !== null && totalAmt > customerBalance ? "warning" : "good"}
-              title={buildPaymentConfirmSummary(customerName, totalAmt, paymentMode, customerBalance)}
+              tone={effectiveBalance !== null && totalAmt > effectiveBalance ? "warning" : "good"}
+              title={buildPaymentConfirmSummary(customerName, totalAmt, paymentMode, effectiveBalance)}
               description="Older unpaid bills will be settled automatically in FIFO order."
             />
           </div>
@@ -510,19 +548,27 @@ export default function PaymentForm({
               pendingSubmit.customer_name || customerName,
               pendingSubmit.amount,
               pendingSubmit.payment_mode,
-              isNewCustomer ? (pendingSubmit.opening_balance ?? 0) : customerBalance
+              isNewCustomer
+                ? (pendingSubmit.opening_balance ?? 0)
+                : customerBalance !== null
+                  ? customerBalance + (pendingSubmit.opening_balance ?? 0)
+                  : (pendingSubmit.opening_balance ?? 0) > 0
+                    ? (pendingSubmit.opening_balance ?? 0)
+                    : null
             )
             : ""
         }
         consequenceNote={
           isNewCustomer
             ? "This will create the new customer account first, then record the payment against it."
-            : "Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
+            : (pendingSubmit?.opening_balance ?? 0) > 0
+              ? `This will add ${formatCurrency(pendingSubmit?.opening_balance ?? 0)} backlog to the customer ledger first, then record the payment.`
+              : "Older credit bills will settle via FIFO. Any wrong entry can be reversed from the Payments list."
         }
         tone={
           pendingSubmit &&
-          (isNewCustomer ? (pendingSubmit.opening_balance ?? 0) : customerBalance) !== null &&
-          pendingSubmit.amount > ((isNewCustomer ? (pendingSubmit.opening_balance ?? 0) : customerBalance) ?? 0)
+          effectiveBalance !== null &&
+          pendingSubmit.amount > effectiveBalance
             ? "warning"
             : "good"
         }
