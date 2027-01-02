@@ -48,6 +48,7 @@ export default function PaymentListPage({
   const [page, setPage] = useState(1);
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<Payment | undefined>();
   const [bulkOpen, setBulkOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<Payment>();
@@ -90,6 +91,11 @@ export default function PaymentListPage({
       })),
     [customerData]
   );
+
+  function handleEdit(payment: Payment) {
+    setEditingPayment(payment);
+    setDialogOpen(true);
+  }
 
   function handleDelete(payment: Payment) {
     setSelectedPayment(payment);
@@ -221,6 +227,7 @@ export default function PaymentListPage({
         <PaymentTable
           payments={rows}
           canManage={canManage}
+          onEdit={handleEdit}
           onDelete={handleDelete}
         />
       )}
@@ -346,7 +353,11 @@ export default function PaymentListPage({
         <>
           <ReceivePaymentDialog
             open={dialogOpen}
-            onOpenChange={setDialogOpen}
+            onOpenChange={(isOpen) => {
+              setDialogOpen(isOpen);
+              if (!isOpen) setEditingPayment(undefined);
+            }}
+            editPayment={editingPayment}
             customerOptions={customerOptions}
           />
 

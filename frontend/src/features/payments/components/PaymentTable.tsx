@@ -7,12 +7,14 @@ import type { Payment } from "../types/payment";
 interface Props {
   payments: Payment[];
   canManage?: boolean;
+  onEdit?(payment: Payment): void;
   onDelete(payment: Payment): void;
 }
 
 export default function PaymentTable({
   payments,
   canManage = true,
+  onEdit,
   onDelete,
 }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -65,13 +67,24 @@ export default function PaymentTable({
                     Ref: <strong className="text-[#111827]">{payment.reference_number ?? "—"}</strong>
                   </span>
                   {canManage && (
-                    <button
-                      type="button"
-                      onClick={() => onDelete(payment)}
-                      className="rounded-xl border border-[#D1D5DB] bg-white px-3 min-h-[44px] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
-                    >
-                      Delete
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {onEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(payment)}
+                          className="rounded-xl border border-[#D1D5DB] bg-white px-3 min-h-[44px] text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDelete(payment)}
+                        className="rounded-xl border border-[#D1D5DB] bg-white px-3 min-h-[44px] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -123,14 +136,25 @@ export default function PaymentTable({
                 </td>
 
                 {canManage && (
-                  <td className="px-4 py-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => onDelete(payment)}
-                      className="rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
-                    >
-                      Delete
-                    </button>
+                  <td className="px-4 py-3 text-center whitespace-nowrap">
+                    <div className="inline-flex items-center gap-2">
+                      {onEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(payment)}
+                          className="rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDelete(payment)}
+                        className="rounded-lg border border-[#D1D5DB] bg-white px-3 py-1.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/40 cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 )}
               </tr>

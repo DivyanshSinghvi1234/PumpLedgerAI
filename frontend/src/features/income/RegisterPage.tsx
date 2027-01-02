@@ -752,12 +752,17 @@ export default function RegisterPage() {
       };
       const o = Number(field === "opening" ? sanitizedValue : cur.opening) || 0;
 
-      if (field === "opening" || field === "closing") {
-        const cStr = field === "closing" ? sanitizedValue : cur.closing;
-        if (cStr !== "" && !Number.isNaN(Number(cStr))) {
-          const c = Number(cStr);
-          nextItem.net = fmtTrim(c - o);
-        } else if (field === "closing" && sanitizedValue === "") {
+      if (field === "opening") {
+        // Keep Net L unchanged when correcting Opening — shift Closing by the same delta.
+        if (cur.net !== "" && !Number.isNaN(Number(cur.net))) {
+          nextItem.closing = fmtTrim(o + Number(cur.net));
+        } else if (cur.closing !== "" && !Number.isNaN(Number(cur.closing))) {
+          nextItem.net = fmtTrim(Number(cur.closing) - o);
+        }
+      } else if (field === "closing") {
+        if (sanitizedValue !== "" && !Number.isNaN(Number(sanitizedValue))) {
+          nextItem.net = fmtTrim(Number(sanitizedValue) - o);
+        } else {
           nextItem.net = "";
         }
       } else if (field === "net") {
@@ -1977,8 +1982,10 @@ export default function RegisterPage() {
       const dKey = dispName.toUpperCase().replace(/[^A-Z0-9]/g, "");
       const seq = sardarJiOrder[dKey];
       if (seq) {
-        const ai = seq.indexOf(aName.toUpperCase().replace(/\s+/g, ""));
-        const bi = seq.indexOf(bName.toUpperCase().replace(/\s+/g, ""));
+        const normNoz = (n: string) =>
+          n.toUpperCase().replace(/\s+/g, "").replace(/^(N|A|B)(\d)\2+$/, "$1$2");
+        const ai = seq.indexOf(normNoz(aName));
+        const bi = seq.indexOf(normNoz(bName));
         if (ai !== -1 && bi !== -1) return ai - bi;
         if (ai !== -1) return -1;
         if (bi !== -1) return 1;
@@ -2077,14 +2084,23 @@ export default function RegisterPage() {
         };
         const yStr = String(n.yesterday_closing);
         const cStr = cur.closing;
+        const netStr = cur.net;
+        // Keep Net L unchanged when syncing Opening — shift Closing accordingly.
+        const nextClosing =
+          netStr !== "" && !Number.isNaN(Number(netStr))
+            ? fmtTrim(n.yesterday_closing + Number(netStr))
+            : cStr;
         const nextNet =
-          cStr !== "" && !Number.isNaN(Number(cStr))
-            ? fmtTrim(Number(cStr) - n.yesterday_closing)
-            : cur.net;
+          netStr !== "" && !Number.isNaN(Number(netStr))
+            ? netStr
+            : cStr !== "" && !Number.isNaN(Number(cStr))
+              ? fmtTrim(Number(cStr) - n.yesterday_closing)
+              : cur.net;
         next[n.nozzle_uuid] = {
           ...cur,
           opening: yStr,
           openingEdited: false,
+          closing: nextClosing,
           net: nextNet,
         };
       }
