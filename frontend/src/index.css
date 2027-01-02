@@ -405,7 +405,7 @@ input[type="number"] {
 /* Selection color */
 ::selection {
   background: rgba(245, 158, 11, 0.3);
-  color: #fafafa;
+  color: #111827;
 }
 .dark ::selection {
   background: rgba(58, 122, 130, 0.4);

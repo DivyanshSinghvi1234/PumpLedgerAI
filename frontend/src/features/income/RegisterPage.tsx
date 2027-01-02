@@ -689,86 +689,92 @@ export default function RegisterPage() {
     });
   };
 
+  const buildReadingsPayload = (allowEmpty = false) => {
+    if (!nozzleData?.items) return [];
+    const prepared = nozzleData.items
+      .map((item) => {
+        const d = nozzleDrafts[item.nozzle_uuid];
+        const openNum = d?.opening !== "" && d?.opening !== undefined ? Number(d.opening) : Number(item.opening_reading) || 0;
+        const testNum = Number(d?.testing || 0);
+        let closingNum: number | null =
+          d?.closing !== "" && d?.closing !== undefined && !Number.isNaN(Number(d.closing))
+            ? Number(d.closing)
+            : null;
+
+        // If user typed Net without Closing, auto-compute Closing from Opening + Net (gross meter sale)
+        if (closingNum === null && d?.net !== "" && d?.net !== undefined && !Number.isNaN(Number(d.net))) {
+          const netTyped = Number(d.net);
+          if (netTyped < 0) {
+            throw new Error(`Net litres cannot be negative for ${item.nozzle_name}.`);
+          }
+          closingNum = openNum + netTyped;
+        }
+
+        if (closingNum === null) return null;
+
+        if (closingNum < openNum) {
+          throw new Error(
+            `Closing reading (${closingNum}) cannot be less than opening (${openNum}) for ${item.nozzle_name}. Check the reading or use Meter Readings tab for a flagged rollover/replacement.`
+          );
+        }
+        if (testNum < 0) {
+          throw new Error(`Testing litres cannot be negative for ${item.nozzle_name}.`);
+        }
+
+        const interimNum =
+          rateChanged6am && d?.interim6am !== "" && d?.interim6am !== undefined && !Number.isNaN(Number(d.interim6am))
+            ? Number(d.interim6am)
+            : null;
+
+        return {
+          fuel_key: normalizeFuelType(item.fuel_type),
+          gross: closingNum - openNum,
+          draft_testing: testNum,
+          nozzle_uuid: item.nozzle_uuid,
+          opening_reading: openNum,
+          closing_reading: closingNum,
+          interim_6am_reading: interimNum,
+          testing_liters: 0,
+          return_testing_to_storage: true,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+
+    if (prepared.length === 0) {
+      if (allowEmpty) return [];
+      throw new Error("Enter closing reading or net liters for at least one nozzle.");
+    }
+
+    // Allocate each fuel's total testing across its nozzles with available gross sales
+    // so the paper register never subtracts testing from an individual nozzle cell.
+    for (const fuelKey of ["DIESEL", "PETROL", "SPEED"] as const) {
+      const fuelRows = prepared.filter((r) => r.fuel_key === fuelKey);
+      const totalTest = (nozzleData.items ?? []).reduce((sum, item) => {
+        if (normalizeFuelType(item.fuel_type) !== fuelKey) return sum;
+        const d = nozzleDrafts[item.nozzle_uuid];
+        return sum + Math.max(0, Number(d?.testing ?? item.testing ?? 0) || 0);
+      }, 0);
+      let remaining = totalTest;
+      for (const r of [...fuelRows].sort((a, b) => b.gross - a.gross)) {
+        const take = Math.min(r.gross, remaining);
+        r.testing_liters = Number(take.toFixed(3));
+        remaining = Math.max(0, remaining - take);
+      }
+      if (remaining > 0.001) {
+        const totalGross = fuelRows.reduce((s, r) => s + r.gross, 0);
+        throw new Error(
+          `Total ${fuelKey} testing (${totalTest} L) exceeds total meter sales (${totalGross.toFixed(2)} L).`
+        );
+      }
+    }
+
+    return prepared.map(({ fuel_key: _fk, gross: _g, draft_testing: _dt, ...payload }) => payload);
+  };
+
   const saveReadingsMutation = useMutation({
     mutationFn: async () => {
       if (!nozzleData?.items) return;
-      const prepared = nozzleData.items
-        .map((item) => {
-          const d = nozzleDrafts[item.nozzle_uuid];
-          const openNum = d?.opening !== "" && d?.opening !== undefined ? Number(d.opening) : Number(item.opening_reading) || 0;
-          const testNum = Number(d?.testing || 0);
-          let closingNum: number | null =
-            d?.closing !== "" && d?.closing !== undefined && !Number.isNaN(Number(d.closing))
-              ? Number(d.closing)
-              : null;
-
-          // If user typed Net without Closing, auto-compute Closing from Opening + Net (gross meter sale)
-          if (closingNum === null && d?.net !== "" && d?.net !== undefined && !Number.isNaN(Number(d.net))) {
-            const netTyped = Number(d.net);
-            if (netTyped < 0) {
-              throw new Error(`Net litres cannot be negative for ${item.nozzle_name}.`);
-            }
-            closingNum = openNum + netTyped;
-          }
-
-          if (closingNum === null) return null;
-
-          if (closingNum < openNum) {
-            throw new Error(
-              `Closing reading (${closingNum}) cannot be less than opening (${openNum}) for ${item.nozzle_name}. Check the reading or use Meter Readings tab for a flagged rollover/replacement.`
-            );
-          }
-          if (testNum < 0) {
-            throw new Error(`Testing litres cannot be negative for ${item.nozzle_name}.`);
-          }
-
-          const interimNum =
-            rateChanged6am && d?.interim6am !== "" && d?.interim6am !== undefined && !Number.isNaN(Number(d.interim6am))
-              ? Number(d.interim6am)
-              : null;
-
-          return {
-            fuel_key: normalizeFuelType(item.fuel_type),
-            gross: closingNum - openNum,
-            draft_testing: testNum,
-            nozzle_uuid: item.nozzle_uuid,
-            opening_reading: openNum,
-            closing_reading: closingNum,
-            interim_6am_reading: interimNum,
-            testing_liters: 0,
-            return_testing_to_storage: true,
-          };
-        })
-        .filter((r): r is NonNullable<typeof r> => r !== null);
-
-      if (prepared.length === 0) {
-        throw new Error("Enter closing reading or net liters for at least one nozzle.");
-      }
-
-      // Allocate each fuel's total testing across its nozzles with available gross sales
-      // so the paper register never subtracts testing from an individual nozzle cell.
-      for (const fuelKey of ["DIESEL", "PETROL", "SPEED"] as const) {
-        const fuelRows = prepared.filter((r) => r.fuel_key === fuelKey);
-        const totalTest = (nozzleData.items ?? []).reduce((sum, item) => {
-          if (normalizeFuelType(item.fuel_type) !== fuelKey) return sum;
-          const d = nozzleDrafts[item.nozzle_uuid];
-          return sum + Math.max(0, Number(d?.testing ?? item.testing ?? 0) || 0);
-        }, 0);
-        let remaining = totalTest;
-        for (const r of [...fuelRows].sort((a, b) => b.gross - a.gross)) {
-          const take = Math.min(r.gross, remaining);
-          r.testing_liters = Number(take.toFixed(3));
-          remaining = Math.max(0, remaining - take);
-        }
-        if (remaining > 0.001) {
-          const totalGross = fuelRows.reduce((s, r) => s + r.gross, 0);
-          throw new Error(
-            `Total ${fuelKey} testing (${totalTest} L) exceeds total meter sales (${totalGross.toFixed(2)} L).`
-          );
-        }
-      }
-
-      const readings = prepared.map(({ fuel_key: _fk, gross: _g, draft_testing: _dt, ...payload }) => payload);
+      const readings = buildReadingsPayload(false);
       return inventoryService.postBulkReadings({
         reading_date: date,
         readings,
@@ -1269,6 +1275,14 @@ export default function RegisterPage() {
 
   const closeDayMutation = useMutation({
     mutationFn: async () => {
+      // Save any local draft meter readings to the server FIRST so locking never drops readings on other devices.
+      const readings = buildReadingsPayload(true);
+      if (readings.length > 0 && hasUnsavedReadings) {
+        await inventoryService.postBulkReadings({
+          reading_date: date,
+          readings,
+        });
+      }
       return dayClosingService.closeDay({
         closing_date: date,
         notes_500: notes.n500,
@@ -1287,11 +1301,21 @@ export default function RegisterPage() {
       });
     },
     onSuccess: () => {
-      toast.success("Day closed! Cash-in-hand, Bank balances & Profit are updated.");
+      try {
+        localStorage.removeItem(nozzleDraftKey);
+      } catch {
+        // ignore
+      }
+      setHasUnsavedReadings(false);
+      toast.success("Meters saved & day locked! Cash, Bank balances & Profit are updated.");
       invalidateAll();
     },
     onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || "Failed to lock day");
+      const detail = err?.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ")
+        : detail || err?.message || "Failed to lock day";
+      toast.error(msg);
     },
   });
 
@@ -1311,10 +1335,13 @@ export default function RegisterPage() {
 
   const handleLockDay = () => {
     if (isLocked || closeDayMutation.isPending) return;
-    const msg = hasUnsavedReadings
-      ? `You have unsaved meter readings on ${date}. Save Readings first, or press OK to lock using server-saved meters.\n\nYou can reopen this day later as Admin if you need to change anything.`
-      : `Lock ${date} now? You can reopen this day later as Admin if you need to make changes.`;
-    if (!window.confirm(msg)) return;
+    if (
+      !window.confirm(
+        `Save meter readings and lock ${date}? You can reopen this day later as Admin if you need to make changes.`
+      )
+    ) {
+      return;
+    }
     closeDayMutation.mutate();
   };
 
@@ -1943,111 +1970,9 @@ export default function RegisterPage() {
 
   return (
     <div className="space-y-4 min-w-0 pb-24 lg:pb-0 print-container">
-      {/* PetroByte Mobile Royal Blue Hero Dashboard (< sm) */}
-      <section className="sm:hidden rounded-2xl bg-gradient-to-br from-[#EA580C] via-[#F97316] to-[#FB923C] text-white p-4 shadow-md space-y-3.5 no-print">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[10px] font-mono uppercase tracking-widest text-sky-200 truncate">
-              PETRO ERP · DSR SUMMARY
-            </p>
-            <p className="text-lg font-bold tracking-tight text-white truncate">
-              {stationName}
-            </p>
-          </div>
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${isLocked
-              ? "bg-white/15 text-slate-100 border border-white/20"
-              : "bg-emerald-400/20 text-emerald-200 border border-emerald-300/30"
-              }`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${isLocked ? "bg-slate-200" : "bg-emerald-300"}`} />
-            {isLocked ? "LOCKED" : "SHIFT OPEN"}
-          </span>
-        </div>
-
-        <div className="flex items-baseline justify-between gap-2 tabular-nums">
-          <div>
-            <span className="text-[10px] uppercase tracking-wider text-sky-200 block">
-              Today&apos;s Fuel Sales
-            </span>
-            <p className="text-2xl font-bold font-mono tracking-tight text-white">
-              {formatCurrency(totalCalculatedFuelSales)}
-            </p>
-          </div>
-          <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-mono font-semibold text-sky-100">
-            {totalLitersLive.toFixed(1)} L
-          </span>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/10 p-2.5 text-xs tabular-nums">
-          <div className="min-w-0">
-            <span className="text-[10px] text-sky-200 block truncate">Slips &amp; UPI</span>
-            <strong className="font-mono text-white truncate block">
-              {formatCurrency(totalVouchersAndUpi)}
-            </strong>
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] text-sky-200 block truncate">Drawer Cash</span>
-            <strong className="font-mono text-emerald-200 truncate block">
-              {formatCurrency(totalCashCounted)}
-            </strong>
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] text-sky-200 block truncate">Variance</span>
-            <strong className="font-mono text-white truncate block">
-              {cashVariance >= 0 ? "+" : ""}
-              {formatCurrency(cashVariance)}
-            </strong>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMobileCloseSheetOpen(true)}
-            className="min-h-[40px] rounded-xl bg-white text-[#EA580C] text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition"
-          >
-            <Lock className="h-3.5 w-3.5" />
-            {isLocked ? "Locked" : "Hyper Shift"}
-          </button>
-          <Link
-            to="/dashboard/slips"
-            className="min-h-[40px] rounded-xl bg-white/15 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            + Scan Slip
-          </Link>
-          <button
-            type="button"
-            onClick={handleSendWhatsAppSummary}
-            className="min-h-[40px] rounded-xl bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            DSR WA
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-          {[
-            { label: "Tanks", to: "/dashboard/inventory" },
-            { label: "Credit", to: "/dashboard/customers" },
-            { label: "Money", to: "/dashboard/money" },
-            { label: "Reports", to: "/dashboard/reports" },
-          ].map((pill) => (
-            <Link
-              key={pill.to}
-              to={pill.to}
-              className="shrink-0 rounded-full bg-white/15 border border-white/20 px-3 py-1.5 text-[11px] font-semibold text-white whitespace-nowrap"
-            >
-              {pill.label} →
-            </Link>
-          ))}
-        </div>
-      </section>
-
       {/* PetroByte / PetrolSoft ERP Header + 4-Block Summary */}
-      <section className="surface-card overflow-hidden no-print">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 bg-surface-2/60 border-b border-hairline px-3.5 py-3 sm:px-5 sm:py-3.5">
+      <section className="surface-card no-print">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 sm:gap-3 bg-surface-2/60 border-b border-hairline rounded-t-2xl px-3 py-2.5 sm:px-5 sm:py-3.5">
           <div className="hidden sm:block min-w-0 space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-base font-bold tracking-tight text-ink">Register Book</h2>
@@ -2060,14 +1985,14 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          {/* Mobile Compact 1-Row Bar (< sm): Date + Save + Full Book + ⋯ */}
+          {/* Mobile Compact 1-Row Bar (< sm): Date + Lock/Reopen + ⋯ */}
           <div className="flex sm:hidden items-center gap-1.5 w-full relative">
-            <div className="flex flex-1 min-w-0 items-center justify-between bg-surface-2 border border-hairline p-1 rounded-xl h-10">
+            <div className="flex flex-1 min-w-0 items-center justify-between bg-surface-2 border border-hairline px-0.5 rounded-xl h-10 overflow-hidden">
               <button
                 type="button"
                 onClick={() => triggerPageTurn("prev")}
                 disabled={isFlipping}
-                className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
+                className="flex h-8 w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
               >
                 <ChevronLeft size={16} />
               </button>
@@ -2077,109 +2002,109 @@ export default function RegisterPage() {
                 onChange={(e) => {
                   setDate(e.target.value);
                 }}
-                className="bg-transparent text-[11px] font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-[116px] flex-1 cursor-pointer"
+                className="bg-transparent text-[11px] font-mono font-bold text-ink outline-none px-0.5 text-center border-none focus:ring-0 min-w-0 w-full cursor-pointer"
               />
               <button
                 type="button"
                 onClick={() => triggerPageTurn("next")}
                 disabled={isFlipping}
-                className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
+                className="flex h-8 w-7 items-center justify-center rounded-lg hover:bg-surface-3 text-ink transition disabled:opacity-30 cursor-pointer shrink-0"
               >
                 <ChevronRight size={16} />
               </button>
             </div>
 
-            <Button
-              size="sm"
-              disabled={isLocked || saveReadingsMutation.isPending || activeNozzles.length === 0}
-              onClick={() => saveReadingsMutation.mutate()}
-              variant={hasUnsavedReadings ? "default" : "outline"}
-              className="h-10 px-3 shrink-0"
-            >
-              <Save className="h-3.5 w-3.5 mr-1" />
-              {saveReadingsMutation.isPending ? t("Saving...") : t("Save")}
-            </Button>
+            {isLocked && isAdmin ? (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                disabled={reopenMutation.isPending}
+                onClick={handleReopenDay}
+                className="h-10 px-3 shrink-0 border-amber-500/40 text-amber-600 dark:text-amber-400 font-semibold"
+              >
+                <Unlock className="h-3.5 w-3.5 mr-1" />
+                {reopenMutation.isPending ? t("Opening...") : t("Reopen")}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                type="button"
+                disabled={isLocked || closeDayMutation.isPending}
+                onClick={handleLockDay}
+                className="h-10 px-3 shrink-0 font-semibold"
+              >
+                <Lock className="h-3.5 w-3.5 mr-1" />
+                {isLocked ? t("Locked") : closeDayMutation.isPending ? t("Locking...") : t("Lock Day")}
+              </Button>
+            )}
 
             <button
               type="button"
               onClick={() => setMobileMoreOpen((v) => !v)}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-surface-2 text-ink cursor-pointer"
               aria-label="More register actions"
+              aria-expanded={mobileMoreOpen}
             >
               <MoreVertical size={16} />
             </button>
 
             {mobileMoreOpen && (
-              <div className="absolute right-0 top-12 z-40 w-44 rounded-xl border border-hairline bg-surface-1 p-1.5 shadow-2xl space-y-1 text-xs">
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    toggleFullscreenBook();
-                  }}
-                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-fuel-amber font-semibold hover:bg-surface-2 cursor-pointer"
-                >
-                  <Maximize2 size={13} /> {t("Full Screen")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    refetchVouchers();
-                    refetchNozzles();
-                    refetchSnapshot();
-                  }}
-                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
-                >
-                  <RefreshCw size={13} /> Reload Data
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    setIsRegisterMinimized((p) => !p);
-                  }}
-                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
-                >
-                  <Minimize2 size={13} /> {isRegisterMinimized ? t("Expand") : t("Minimize")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    window.print();
-                  }}
-                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
-                >
-                  <Printer size={13} /> {t("Print")}
-                </button>
-                {!isLocked && (
+                  aria-label="Close menu"
+                  onClick={() => setMobileMoreOpen(false)}
+                  className="fixed inset-0 z-40 cursor-default"
+                />
+                <div className="absolute right-0 top-12 z-50 w-44 rounded-xl border border-hairline bg-surface-1 p-1.5 shadow-2xl space-y-1 text-xs">
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      disabled={saveReadingsMutation.isPending || activeNozzles.length === 0}
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        saveReadingsMutation.mutate();
+                      }}
+                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink font-semibold hover:bg-surface-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Save size={13} /> {t("Save Readings")}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={closeDayMutation.isPending}
                     onClick={() => {
                       setMobileMoreOpen(false);
-                      handleLockDay();
+                      refetchVouchers();
+                      refetchNozzles();
+                      refetchSnapshot();
                     }}
-                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-fuel-amber font-semibold hover:bg-surface-2 cursor-pointer disabled:opacity-50"
+                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
                   >
-                    <Lock size={13} /> {t("Lock Day")}
+                    <RefreshCw size={13} /> Reload Data
                   </button>
-                )}
-                {isLocked && isAdmin && (
                   <button
                     type="button"
-                    disabled={reopenMutation.isPending}
                     onClick={() => {
                       setMobileMoreOpen(false);
-                      handleReopenDay();
+                      handleSendWhatsAppSummary();
                     }}
-                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-amber-600 dark:text-amber-400 font-semibold hover:bg-surface-2 cursor-pointer disabled:opacity-50"
+                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-emerald-700 dark:text-emerald-400 font-semibold hover:bg-surface-2 cursor-pointer"
                   >
-                    <Unlock size={13} /> {t("Reopen Day")}
+                    <MessageCircle size={13} /> WhatsApp
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      window.print();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-ink hover:bg-surface-2 cursor-pointer"
+                  >
+                    <Printer size={13} /> {t("Print")}
+                  </button>
+                </div>
+              </>
             )}
           </div>
 
@@ -2319,9 +2244,10 @@ export default function RegisterPage() {
         {!isLocked && (
           <div
             role="status"
-            className="mx-3.5 sm:mx-4 mt-3 rounded-xl border border-[#92400E]/30 bg-[#FEF3C7] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#92400E]"
+            className="mx-3 sm:mx-4 my-2 rounded-lg border border-[#92400E]/25 bg-[#FEF3C7] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#92400E]"
           >
-            Draft saved on this phone only — save meters and lock the day to store on server.
+            <span className="sm:hidden">Draft on phone — tap Lock Day to save to server.</span>
+            <span className="hidden sm:inline">Draft saved on this phone only — save meters and lock the day to store on server.</span>
           </div>
         )}
 
@@ -2368,9 +2294,9 @@ export default function RegisterPage() {
         </div>
       </section>
 
-      {/* First-Time Station Setup Checklist (hidden once configured or dismissed) */}
+      {/* First-Time Station Setup Checklist (desktop/tablet only so mobile shows Register Book immediately) */}
       {!isBookFullscreen && !setupDismissed && needsStationSetup && (
-        <div className="surface-card p-3 space-y-2 no-print">
+        <div className="hidden sm:block surface-card p-3 space-y-2 no-print">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-ink">
               <Sparkles size={14} className="text-primary shrink-0" />
@@ -2445,26 +2371,29 @@ export default function RegisterPage() {
         </div>
       ) : (
         <>
-          {/* Unified Mobile Mode Bar (only shown in Full Book mode to jump back to 3-step cards) */}
+          {/* Unified Mobile View Switcher (compact single bar) */}
           {!isBookFullscreen && mobileBookView === "book" && (
-            <div className="lg:hidden flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface-1 px-3 py-2 text-xs no-print">
-              <span className="text-ink-muted truncate">Bound Book View</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileBookView("cards")}
-                  className="min-h-[36px] rounded-lg border border-hairline bg-surface-2 px-2.5 font-semibold text-ink cursor-pointer"
-                >
-                  Cards View
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleFullscreenBook()}
-                  className="min-h-[36px] rounded-lg bg-primary px-2.5 font-semibold text-primary-foreground cursor-pointer"
-                >
-                  {t("Full Screen")}
-                </button>
-              </div>
+            <div className="lg:hidden grid grid-cols-3 gap-1 rounded-xl border border-hairline bg-surface-2 p-1 text-xs no-print">
+              <button
+                type="button"
+                onClick={() => setMobileBookView("cards")}
+                className="min-h-[36px] rounded-lg font-semibold text-ink-muted hover:text-ink cursor-pointer"
+              >
+                Cards
+              </button>
+              <button
+                type="button"
+                className="min-h-[36px] rounded-lg bg-surface-1 shadow-xs font-bold text-ink"
+              >
+                Book View
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFullscreenBook()}
+                className="min-h-[36px] rounded-lg bg-primary font-semibold text-primary-foreground cursor-pointer"
+              >
+                {t("Full Screen")}
+              </button>
             </div>
           )}
 
@@ -2472,18 +2401,18 @@ export default function RegisterPage() {
           {mobileBookView === "cards" && !isBookFullscreen && (
             <div className="lg:hidden space-y-3 no-print">
               {/* 3-Step Segmented Header */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-1 items-center gap-1 rounded-xl border border-hairline bg-surface-2 p-1 overflow-x-auto no-scrollbar">
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex flex-1 items-center gap-1 rounded-xl border border-hairline bg-surface-2 p-1">
                   {([
-                    { step: 1 as const, label: "1. Nozzles" },
-                    { step: 2 as const, label: "2. Slips, Credit & Exp" },
-                    { step: 3 as const, label: "3. Cash & Close" },
+                    { step: 1 as const, label: "Nozzles" },
+                    { step: 2 as const, label: "Slips & Exp" },
+                    { step: 3 as const, label: "Cash" },
                   ]).map((s) => (
                     <button
                       key={s.step}
                       type="button"
                       onClick={() => setMobileStep(s.step)}
-                      className={`flex-1 min-h-[44px] whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-all cursor-pointer ${mobileStep === s.step
+                      className={`flex-1 min-h-[38px] whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition-all cursor-pointer ${mobileStep === s.step
                         ? "bg-[#C2410C] text-white shadow-xs"
                         : "text-ink-muted hover:text-ink"
                         }`}
@@ -2495,9 +2424,9 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setMobileBookView("book")}
-                  className="shrink-0 min-h-[44px] rounded-xl border border-amber-900/30 bg-[#F7F1E3] px-2.5 text-xs font-bold text-[#A33A32] cursor-pointer"
+                  className="shrink-0 min-h-[38px] rounded-xl border border-amber-900/30 bg-[#F7F1E3] px-2.5 text-xs font-bold text-[#A33A32] cursor-pointer"
                 >
-                  Book View
+                  Book
                 </button>
               </div>
 
