@@ -158,11 +158,7 @@ export default function SlipEntryForm({
   const imageUrl = invoiceImageUrl(imagePath);
 
   const today = getTodayDateString();
-  const yesterday = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return d.toISOString().split("T")[0];
-  }, []);
+  const yesterday = useMemo(() => getTodayDateString(new Date(Date.now() - 86_400_000)), []);
   const isAfterMidnightShift = new Date().getHours() < 6;
 
   const [assignYesterday, setAssignYesterday] = useState(!isOcr && isAfterMidnightShift);
@@ -659,12 +655,18 @@ export default function SlipEntryForm({
                 type="button"
                 onClick={toggleYesterday}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-semibold border transition cursor-pointer ${
-                  assignYesterday
-                    ? "bg-indigo-500/20 border-indigo-400 text-indigo-300"
+                  assignYesterday && isAfterMidnightShift
+                    ? "bg-indigo-50 border-indigo-300 text-indigo-700"
                     : "bg-surface-1 border-hairline text-ink-muted hover:text-ink"
                 }`}
               >
-                {assignYesterday ? "Assigned to Yesterday (Night Shift)" : "Assign to Yesterday (12–6 AM)"}
+                {invoiceDate === yesterday
+                  ? isAfterMidnightShift
+                    ? "Assigned to Yesterday (Night Shift)"
+                    : "Switch to Today"
+                  : isAfterMidnightShift
+                    ? "Assign to Yesterday (12–6 AM)"
+                    : "Use Yesterday"}
               </button>
             </div>
             {isOcr && invoiceDate && invoiceDate !== today && (
