@@ -16,6 +16,7 @@ import incomeService from "@/features/income/services/incomeService";
 import ledgerService from "@/features/ledger/services/ledgerService";
 import VehicleAutocomplete from "@/features/vehicles/components/VehicleAutocomplete";
 import { getTodayDateString } from "@/lib/utils";
+import { useWorkingDate } from "@/lib/workingDate";
 import { numberToIndianWords } from "@/lib/formatters";
 
 import type {
@@ -130,6 +131,7 @@ export default function PaymentForm({
   onSubmit,
   onSaved,
 }: Props) {
+  const [workingDate] = useWorkingDate();
 
   const {
     register,
@@ -148,7 +150,7 @@ export default function PaymentForm({
 
     defaultValues: {
       payment_mode: "CASH",
-      payment_date: getTodayDateString(),
+      payment_date: workingDate || getTodayDateString(),
       ...defaultValues,
     },
   });

@@ -840,7 +840,7 @@ export default function BankAccountsPage() {
       {/* Books Health Check & Live Cash/Bank Flow Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <BooksHealthCard />
-        <CashBankTimelineCard targetDate={todayStr} />
+        <CashBankTimelineCard targetDate={workingDate} />
       </div>
 
       {/* Add Bank Account Dialog */}
