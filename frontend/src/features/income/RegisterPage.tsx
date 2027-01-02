@@ -4883,6 +4883,7 @@ export default function RegisterPage() {
                               Cash Available (Cash &amp; Bank)
                             </Link>
                             {!isOperator && (
+                              <>
                               <button
                                 type="button"
                                 disabled={!liquidSummary}
@@ -4905,6 +4906,7 @@ export default function RegisterPage() {
                               >
                                 Why?
                               </button>
+                              </>
                             )}
                             {totalCashCounted > 0 && (
                               <span className="text-[10px] font-normal text-neutral-600">
