@@ -165,11 +165,11 @@ export default function PaymentListPage({
         </div>
       )}
 
-      {/* Search + Filter Icon Button (one row, no wrapper) */}
-      <div className="flex items-center gap-2">
+      {/* Search + Inline Actions */}
+      <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label="Search payments"
-          className="flex-1 min-w-0 h-12 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
+          className="flex-1 min-w-[200px] h-12 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
           placeholder="Search reference or customer..."
           value={search}
           onChange={(e) => {
@@ -177,11 +177,39 @@ export default function PaymentListPage({
             setPage(1);
           }}
         />
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => setBulkOpen(true)}
+            className="hidden sm:inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer shrink-0"
+          >
+            <Layers size={15} /> Bulk Entry
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            exportRowsToCsv(
+              "payments",
+              [
+                { header: "Date", accessor: (p) => formatDateDDMMYYYY(p.payment_date) },
+                { header: "Customer", accessor: (p) => p.customer_name },
+                { header: "Mode", accessor: (p) => p.payment_mode },
+                { header: "Amount", accessor: (p) => p.amount },
+                { header: "Reference", accessor: (p) => p.reference_number },
+              ],
+              rows
+            )
+          }
+          className="hidden sm:inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer shrink-0"
+        >
+          <Download size={15} /> Export CSV
+        </button>
         <button
           type="button"
           aria-label="Filter and more options"
           onClick={() => setSheetOpen(true)}
-          className={`relative shrink-0 h-12 w-12 inline-flex items-center justify-center rounded-[12px] border bg-white text-[#111827] hover:bg-[#F9FAFB] cursor-pointer ${
+          className={`relative sm:hidden shrink-0 h-12 w-12 inline-flex items-center justify-center rounded-[12px] border bg-white text-[#111827] hover:bg-[#F9FAFB] cursor-pointer ${
             filterValue !== "ALL" ? "border-[#C2410C] text-[#C2410C]" : "border-[#D1D5DB]"
           }`}
         >
@@ -193,6 +221,30 @@ export default function PaymentListPage({
             />
           )}
         </button>
+      </div>
+
+      {/* Inline Filter Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {PAYMENT_FILTER_OPTIONS.map((opt) => {
+          const active = filterValue === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => {
+                setFilterValue(opt.value);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition ${
+                active
+                  ? "border-[#C2410C] bg-[#C2410C] text-white"
+                  : "border-[#D1D5DB] bg-white text-[#4B5563] hover:text-[#111827]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Payments list / table */}

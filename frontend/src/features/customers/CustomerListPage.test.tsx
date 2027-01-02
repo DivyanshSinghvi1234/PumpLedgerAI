@@ -151,19 +151,22 @@ describe("CustomerListPage (Phase 4 Udhaar Cards)", () => {
     });
   });
 
-  function renderPage() {
+  async function renderCardsPage() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
+    const view = render(
       <QueryClientProvider client={qc}>
         <MemoryRouter>
           <CustomerListPage />
         </MemoryRouter>
       </QueryClientProvider>
     );
+    const cardsToggle = await screen.findByRole("button", { name: /^Cards$/i });
+    fireEvent.click(cardsToggle);
+    return view;
   }
 
   it("sorts party cards by most overdue first and matches last 4 vehicle digits", async () => {
-    renderPage();
+    await renderCardsPage();
 
     // Sharma Logistics (22 din se) must appear before Alpha Travels (4 din se)
     const buttons = await screen.findAllByRole("button", { name: /Sharma Logistics|Alpha Travels/ });
@@ -180,7 +183,7 @@ describe("CustomerListPage (Phase 4 Udhaar Cards)", () => {
   });
 
   it("opens pre-filled Paisa mila payment sheet and includes UPI ID in WhatsApp reminder", async () => {
-    renderPage();
+    await renderCardsPage();
 
     await waitFor(() => {
       const waLinks = screen.getAllByRole("link", { name: /WhatsApp reminder/i });
@@ -199,7 +202,7 @@ describe("CustomerListPage (Phase 4 Udhaar Cards)", () => {
 
   it("shows 'Ask Manager for Approval' and blocks over-limit credit for OPERATOR", async () => {
     mockRole = "OPERATOR";
-    renderPage();
+    await renderCardsPage();
 
     const creditBtns = await screen.findAllByRole("button", { name: /^Give Credit$/i });
     fireEvent.click(creditBtns[0]);

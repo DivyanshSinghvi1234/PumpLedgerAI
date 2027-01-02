@@ -93,7 +93,7 @@ export default function CustomerListPage({
 
   const [search, setSearch] = useState("");
   const [filterChip, setFilterChip] = useState<FilterChip>("ALL");
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("table");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -441,7 +441,7 @@ export default function CustomerListPage({
     );
   };
 
-  const hasActiveFilter = filterChip !== "ALL" || viewMode === "table";
+  const hasActiveFilter = filterChip !== "ALL";
 
   return (
     <div className="space-y-4 pb-[5.5rem] md:pb-6">
@@ -481,11 +481,11 @@ export default function CustomerListPage({
         </div>
       )}
 
-      {/* Search + Filter icon button (one row, no wrapper) */}
-      <div className="flex items-center gap-2">
+      {/* Search + View Toggle + Quick Actions */}
+      <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label="Search credit parties"
-          className="flex-1 min-w-0 h-12 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
+          className="flex-1 min-w-[200px] h-12 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-base text-[#111827] outline-none placeholder:text-[#6B7280] focus:border-[#C2410C]"
           placeholder="Name, phone, or vehicle..."
           value={search}
           onChange={(e) => {
@@ -493,6 +493,42 @@ export default function CustomerListPage({
             setPage(1);
           }}
         />
+        <div className="inline-flex h-12 items-center rounded-[12px] border border-[#D1D5DB] bg-white p-1 text-xs font-semibold shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            className={`h-full px-3 rounded-[9px] cursor-pointer transition ${
+              viewMode === "table" ? "bg-[#C2410C] text-white" : "text-[#4B5563] hover:text-[#111827]"
+            }`}
+          >
+            Table
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("cards")}
+            className={`h-full px-3 rounded-[9px] cursor-pointer transition ${
+              viewMode === "cards" ? "bg-[#C2410C] text-white" : "text-[#4B5563] hover:text-[#111827]"
+            }`}
+          >
+            Cards
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={handleExportParties}
+          className="hidden sm:inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer shrink-0"
+        >
+          <Download size={15} /> Export CSV
+        </button>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => setDigestOpen(true)}
+            className="hidden sm:inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#D1D5DB] bg-white px-3.5 text-xs font-semibold text-[#111827] hover:bg-[#F9FAFB] cursor-pointer shrink-0"
+          >
+            <MessageCircle size={15} /> WhatsApp Digest
+          </button>
+        )}
         <button
           type="button"
           aria-label="Filter and more options"
