@@ -1357,7 +1357,8 @@ export default function RegisterPage() {
         coins: 0,
         physical_cash_counted: totalCashCounted,
         cash_to_next_day: Number(cashToNextDay) || 0,
-        cash_deposited_to_bank: Number(effectiveDeposit) || 0,
+        // Only send manual prevDeposit; bankDepositsTotal is already recorded in BankTransaction.
+        cash_deposited_to_bank: bankDepositsTotal > 0 ? 0 : Number(prevDeposit) || 0,
         settlement_bank_account_uuid: settlementBankUuid || null,
         tank_dips: parsedTankDips,
         auto_balance_cash: true,
