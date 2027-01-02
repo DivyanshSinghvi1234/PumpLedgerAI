@@ -284,6 +284,11 @@ export default function RegisterPage() {
   const [depositAmountInput, setDepositAmountInput] = useState("");
   const [depositRef, setDepositRef] = useState("");
   const [depositRemarks, setDepositRemarks] = useState("");
+  const [depositDateInput, setDepositDateInput] = useState("");
+  const [editingDepositUuid, setEditingDepositUuid] = useState<string | null>(null);
+  const [editCashOpen, setEditCashOpen] = useState(false);
+  const [editCashAmount, setEditCashAmount] = useState("");
+  const [editCashReason, setEditCashReason] = useState("");
 
   // Right Page inline Cash Income / Money Lended entry
   const [rightMode, setRightMode] = useState<RightEntryMode>("INCOME");
@@ -450,9 +455,26 @@ export default function RegisterPage() {
   });
 
   const { data: liquidSummary } = useQuery({
-    queryKey: ["bank-accounts-summary"],
-    queryFn: () => bankAccountService.getLiquidFundsSummary(),
+    queryKey: ["bank-accounts-summary", date],
+    queryFn: () => bankAccountService.getLiquidFundsSummary(date),
     enabled: !isOperator,
+  });
+
+  const adjustCashMutation = useMutation({
+    mutationFn: () =>
+      bankAccountService.adjustCashAvailable(
+        Number(editCashAmount),
+        editCashReason,
+        date
+      ),
+    onSuccess: () => {
+      toast.success(`Cash balance updated for ${date.split("-").reverse().join("-")}`);
+      setEditCashOpen(false);
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not update cash balance");
+    },
   });
 
   const { data: bankTransactions } = useQuery({
@@ -1022,9 +1044,21 @@ export default function RegisterPage() {
 
   const openDepositSheet = () => {
     setDepositBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
+    setEditingDepositUuid(null);
+    setDepositDateInput(date);
     setDepositAmountInput("");
     setDepositRef("");
     setDepositRemarks("");
+    setDepositSheetOpen(true);
+  };
+
+  const openEditDeposit = (tx: NonNullable<typeof bankTransactions>[number]) => {
+    setEditingDepositUuid(tx.uuid);
+    setDepositBankUuid(tx.bank_account_uuid || "");
+    setDepositDateInput(String(tx.transaction_date).slice(0, 10));
+    setDepositAmountInput(String(tx.amount ?? ""));
+    setDepositRef(tx.reference_number || "");
+    setDepositRemarks(tx.remarks || "");
     setDepositSheetOpen(true);
   };
 
@@ -1095,24 +1129,51 @@ export default function RegisterPage() {
   const recordBankDepositMutation = useMutation({
     mutationFn: async () => {
       const amt = Number(depositAmountInput);
+      const effDate = depositDateInput || date;
       if (!depositBankUuid) throw new Error("Select a bank account.");
       if (!amt || amt <= 0) throw new Error("Enter a valid positive deposit amount.");
+      if (editingDepositUuid) {
+        await bankAccountService.updateCashDeposit(editingDepositUuid, {
+          bank_account_uuid: depositBankUuid,
+          amount: amt,
+          deposit_date: effDate,
+          reference_number: depositRef.trim(),
+          remarks: depositRemarks.trim(),
+        });
+        return { amt, isEdit: true };
+      }
       await bankAccountService.depositCashToBank({
         bank_account_uuid: depositBankUuid,
         amount: amt,
-        deposit_date: date,
+        deposit_date: effDate,
         reference_number: depositRef.trim() || undefined,
-        remarks: depositRemarks.trim() || `Cash deposited from register (${date})`,
+        remarks: depositRemarks.trim() || `Cash deposited from register (${effDate})`,
       });
-      return amt;
+      return { amt, isEdit: false };
     },
-    onSuccess: (amt) => {
-      toast.success(`Deposited ${formatCurrency(amt)} to bank!`);
+    onSuccess: ({ amt, isEdit }) => {
+      toast.success(isEdit ? `Deposit updated to ${formatCurrency(amt)}!` : `Deposited ${formatCurrency(amt)} to bank!`);
+      setEditingDepositUuid(null);
       setDepositSheetOpen(false);
       invalidateAll();
     },
     onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || err?.message || "Could not record deposit");
+      toast.error(err?.response?.data?.detail || err?.message || "Could not save deposit");
+    },
+  });
+
+  const deleteDepositMutation = useMutation({
+    mutationFn: async (txnUuid: string) => {
+      await bankAccountService.reverseTransaction(txnUuid);
+    },
+    onSuccess: () => {
+      toast.success("Cash deposit deleted & balances updated.");
+      setEditingDepositUuid(null);
+      setDepositSheetOpen(false);
+      invalidateAll();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.detail || err?.message || "Could not delete deposit");
     },
   });
 
@@ -1642,6 +1703,7 @@ export default function RegisterPage() {
     )
     .map((t) => ({
       uuid: `bank-dep-${t.uuid}`,
+      txn: t,
       kind: "BANK_DEPOSIT" as const,
       typeLabel: "Dep",
       quantity_liters: 0,
@@ -2769,6 +2831,30 @@ export default function RegisterPage() {
                                 <Pencil size={12} />
                               </button>
                             )}
+                            {row.kind === "BANK_DEPOSIT" && "txn" in row && row.txn && !isOperator && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDeposit(row.txn)}
+                                  className="p-1 rounded border border-hairline text-teal-700 hover:text-teal-900 dark:text-teal-400"
+                                  title="Edit cash deposit"
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deleteDepositMutation.isPending}
+                                  onClick={() => {
+                                    if (!window.confirm("Delete this cash deposit and reverse bank/cash balances?")) return;
+                                    deleteDepositMutation.mutate(row.txn.uuid);
+                                  }}
+                                  className="p-1 rounded border border-hairline text-[#A33A32] hover:text-red-700"
+                                  title="Delete cash deposit"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </>
+                            )}
                             <span className="font-mono font-bold text-ink shrink-0">
                               {formatCurrency(row.amount)}
                             </span>
@@ -2787,9 +2873,25 @@ export default function RegisterPage() {
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fuel-amber/15 text-xs font-bold text-fuel-amber">3</span>
                     <h2 className="text-sm font-bold text-ink">{t("Drawer Cash & Bank Deposit")}</h2>
                   </div>
-                  <span className="text-xs font-mono font-bold text-emerald-500">
-                    {formatCurrency(totalCashCounted)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono font-bold text-emerald-500">
+                      {formatCurrency(totalCashCounted)}
+                    </span>
+                    {!isOperator && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditCashAmount(String(cashAvailableForRegister));
+                          setEditCashReason("");
+                          setEditCashOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-2 px-2 py-0.5 text-[10px] font-semibold text-ink hover:text-fuel-amber cursor-pointer"
+                        title="Edit cash balance for this date"
+                      >
+                        <Pencil size={10} /> Edit Cash
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -3111,7 +3213,7 @@ export default function RegisterPage() {
                                 </span>
                               </div>
                             ) : row.kind === "BANK_DEPOSIT" ? (
-                              <div key={row.uuid} className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
+                              <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-teal-800">
                                   Dep
                                 </div>
@@ -3126,6 +3228,30 @@ export default function RegisterPage() {
                                   >
                                     {row.customer_name}
                                   </Link>
+                                  {!isOperator && "txn" in row && row.txn && (
+                                    <span className="inline-flex items-center gap-1 shrink-0 ml-1 no-print">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditDeposit(row.txn)}
+                                        className="opacity-75 lg:opacity-0 lg:group-hover:opacity-100 text-teal-800 hover:text-teal-950 cursor-pointer"
+                                        title="Edit cash deposit"
+                                      >
+                                        <Pencil size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={deleteDepositMutation.isPending}
+                                        onClick={() => {
+                                          if (!window.confirm("Delete this cash deposit and reverse bank/cash balances?")) return;
+                                          deleteDepositMutation.mutate(row.txn.uuid);
+                                        }}
+                                        className="opacity-70 lg:opacity-0 lg:group-hover:opacity-100 text-[#A33A32] hover:text-red-700 cursor-pointer"
+                                        title="Delete cash deposit"
+                                      >
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-right font-bold pr-1 pl-handwritten-strong text-teal-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
                                   {formatLedgerAmount(row.amount)}
@@ -4219,18 +4345,34 @@ export default function RegisterPage() {
                           </div>
                         )}
                         <div className="flex flex-wrap justify-between items-center gap-1 text-[12px] border-t border-dashed border-[#A33A32]/30 pt-0.5 text-emerald-900 min-h-[22px] sm:h-[20px]">
-                          <Link
-                            to="/dashboard/bank-accounts"
-                            className="font-sans font-bold hover:underline"
-                            title="Edit in Cash & Bank"
-                          >
-                            Cash Available (Cash &amp; Bank)
+                          <span className="inline-flex items-center gap-1.5 font-sans font-bold">
+                            <Link
+                              to="/dashboard/bank-accounts"
+                              className="hover:underline"
+                              title="Open Cash & Bank"
+                            >
+                              Cash Available (Cash &amp; Bank)
+                            </Link>
+                            {!isOperator && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditCashAmount(String(cashAvailableForRegister));
+                                  setEditCashReason("");
+                                  setEditCashOpen(true);
+                                }}
+                                className="no-print inline-flex items-center gap-0.5 rounded border border-emerald-700/30 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                                title="Edit cash balance for this date"
+                              >
+                                <Pencil size={9} /> Edit
+                              </button>
+                            )}
                             {totalCashCounted > 0 && (
-                              <span className="ml-1.5 text-[10px] font-normal text-neutral-600">
+                              <span className="text-[10px] font-normal text-neutral-600">
                                 (Drawer: ₹{Math.round(totalCashCounted).toLocaleString("en-IN")})
                               </span>
                             )}
-                          </Link>
+                          </span>
                           <span className="font-mono font-bold text-[13px] pr-1">
                             ₹{cashAvailableForRegister.toLocaleString("en-IN")}
                           </span>
@@ -5377,11 +5519,24 @@ export default function RegisterPage() {
       {depositSheetOpen && (
         <ResponsiveSheet
           open={depositSheetOpen}
-          onOpenChange={setDepositSheetOpen}
-          title={`Cash Deposit to Bank (${date})`}
-          description="Record cash deposited from drawer into a bank account (updates Cash & Bank balances)."
+          onOpenChange={(o) => {
+            setDepositSheetOpen(o);
+            if (!o) setEditingDepositUuid(null);
+          }}
+          title={editingDepositUuid ? `Edit Cash Deposit (${depositDateInput || date})` : `Cash Deposit to Bank (${depositDateInput || date})`}
+          description="Updates Bank balance, Cash balance, and Register automatically across dates."
         >
           <div className="space-y-3">
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink">Deposit Date</span>
+              <Input
+                type="date"
+                value={depositDateInput || date}
+                onChange={(e) => setDepositDateInput(e.target.value)}
+                className="h-10 font-mono text-sm"
+              />
+            </label>
+
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-ink">Bank Account</span>
               <select
@@ -5437,20 +5592,105 @@ export default function RegisterPage() {
               <strong>Cash Deposits (Cash &amp; Bank)</strong> and updates your Cash &amp; Bank balance.
             </p>
 
-            <Button
-              type="button"
-              disabled={
-                recordBankDepositMutation.isPending ||
-                !depositBankUuid ||
-                !(Number(depositAmountInput) > 0)
-              }
-              onClick={() => recordBankDepositMutation.mutate()}
-              className="w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-            >
-              <Save size={14} className="mr-1.5" />
-              {recordBankDepositMutation.isPending ? "Recording..." : "Record Bank Deposit"}
-            </Button>
+            <div className="flex gap-2">
+              {editingDepositUuid && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deleteDepositMutation.isPending}
+                  onClick={() => {
+                    if (!window.confirm("Delete this cash deposit and reverse bank/cash balances?")) return;
+                    deleteDepositMutation.mutate(editingDepositUuid);
+                  }}
+                  className="h-10 border-red-300 text-red-700 hover:bg-red-50 font-semibold"
+                >
+                  <Trash2 size={14} className="mr-1" /> Delete
+                </Button>
+              )}
+              <Button
+                type="button"
+                disabled={
+                  recordBankDepositMutation.isPending ||
+                  !depositBankUuid ||
+                  !(Number(depositAmountInput) > 0)
+                }
+                onClick={() => recordBankDepositMutation.mutate()}
+                className="flex-1 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                <Save size={14} className="mr-1.5" />
+                {recordBankDepositMutation.isPending
+                  ? "Saving..."
+                  : editingDepositUuid
+                    ? "Save Deposit Changes"
+                    : "Record Bank Deposit"}
+              </Button>
+            </div>
           </div>
+        </ResponsiveSheet>
+      )}
+
+      {editCashOpen && (
+        <ResponsiveSheet
+          open={editCashOpen}
+          onOpenChange={(o) => {
+            if (!o) setEditCashOpen(false);
+          }}
+          title={`Edit Cash Balance — ${date.split("-").reverse().join("-")}`}
+          dialogClassName="max-w-sm bg-surface-1 p-5 shadow-xl"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (editCashAmount === "" || Number(editCashAmount) < 0) return;
+              adjustCashMutation.mutate();
+            }}
+            className="space-y-3 text-sm"
+          >
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink">
+                Cash Balance as of {date.split("-").reverse().join("-")} (₹)
+              </span>
+              <Input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                required
+                value={editCashAmount}
+                onChange={(e) => setEditCashAmount(e.target.value)}
+                className="h-10 font-mono text-base font-bold"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-semibold text-ink">Reason (optional)</span>
+              <Input
+                placeholder="e.g. Opening cash correction"
+                value={editCashReason}
+                onChange={(e) => setEditCashReason(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </label>
+            <p className="rounded-lg border border-hairline bg-surface-2/60 p-2.5 text-[11px] text-ink-muted">
+              Saves an audited Cash Adjustment on this date — automatically updates later days and Cash &amp; Bank.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditCashOpen(false)}
+                className="flex-1 h-10"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={adjustCashMutation.isPending || editCashAmount === "" || Number(editCashAmount) < 0}
+                className="flex-1 h-10 bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+              >
+                {adjustCashMutation.isPending ? "Saving..." : "Save Balance"}
+              </Button>
+            </div>
+          </form>
         </ResponsiveSheet>
       )}
     </div>

@@ -65,10 +65,11 @@ def list_bank_accounts(
     dependencies=manager_required,
 )
 def get_liquid_funds_summary(
+    as_of: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     pump_id = _get_active_pump_id(db)
-    return service.get_liquid_funds_summary(db, pump_id)
+    return service.get_liquid_funds_summary(db, pump_id, as_of=as_of)
 
 
 @router.post(
@@ -89,6 +90,13 @@ def adjust_cash_available(
         target = Decimal(str(raw)).quantize(Decimal("0.01"))
     except (InvalidOperation, TypeError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a valid cash amount.") from exc
+    raw_date = body.get("adjustment_date")
+    adj_date: date | None = None
+    if raw_date:
+        try:
+            adj_date = date.fromisoformat(str(raw_date))
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid adjustment_date format (YYYY-MM-DD).") from exc
     try:
         return service.adjust_cash_available(
             db,
@@ -96,6 +104,7 @@ def adjust_cash_available(
             target_amount=target,
             reason=body.get("reason"),
             actor_id=current_user.id,
+            adjustment_date=adj_date,
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -328,6 +337,54 @@ def list_transactions(
 ):
     pump_id = _get_active_pump_id(db)
     return service.list_transactions(db, pump_id, limit=limit)
+
+
+@router.patch(
+    "/transactions/{txn_uuid}",
+    status_code=status.HTTP_200_OK,
+    dependencies=manager_required,
+)
+def update_cash_deposit_transaction(
+    txn_uuid: str,
+    body: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from decimal import Decimal, InvalidOperation
+
+    amount: Decimal | None = None
+    if body.get("amount") is not None:
+        try:
+            amount = Decimal(str(body.get("amount"))).quantize(Decimal("0.01"))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a valid deposit amount.") from exc
+    deposit_date: date | None = None
+    if body.get("deposit_date"):
+        try:
+            deposit_date = date.fromisoformat(str(body["deposit_date"]))
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid deposit_date (YYYY-MM-DD).") from exc
+    try:
+        txn = service.update_deposit_transaction(
+            db,
+            txn_uuid,
+            bank_account_uuid=body.get("bank_account_uuid") or None,
+            amount=amount,
+            deposit_date=deposit_date,
+            reference_number=body.get("reference_number"),
+            remarks=body.get("remarks"),
+            actor_id=current_user.id,
+        )
+        return {
+            "status": "success",
+            "transaction_uuid": txn.uuid,
+            "amount": float(txn.amount),
+            "deposit_date": str(txn.transaction_date),
+        }
+    except BankAccountNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 @router.delete(

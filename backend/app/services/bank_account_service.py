@@ -531,49 +531,130 @@ class BankAccountService:
             },
         )
 
-    def get_liquid_funds_summary(self, db: Session, pump_id: int) -> dict:
-        accounts = self.list_bank_accounts(db, pump_id)
-        total_bank_balance = sum((a.current_balance for a in accounts), Decimal("0.00"))
+    def update_deposit_transaction(
+        self,
+        db: Session,
+        txn_uuid: str,
+        *,
+        bank_account_uuid: str | None = None,
+        amount: Decimal | None = None,
+        deposit_date: date | None = None,
+        reference_number: str | None = None,
+        remarks: str | None = None,
+        actor_id: int | None = None,
+    ) -> BankTransaction:
+        """Atomically edit a CASH DEPOSIT transaction and update old/new bank balances."""
+        txn = db.scalar(select(BankTransaction).where(BankTransaction.uuid == txn_uuid))
+        if txn is None:
+            raise BankAccountNotFoundError(f"Bank transaction '{txn_uuid}' not found.")
+        if txn.transaction_type != "DEPOSIT":
+            raise ValueError("Only cash deposit transactions can be edited here.")
 
-        # Calculate Total Cash Available from Vouchers, Payments, Incomes, and Bank Deposits
+        old_values = {
+            "bank_account_id": txn.bank_account_id,
+            "amount": str(txn.amount),
+            "transaction_date": str(txn.transaction_date),
+            "reference_number": txn.reference_number,
+            "remarks": txn.remarks,
+        }
+
+        new_amount = txn.amount if amount is None else Decimal(str(amount)).quantize(Decimal("0.01"))
+        if new_amount <= Decimal("0.00"):
+            raise ValueError("Deposit amount must be greater than zero.")
+
+        old_acc = db.get(BankAccount, txn.bank_account_id) if txn.bank_account_id else None
+        new_acc = self.get_by_uuid(db, bank_account_uuid) if bank_account_uuid else old_acc
+        if new_acc is None:
+            raise ValueError("Select a valid bank account.")
+
+        if old_acc is not None:
+            old_acc.current_balance = old_acc.current_balance - txn.amount
+        new_acc.current_balance = new_acc.current_balance + new_amount
+
+        txn.bank_account_id = new_acc.id
+        txn.amount = new_amount
+        if deposit_date is not None:
+            txn.transaction_date = deposit_date
+        if reference_number is not None:
+            txn.reference_number = reference_number.strip() or None
+        if remarks is not None:
+            txn.remarks = remarks.strip() or None
+
+        db.flush()
+        self.audit_service.log_action(
+            db,
+            action="Updated Cash Deposit",
+            target_table="bank_transactions",
+            target_id=txn_uuid,
+            actor_id=actor_id,
+            old_values=old_values,
+            new_values={
+                "bank_account_id": txn.bank_account_id,
+                "amount": str(txn.amount),
+                "transaction_date": str(txn.transaction_date),
+                "reference_number": txn.reference_number,
+                "remarks": txn.remarks,
+            },
+        )
+        db.commit()
+        db.refresh(txn)
+        return txn
+
+    def _raw_cash_available(
+        self,
+        db: Session,
+        pump_id: int,
+        as_of: date | None = None,
+    ) -> Decimal:
+        """Return unclamped cumulative cash balance (optionally up to `as_of`)."""
+        v_filters = [Voucher.pump_id == pump_id, Voucher.is_active.is_(True)]
+        p_filters = [Payment.pump_id == pump_id, Payment.is_active.is_(True)]
+        i_filters = [Income.pump_id == pump_id, Income.is_active.is_(True)]
+        bt_filters = [BankTransaction.pump_id == pump_id]
+        if as_of is not None:
+            v_filters.append(Voucher.invoice_date <= as_of)
+            p_filters.append(Payment.payment_date <= as_of)
+            i_filters.append(Income.income_date <= as_of)
+            bt_filters.append(BankTransaction.transaction_date <= as_of)
+
         cash_vouchers_sum = db.scalar(
             select(func.coalesce(func.sum(Voucher.total_amount), Decimal("0.00")))
-            .where(Voucher.pump_id == pump_id, Voucher.payment_mode == PaymentMode.CASH, Voucher.is_active.is_(True))
+            .where(*v_filters, Voucher.payment_mode == PaymentMode.CASH)
         ) or Decimal("0.00")
 
         split_cash_sum = db.scalar(
             select(func.coalesce(func.sum(Voucher.cash_amount), Decimal("0.00")))
-            .where(Voucher.pump_id == pump_id, Voucher.payment_mode == PaymentMode.SPLIT, Voucher.is_active.is_(True))
+            .where(*v_filters, Voucher.payment_mode == PaymentMode.SPLIT)
         ) or Decimal("0.00")
 
         cash_payments_sum = db.scalar(
             select(func.coalesce(func.sum(Payment.amount), Decimal("0.00")))
-            .where(Payment.pump_id == pump_id, Payment.payment_mode == PaymentMode.CASH, Payment.is_active.is_(True))
+            .where(*p_filters, Payment.payment_mode == PaymentMode.CASH)
         ) or Decimal("0.00")
 
         split_cash_payments_sum = db.scalar(
             select(func.coalesce(func.sum(func.coalesce(Payment.cash_amount, Decimal("0.00"))), Decimal("0.00")))
-            .where(Payment.pump_id == pump_id, Payment.payment_mode == PaymentMode.SPLIT, Payment.is_active.is_(True))
+            .where(*p_filters, Payment.payment_mode == PaymentMode.SPLIT)
         ) or Decimal("0.00")
 
         cash_income_sum = db.scalar(
             select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
-            .where(Income.pump_id == pump_id, Income.payment_mode == PaymentMode.CASH, Income.kind == IncomeKind.INCOME, Income.is_active.is_(True))
+            .where(*i_filters, Income.payment_mode == PaymentMode.CASH, Income.kind == IncomeKind.INCOME)
         ) or Decimal("0.00")
 
         cash_expenses_sum = db.scalar(
             select(func.coalesce(func.sum(Income.amount), Decimal("0.00")))
-            .where(Income.pump_id == pump_id, Income.payment_mode == PaymentMode.CASH, Income.kind == IncomeKind.EXPENSE, Income.is_active.is_(True))
+            .where(*i_filters, Income.payment_mode == PaymentMode.CASH, Income.kind == IncomeKind.EXPENSE)
         ) or Decimal("0.00")
 
         cash_deposits_to_bank_sum = db.scalar(
             select(func.coalesce(func.sum(BankTransaction.amount), Decimal("0.00")))
-            .where(BankTransaction.pump_id == pump_id, BankTransaction.transaction_type == "DEPOSIT")
+            .where(*bt_filters, BankTransaction.transaction_type == "DEPOSIT")
         ) or Decimal("0.00")
 
         cash_withdrawals_from_bank_sum = db.scalar(
             select(func.coalesce(func.sum(BankTransaction.amount), Decimal("0.00")))
-            .where(BankTransaction.pump_id == pump_id, BankTransaction.transaction_type == "CASH_WITHDRAWAL")
+            .where(*bt_filters, BankTransaction.transaction_type == "CASH_WITHDRAWAL")
         ) or Decimal("0.00")
 
         total_cash_in = (
@@ -585,11 +666,19 @@ class BankAccountService:
             + cash_withdrawals_from_bank_sum
         )
         total_cash_out = cash_expenses_sum + cash_deposits_to_bank_sum
+        return (total_cash_in - total_cash_out).quantize(Decimal("0.01"))
 
-        total_cash_available = total_cash_in - total_cash_out
-        if total_cash_available < Decimal("0.00"):
-            total_cash_available = Decimal("0.00")
+    def get_liquid_funds_summary(
+        self,
+        db: Session,
+        pump_id: int,
+        as_of: date | None = None,
+    ) -> dict:
+        accounts = self.list_bank_accounts(db, pump_id)
+        total_bank_balance = sum((a.current_balance for a in accounts), Decimal("0.00"))
 
+        raw_cash = self._raw_cash_available(db, pump_id, as_of=as_of)
+        total_cash_available = raw_cash if raw_cash >= Decimal("0.00") else Decimal("0.00")
         total_liquid_funds = total_cash_available + total_bank_balance
 
         return {
@@ -606,18 +695,21 @@ class BankAccountService:
         target_amount: Decimal,
         reason: str | None = None,
         actor_id: int | None = None,
+        adjustment_date: date | None = None,
     ) -> dict:
-        """Set Total Cash Available to target_amount by recording an audited Cash Adjustment entry."""
+        """Set Total Cash Available (as of adjustment_date) to target_amount via an audited Cash Adjustment row."""
         if target_amount < Decimal("0.00"):
             raise ValueError("Cash available cannot be negative.")
-        current = Decimal(str(self.get_liquid_funds_summary(db, pump_id)["total_cash_available"]))
-        delta = (target_amount - current).quantize(Decimal("0.01"))
+        eff_date = adjustment_date or date.today()
+        # Use unclamped raw balance so adjusting from a negative underlying cash sum actually lands on target_amount.
+        current_raw = self._raw_cash_available(db, pump_id, as_of=eff_date)
+        delta = (target_amount - current_raw).quantize(Decimal("0.01"))
         if delta == Decimal("0.00"):
-            return self.get_liquid_funds_summary(db, pump_id)
+            return self.get_liquid_funds_summary(db, pump_id, as_of=eff_date)
 
         adj = Income(
             kind=IncomeKind.INCOME if delta > 0 else IncomeKind.EXPENSE,
-            income_date=date.today(),
+            income_date=eff_date,
             amount=abs(delta),
             category="Cash Adjustment",
             description=reason.strip() if reason and reason.strip() else "Opening / manual cash drawer adjustment",
@@ -633,11 +725,11 @@ class BankAccountService:
             target_table="incomes",
             target_id=str(adj.id),
             actor_id=actor_id,
-            old_values={"total_cash_available": str(current)},
-            new_values={"total_cash_available": str(target_amount), "delta": str(delta), "reason": adj.description},
+            old_values={"total_cash_available": str(current_raw), "date": str(eff_date)},
+            new_values={"total_cash_available": str(target_amount), "delta": str(delta), "date": str(eff_date), "reason": adj.description},
         )
         db.commit()
-        return self.get_liquid_funds_summary(db, pump_id)
+        return self.get_liquid_funds_summary(db, pump_id, as_of=eff_date)
 
     def list_transactions(self, db: Session, pump_id: int, limit: int = 50) -> list[dict]:
         txns = db.scalars(

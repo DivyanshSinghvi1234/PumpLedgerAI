@@ -13,15 +13,22 @@ class BankAccountService {
     return res.data;
   }
 
-  async getLiquidFundsSummary(): Promise<LiquidFundsSummary> {
-    const res = await api.get<LiquidFundsSummary>("/v1/bank-accounts/summary");
+  async getLiquidFundsSummary(asOf?: string): Promise<LiquidFundsSummary> {
+    const res = await api.get<LiquidFundsSummary>("/v1/bank-accounts/summary", {
+      params: asOf ? { as_of: asOf } : undefined,
+    });
     return res.data;
   }
 
-  async adjustCashAvailable(targetAmount: number, reason?: string): Promise<LiquidFundsSummary> {
+  async adjustCashAvailable(
+    targetAmount: number,
+    reason?: string,
+    adjustmentDate?: string
+  ): Promise<LiquidFundsSummary> {
     const res = await api.post<LiquidFundsSummary>("/v1/bank-accounts/adjust-cash", {
       target_amount: targetAmount,
       reason: reason?.trim() || undefined,
+      adjustment_date: adjustmentDate || undefined,
     });
     return res.data;
   }
@@ -99,6 +106,19 @@ class BankAccountService {
 
   async deleteBankAccount(uuid: string): Promise<void> {
     await api.delete(`/v1/bank-accounts/${uuid}`);
+  }
+
+  async updateCashDeposit(
+    txnUuid: string,
+    payload: {
+      bank_account_uuid?: string;
+      amount?: number;
+      deposit_date?: string;
+      reference_number?: string;
+      remarks?: string;
+    }
+  ): Promise<void> {
+    await api.patch(`/v1/bank-accounts/transactions/${txnUuid}`, payload);
   }
 
   async reverseTransaction(txnUuid: string): Promise<void> {
