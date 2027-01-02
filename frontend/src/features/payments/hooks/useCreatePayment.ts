@@ -54,8 +54,12 @@ export function useCreatePayment() {
       toast.success("Payment recorded.");
     },
 
-    onError: () => {
-      toast.error("Unable to record payment.");
+    onError: (err: any) => {
+      const detail = err?.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ")
+        : detail || err?.message || "Unable to record payment.";
+      toast.error(msg);
     },
   });
 }

@@ -106,20 +106,20 @@ class TestFIFOPaymentAllocation:
         assert v_resp.json()["payment_status"] == "PAID"
         assert v_resp.json()["balance_due"] == "0.00"
         
-        # BUG: Customer balance will be 1500 - 2000 = -500 (negative!)
-        # But only 500 was actually applied to vouchers
+        # Full 2000 payment is persisted and posted to ledger:
+        # 500 settles voucher, remaining 1500 clears 1000 opening balance + 500 advance.
+        assert Decimal(payment_resp.json()["amount"]) == Decimal("2000.00")
         cust_resp = client.get(f"/api/v1/customers/{customer['uuid']}", headers=auth_headers)
         balance = Decimal(cust_resp.json()["outstanding_balance"])
-        # Should be 1500 - 500 = 1000, but bug makes it -500
-        assert balance == Decimal("1000.00"), f"Balance should be 1000 (1500 - 500 allocated), got {balance}"
+        assert balance == Decimal("-500.00"), f"Balance should be -500 (1500 - 2000 paid), got {balance}"
 
     def test_fifo_no_vouchers_should_not_post_ledger(self, client, auth_headers, customer):
-        """FIFO with no outstanding vouchers should not reduce customer balance."""
+        """Payment with no vouchers must still persist and reduce opening balance/backlog."""
         # Customer has opening balance 1000, no credit vouchers
         cust_resp = client.get(f"/api/v1/customers/{customer['uuid']}", headers=auth_headers)
         assert cust_resp.json()["outstanding_balance"] == "1000.00"
         
-        # Try FIFO payment
+        # Record payment against opening balance / backlog
         payment_resp = client.post(
             "/api/v1/payments/allocate-fifo",
             headers=auth_headers,
@@ -130,14 +130,18 @@ class TestFIFOPaymentAllocation:
                 "payment_date": "2026-07-12",
             },
         )
-        # Currently returns 201 but shouldn't post ledger
         assert payment_resp.status_code == 201
-        
-        # BUG: Balance becomes 500 (1000 - 500) but no vouchers were settled
+        assert Decimal(payment_resp.json()["amount"]) == Decimal("500.00")
+
+        # Must appear in Payments list and reduce customer balance from 1000 -> 500
         cust_resp = client.get(f"/api/v1/customers/{customer['uuid']}", headers=auth_headers)
         balance = Decimal(cust_resp.json()["outstanding_balance"])
-        # Should remain 1000 since no vouchers to settle
-        assert balance == Decimal("1000.00"), f"Balance should remain 1000 (no vouchers), got {balance}"
+        assert balance == Decimal("500.00"), f"Balance should be 500 (1000 - 500 paid), got {balance}"
+        list_resp = client.get(
+            f"/api/v1/payments?customer_uuid={customer['uuid']}", headers=auth_headers
+        )
+        assert list_resp.status_code == 200
+        assert any(p["uuid"] == payment_resp.json()["uuid"] for p in list_resp.json()["items"])
 
 
 class TestVoucherSettle:

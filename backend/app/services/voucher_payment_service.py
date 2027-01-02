@@ -430,42 +430,41 @@ class VoucherPaymentService:
                 )
                 db.add(settlement)
 
-        # Update payment amount to what was actually allocated
-        payment.amount = total_allocated
+        # Keep the full payment amount received: settle unpaid vouchers FIFO,
+        # and let any remainder reduce opening balance / backlog or stay as
+        # advance credit on the customer ledger.
+        self.ledger_service.post(
+            db,
+            customer,
+            LedgerEntryType.PAYMENT,
+            amount,
+            entry_date=payment_date,
+            reference_type="PAYMENT",
+            reference_id=payment.id,
+            remarks=payment.remarks,
+            extra_objects=touched,
+            actor_id=actor_id,
+        )
 
-        # Post single ledger entry for total allocated amount if it is greater than zero
-        if total_allocated > 0:
-            self.ledger_service.post(
-                db,
-                customer,
-                LedgerEntryType.PAYMENT,
-                total_allocated,
-                entry_date=payment_date,
-                reference_type="PAYMENT",
-                reference_id=payment.id,
-                remarks=payment.remarks,
-                extra_objects=touched,
-                actor_id=actor_id,
-            )
-
-            # Log audit log
-            self.audit_service.log_action(
-                db,
-                action="Received Payment (FIFO Allocation)",
-                target_table="payments",
-                target_id=str(payment.id),
-                actor_id=actor_id,
-                new_values={
-                    "customer_id": str(customer.id),
-                    "amount": str(total_allocated),
-                    "payment_mode": payment_mode.value,
-                    "payment_date": str(payment_date),
-                    "reference_number": reference_number,
-                    "remarks": payment.remarks,
-                    "vehicle_id": str(vehicle.id) if vehicle else None,
-                    "voucher_count": len(touched),
-                }
-            )
+        # Log audit log
+        self.audit_service.log_action(
+            db,
+            action="Received Payment (FIFO Allocation)",
+            target_table="payments",
+            target_id=str(payment.id),
+            actor_id=actor_id,
+            new_values={
+                "customer_id": str(customer.id),
+                "amount": str(amount),
+                "allocated_to_vouchers": str(total_allocated),
+                "payment_mode": payment_mode.value,
+                "payment_date": str(payment_date),
+                "reference_number": reference_number,
+                "remarks": payment.remarks,
+                "vehicle_id": str(vehicle.id) if vehicle else None,
+                "voucher_count": len(touched),
+            }
+        )
 
         db.refresh(payment)
         return payment
