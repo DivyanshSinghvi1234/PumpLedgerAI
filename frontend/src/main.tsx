@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { LanguageProvider } from "@/i18n/LanguageContext";
 import { PreferencesProvider } from "@/lib/preferences";
+import { Toaster } from "@/components/ui/sonner";
 
 import router from "./routes";
 import { queryClient } from "./lib/queryClient";
@@ -68,6 +69,7 @@ ReactDOM.createRoot(
         <LanguageProvider>
           <QueryClientProvider client={queryClient}>
             <RouterProvider router={router} />
+            <Toaster position="top-right" richColors closeButton />
           </QueryClientProvider>
         </LanguageProvider>
       </PreferencesProvider>

@@ -2884,6 +2884,7 @@ export default function RegisterPage() {
                         type="button"
                         disabled={!liquidSummary}
                         onClick={() => {
+                          adjustCashMutation.reset();
                           setEditCashAmount(String(cashAvailableForRegister));
                           setEditCashReason("");
                           setEditCashOpen(true);
@@ -4361,6 +4362,7 @@ export default function RegisterPage() {
                                 type="button"
                                 disabled={!liquidSummary}
                                 onClick={() => {
+                                  adjustCashMutation.reset();
                                   setEditCashAmount(String(cashAvailableForRegister));
                                   setEditCashReason("");
                                   setEditCashOpen(true);
@@ -5677,6 +5679,13 @@ export default function RegisterPage() {
             <p className="rounded-lg border border-hairline bg-surface-2/60 p-2.5 text-[11px] text-ink-muted">
               Saves an audited Cash Adjustment on this date — automatically updates later days and Cash &amp; Bank.
             </p>
+            {adjustCashMutation.isError && (
+              <p className="rounded-lg border border-red-300 bg-red-50 px-2.5 py-2 text-xs font-medium text-red-700">
+                {(adjustCashMutation.error as any)?.response?.data?.detail ||
+                  (adjustCashMutation.error as any)?.message ||
+                  "Could not update cash balance."}
+              </p>
+            )}
             <div className="flex gap-2">
               <Button
                 type="button"
