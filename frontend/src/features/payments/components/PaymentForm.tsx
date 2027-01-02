@@ -331,6 +331,8 @@ export default function PaymentForm({
             interestMode !== "CASH" ? data.bank_account_uuid || null : null,
         });
         queryClient.invalidateQueries({ queryKey: ["incomes"] });
+        queryClient.invalidateQueries({ queryKey: ["registerPayments"] });
+        queryClient.invalidateQueries({ queryKey: ["upiSummary"] });
         queryClient.invalidateQueries({ queryKey: ["bank-accounts"] });
         queryClient.invalidateQueries({ queryKey: ["bank-accounts-summary"] });
         queryClient.invalidateQueries({ queryKey: ["daily-snapshot"] });

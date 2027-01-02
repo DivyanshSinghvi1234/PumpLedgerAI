@@ -77,7 +77,9 @@ export default function CustomerLedgerPage() {
     enabled: Boolean(customerUuid),
   });
 
-  const unpaidVouchers = unpaidVouchersData?.items ?? [];
+  const unpaidVouchers = (unpaidVouchersData?.items ?? []).filter(
+    (v) => Number(v.balance_due ?? 0) > 0 && v.customer_uuid === customerUuid
+  );
   const selectedTotal = unpaidVouchers
     .filter((v) => selectedVoucherUuids.includes(v.uuid))
     .reduce((sum, v) => sum + Number(v.balance_due ?? v.total_amount ?? 0), 0);

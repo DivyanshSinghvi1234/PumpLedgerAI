@@ -175,6 +175,8 @@ def get_vouchers(
             search=search or None,
             fuel_type=fuel_type or None,
             payment_mode=payment_mode or None,
+            payment_status=payment_status or None,
+            customer_uuid=customer_uuid or None,
             verification_status=verification_status or None,
             from_date=from_date,
             to_date=to_date,

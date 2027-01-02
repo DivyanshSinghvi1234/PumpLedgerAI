@@ -44,6 +44,7 @@ import incomeService from "@/features/income/services/incomeService";
 import dayClosingService from "@/features/day-closing/services/dayClosingService";
 import bankAccountService from "@/features/admin/services/bankAccountService";
 import staffService from "@/features/staff/services/staffService";
+import ledgerService from "@/features/ledger/services/ledgerService";
 import type { FuelType, PaymentMode as VoucherPaymentMode, Voucher } from "@/types/voucher";
 import VoucherDialog from "@/features/vouchers/components/VoucherDialog";
 import InvoiceImageDialog from "@/features/vouchers/components/InvoiceImageDialog";
@@ -474,6 +475,14 @@ export default function RegisterPage() {
     queryFn: () => paymentService.getPayments({ payment_date: date, page_size: 100 }),
     enabled: !isOperator,
   });
+
+  const { data: dailyAdjustments = [] } = useQuery({
+    queryKey: ["registerLedgerAdjustments", date],
+    queryFn: () => ledgerService.getDailyAdjustments(date),
+    enabled: !isOperator,
+  });
+  const debitAdjustments = dailyAdjustments.filter((a) => a.entry_type === "DEBIT_ADJUSTMENT");
+  const creditAdjustments = dailyAdjustments.filter((a) => a.entry_type === "CREDIT_ADJUSTMENT");
 
   const { data: incomesData } = useQuery({
     queryKey: ["incomes", date],
@@ -1837,19 +1846,29 @@ export default function RegisterPage() {
   );
 
   const realUpiOtherIncomes = rawIncomesChrono
-    .filter((item) => item.kind === "INCOME" && item.payment_mode === "UPI")
-    .map((item) => ({
-      uuid: item.uuid,
-      kind: "UPI_INCOME" as const,
-      typeLabel: extractInterestCustomer(item) ? "Int" : "UPI+",
-      quantity_liters: 0,
-      interestFor: extractInterestCustomer(item),
-      customer_name: extractInterestCustomer(item)
-        ? `${item.description.replace(/^Interest received\s+[—-]\s+/i, "")} — Interest [UPI]`
-        : `${item.description} [UPI]`,
-      amount: Number(item.amount ?? 0),
-      isLoan: false,
-    }));
+    .filter(
+      (item) =>
+        item.kind === "INCOME" &&
+        item.payment_mode !== "CASH" &&
+        (item.category || "").toLowerCase() !== "cash adjustment"
+    )
+    .map((item) => {
+      const mode = item.payment_mode || "UPI";
+      const intCust = extractInterestCustomer(item);
+      return {
+        uuid: item.uuid,
+        kind: "UPI_INCOME" as const,
+        typeLabel: intCust ? "Int" : `${mode}+`,
+        modeLabel: mode,
+        quantity_liters: 0,
+        interestFor: intCust,
+        customer_name: intCust
+          ? `${item.description.replace(/^Interest received\s+[—-]\s+/i, "")} — Interest [${mode}]`
+          : `${item.description} [${mode}]`,
+        amount: Number(item.amount ?? 0),
+        isLoan: false,
+      };
+    });
 
   const matchedUpiInterestUuids = new Set<string>();
   const interleavedUpiPaymentRows: (
@@ -3661,24 +3680,21 @@ export default function RegisterPage() {
                             ) : row.kind === "UPI_SUMMARY" || row.kind === "POS_SUMMARY" ? (
                               <div key={row.uuid} className={`group grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}>
                                 <div
-                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${
-                                    row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
-                                  }`}
+                                  className={`text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold ${row.kind === "POS_SUMMARY" ? "text-blue-800" : "text-emerald-800"
+                                    }`}
                                 >
                                   {row.kind === "POS_SUMMARY" ? "POS" : "UPI"}
                                 </div>
                                 <div
-                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${
-                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                  }`}
+                                  className={`text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[12px] sm:text-[13px] ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                    }`}
                                 >
                                   {row.quantity_liters > 0 ? fmtTrim(row.quantity_liters) : "—"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span
-                                    className={`pl-handwritten-strong truncate ${
-                                      row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                    }`}
+                                    className={`pl-handwritten-strong truncate ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                      }`}
                                   >
                                     {row.customer_name}
                                   </span>
@@ -3690,11 +3706,10 @@ export default function RegisterPage() {
                                         setNewUpiAccBankUuid(settlementBankUuid || bankAccounts?.[0]?.uuid || "");
                                         setUpiSheetOpen(true);
                                       }}
-                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${
-                                        row.kind === "POS_SUMMARY"
+                                      className={`inline-flex items-center gap-0.5 text-[10px] font-sans font-bold ml-1 shrink-0 no-print cursor-pointer rounded border px-1 ${row.kind === "POS_SUMMARY"
                                           ? "text-blue-800 hover:text-blue-950 border-blue-700/30 bg-blue-50/80"
                                           : "text-emerald-800 hover:text-emerald-950 border-emerald-700/30 bg-emerald-50/80"
-                                      }`}
+                                        }`}
                                       title={row.kind === "POS_SUMMARY" ? "Add / Edit POS / Direct Bank amount & qty" : "Add / Edit UPI amount & qty"}
                                     >
                                       {row.kind === "POS_SUMMARY" ? "+ POS" : "+ UPI"}
@@ -3702,9 +3717,8 @@ export default function RegisterPage() {
                                   )}
                                 </div>
                                 <div
-                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${
-                                    row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
-                                  }`}
+                                  className={`text-right font-bold pr-1 pl-handwritten-strong h-full flex items-center justify-end text-[12px] sm:text-[13px] ${row.kind === "POS_SUMMARY" ? "text-blue-900" : "text-emerald-900"
+                                    }`}
                                 >
                                   {formatLedgerAmount(row.amount)}
                                 </div>
@@ -3715,7 +3729,7 @@ export default function RegisterPage() {
                                   {row.typeLabel === "Int" ? "Int" : "Inc"}
                                 </div>
                                 <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[11px] text-neutral-500">
-                                  UPI
+                                  {row.modeLabel || "UPI"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center justify-between min-w-0">
                                   <span className="pl-handwritten text-emerald-900 truncate">{row.customer_name}</span>
@@ -3740,7 +3754,7 @@ export default function RegisterPage() {
                                   Jama
                                 </div>
                                 <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[11px] text-neutral-500">
-                                  UPI
+                                  {row.modeLabel || "UPI"}
                                 </div>
                                 <div className="pl-2 sm:pl-3 truncate pr-1 sm:pr-2 h-full flex items-center min-w-0">
                                   <span className="pl-handwritten text-teal-900 truncate">{row.customer_name}</span>
@@ -3778,6 +3792,37 @@ export default function RegisterPage() {
                                 </div>
                               </div>
                             )
+                          )}
+
+                          {/* Non-cash Debit Adjustments from Customer Ledger (LEFT side, does not change Cash) */}
+                          {debitAdjustments.length > 0 && (
+                            <div className="pt-1 border-t border-dashed border-[#A33A32]/25 space-y-0.5">
+                              <div className="text-[9px] font-sans font-bold uppercase tracking-wider text-amber-800 px-1">
+                                Ledger Debit Adjustments (Non-cash)
+                              </div>
+                              {debitAdjustments.map((adj) => (
+                                <div
+                                  key={adj.uuid}
+                                  className={`grid ${leftGridCols} min-h-[24px] sm:h-[20px] items-center`}
+                                >
+                                  <div className="text-center pr-1 border-r border-[#A33A32]/25 h-full flex items-center justify-center text-[10px] font-mono font-bold text-amber-800">
+                                    Dr
+                                  </div>
+                                  <div className="text-center pl-handwritten pr-1 border-r border-[#A33A32]/25 text-amber-800 h-full flex items-center justify-center text-[10px]">
+                                    Item
+                                  </div>
+                                  <div className="pl-2 sm:pl-3 truncate pr-1 h-full flex items-center min-w-0">
+                                    <span className="pl-handwritten text-amber-900 truncate">
+                                      {adj.customer_name}
+                                      {adj.remarks ? ` — ${adj.remarks}` : ""}
+                                    </span>
+                                  </div>
+                                  <div className="text-right pr-1 pl-handwritten text-amber-900 h-full flex items-center justify-end text-[12px] sm:text-[13px]">
+                                    {formatLedgerAmount(adj.amount)}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           )}
 
                           {/* Unified Inline Entry Row: Type (Income/Expense) -> Qty -> Particulars -> Amount */}
@@ -4727,6 +4772,26 @@ export default function RegisterPage() {
                               </div>
                             );
                           })}
+
+                          {/* Non-cash Credit Adjustments from Customer Ledger (RIGHT side, does not change Cash) */}
+                          {creditAdjustments.length > 0 && (
+                            <div className="pt-1 border-t border-dashed border-[#A33A32]/25 space-y-0.5">
+                              <div className="flex items-center min-h-[22px] sm:h-[18px] text-[10px] font-sans font-bold uppercase tracking-wide text-emerald-800">
+                                <span className="flex-1">Ledger Credit Adjustments (Non-cash)</span>
+                              </div>
+                              {creditAdjustments.map((adj) => (
+                                <div key={adj.uuid} className="flex items-center min-h-[24px] sm:h-[20px] pl-handwritten text-[12px] text-emerald-900">
+                                  <span className="truncate flex-1 pr-2">
+                                    Cr: {adj.customer_name}
+                                    {adj.remarks ? ` — ${adj.remarks}` : ""}
+                                  </span>
+                                  <span className="pl-handwritten-strong font-bold text-[13px] pr-1 shrink-0">
+                                    {formatLedgerAmount(adj.amount)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
 
                           {/* Inline Right-Page Cash Income / Money Lended Entry */}
                           {!isLocked && (

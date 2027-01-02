@@ -12,6 +12,16 @@ export interface LedgerSearchParams {
   page_size?: number;
 }
 
+export interface DailyLedgerAdjustment {
+  uuid: string;
+  customer_uuid: string | null;
+  customer_name: string;
+  entry_type: "DEBIT_ADJUSTMENT" | "CREDIT_ADJUSTMENT";
+  amount: number;
+  entry_date: string;
+  remarks: string | null;
+}
+
 class LedgerService {
   async getLedger(
     customerUuid: string,
@@ -25,6 +35,14 @@ class LedgerService {
         }
       );
 
+    return response.data;
+  }
+
+  async getDailyAdjustments(onDate: string): Promise<DailyLedgerAdjustment[]> {
+    const response = await api.get<DailyLedgerAdjustment[]>(
+      "/v1/customers/ledger/adjustments",
+      { params: { on_date: onDate } }
+    );
     return response.data;
   }
 
