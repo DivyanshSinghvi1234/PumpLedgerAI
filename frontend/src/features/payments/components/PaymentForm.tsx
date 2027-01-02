@@ -34,6 +34,7 @@ const PAYMENT_OPTIONS: { label: string; value: PaymentMode }[] = [
   { label: "Cash", value: "CASH" },
   { label: "UPI", value: "UPI" },
   { label: "Card", value: "CARD" },
+  { label: "BPCL Card", value: "BPCL" },
   { label: "Bank Transfer", value: "BANK" },
   { label: "Split (Cash + Bank/UPI)", value: "SPLIT" },
   { label: "Credit", value: "CREDIT" },
@@ -55,7 +56,7 @@ const paymentSchema = z.object({
     .number()
     .positive("Amount must be greater than 0"),
 
-  payment_mode: z.enum(["CASH", "UPI", "CARD", "BANK", "CREDIT", "SPLIT"]),
+  payment_mode: z.enum(["CASH", "UPI", "CARD", "BPCL", "BANK", "CREDIT", "SPLIT"]),
 
   cash_amount: z.coerce.number().min(0).optional(),
 
@@ -390,7 +391,7 @@ export default function PaymentForm({
           </div>
         )}
 
-        {(paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BANK" || paymentMode === "SPLIT") && (
+        {(paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BPCL" || paymentMode === "BANK" || paymentMode === "SPLIT") && (
           <div className="col-span-1 sm:col-span-2">
             <BankAccountSelect
               value={watch("bank_account_uuid")}

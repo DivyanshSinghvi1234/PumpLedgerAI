@@ -45,6 +45,7 @@ const PAYMENT_OPTIONS: { label: string; value: PaymentMode }[] = [
   { label: "Cash", value: "CASH" },
   { label: "UPI", value: "UPI" },
   { label: "Card", value: "CARD" },
+  { label: "BPCL Card", value: "BPCL" },
   { label: "Bank Transfer", value: "BANK" },
   { label: "Credit", value: "CREDIT" },
   { label: "Split (Multi-Payment)", value: "SPLIT" },
@@ -83,7 +84,7 @@ const voucherSchema = z
       .number()
       .positive("Total must be greater than 0"),
 
-    payment_mode: z.enum(["CASH", "UPI", "CARD", "BANK", "CREDIT", "SPLIT"]),
+    payment_mode: z.enum(["CASH", "UPI", "CARD", "BPCL", "BANK", "CREDIT", "SPLIT"]),
 
     bank_account_uuid: z.string().optional(),
 
@@ -359,7 +360,7 @@ export default function VoucherForm({
       customer_uuid: data.customer_uuid || null,
       employee_uuid: data.employee_uuid || null,
       bank_account_uuid:
-        (data.payment_mode === "BANK" || data.payment_mode === "UPI" || data.payment_mode === "CARD" || data.payment_mode === "SPLIT") && data.bank_account_uuid
+        (data.payment_mode === "BANK" || data.payment_mode === "UPI" || data.payment_mode === "CARD" || data.payment_mode === "BPCL" || data.payment_mode === "SPLIT") && data.bank_account_uuid
           ? data.bank_account_uuid
           : null,
     };
@@ -588,7 +589,7 @@ export default function VoucherForm({
           </div>
         )}
 
-        {(paymentMode === "BANK" || paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "SPLIT") && (
+        {(paymentMode === "BANK" || paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BPCL" || paymentMode === "SPLIT") && (
           <div className="sm:col-span-2">
             <BankAccountSelect
               value={watch("bank_account_uuid")}

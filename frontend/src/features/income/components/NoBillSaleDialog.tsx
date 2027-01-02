@@ -29,6 +29,7 @@ const PAYMENT_OPTIONS: { label: string; value: PaymentMode }[] = [
   { label: "Cash", value: "CASH" },
   { label: "UPI", value: "UPI" },
   { label: "Card", value: "CARD" },
+  { label: "BPCL Card", value: "BPCL" },
   { label: "Credit", value: "CREDIT" },
 ];
 

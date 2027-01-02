@@ -180,7 +180,7 @@ class StaffDailyRecordService:
                 cash_collected += _q2(v.total_amount)
             elif mode == PaymentMode.UPI:
                 upi_station += _q2(v.total_amount)
-            elif mode == PaymentMode.CARD:
+            elif mode in (PaymentMode.CARD, PaymentMode.BPCL):
                 card_received += _q2(v.total_amount)
             elif mode == PaymentMode.CREDIT:
                 credit_count += 1
@@ -206,7 +206,7 @@ class StaffDailyRecordService:
                 cash_collected += _q2(p.amount)
             elif mode == PaymentMode.UPI:
                 upi_station += _q2(p.amount)
-            elif mode == PaymentMode.CARD:
+            elif mode in (PaymentMode.CARD, PaymentMode.BPCL):
                 card_received += _q2(p.amount)
             elif mode == PaymentMode.SPLIT:
                 # ponytail: Payment SPLIT stores cash_amount + bank_amount only (no UPI vs Card split).
@@ -226,7 +226,7 @@ class StaffDailyRecordService:
                 cash_collected += _q2(inc.amount)
             elif inc.payment_mode == PaymentMode.UPI:
                 upi_station += _q2(inc.amount)
-            elif inc.payment_mode == PaymentMode.CARD:
+            elif inc.payment_mode in (PaymentMode.CARD, PaymentMode.BPCL):
                 card_received += _q2(inc.amount)
 
         return {

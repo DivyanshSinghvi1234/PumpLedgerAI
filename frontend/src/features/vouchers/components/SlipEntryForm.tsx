@@ -109,6 +109,7 @@ const MODE_BUTTONS: { label: string; value: PaymentMode }[] = [
   { label: "Cash", value: "CASH" },
   { label: "UPI", value: "UPI" },
   { label: "Card", value: "CARD" },
+  { label: "BPCL Card", value: "BPCL" },
 ];
 
 const PRESET_AMOUNTS = ["500", "1000", "2000", "5000"];
@@ -464,7 +465,7 @@ export default function SlipEntryForm({
         : {}),
       items: parsedItems,
       bank_account_uuid:
-        (paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BANK") && bankUuid
+        (paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BPCL" || paymentMode === "BANK") && bankUuid
           ? bankUuid
           : undefined,
       upi_account_uuid: paymentMode === "UPI" && upiUuid ? upiUuid : undefined,
@@ -724,7 +725,7 @@ export default function SlipEntryForm({
             </div>
           </div>
 
-          {(paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BANK") && (
+          {(paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BPCL" || paymentMode === "BANK") && (
             <div className="space-y-2 rounded-xl border border-hairline bg-surface-2/60 p-3">
               {paymentMode === "UPI" && (
                 <UpiAccountSelect

@@ -548,7 +548,10 @@ export default function BankAccountsPage() {
                     <Badge className="bg-blue-500/12 text-blue-600 dark:text-blue-400 border border-blue-500/25 font-bold text-[10px]">
                       {acc.bank_name}
                     </Badge>
-                    <StatusBadge variant="SYNCED" label={acc.account_type} />
+                    <StatusBadge
+                      variant="SYNCED"
+                      label={acc.account_type === "OMC_WALLET" ? "BPCL / OMC" : acc.account_type}
+                    />
                   </div>
                   <CardTitle className="text-sm font-bold text-ink mt-1.5">{acc.account_name}</CardTitle>
                   <CardDescription className="text-xs font-mono text-ink-subtle tabular-nums">
@@ -929,6 +932,7 @@ export default function BankAccountsPage() {
                 >
                   <option value="CURRENT">Current Account</option>
                   <option value="SAVINGS">Savings Account</option>
+                  <option value="OMC_WALLET">BPCL / OMC Dealer Account</option>
                   <option value="OVERDRAFT">Overdraft (OD) Account</option>
                 </select>
               </div>
@@ -1279,6 +1283,7 @@ export default function BankAccountsPage() {
               >
                 <option value="CURRENT">Current Account</option>
                 <option value="SAVINGS">Savings Account</option>
+                <option value="OMC_WALLET">BPCL / OMC Dealer Account</option>
                 <option value="OD">Overdraft (OD / CC)</option>
               </select>
             </div>

@@ -190,7 +190,7 @@ class TallyService:
                 return req.ledger_mappings.cash_ledger
             elif mode == PaymentMode.UPI:
                 return req.ledger_mappings.upi_ledger
-            elif mode == PaymentMode.CARD:
+            elif mode in (PaymentMode.CARD, PaymentMode.BPCL):
                 return req.ledger_mappings.card_ledger
             return "Cash"
 

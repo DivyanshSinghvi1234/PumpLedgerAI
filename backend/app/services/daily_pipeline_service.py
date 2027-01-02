@@ -88,7 +88,7 @@ class DailyPipelineService:
                     Payment.pump_id == pump_id,
                     Payment.payment_date == target_date,
                     Payment.payment_mode.in_(
-                        [PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BANK]
+                        [PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BPCL, PaymentMode.BANK]
                     ),
                     Payment.is_active.is_(True),
                 )
@@ -826,7 +826,7 @@ class DailyPipelineService:
     def _find_unlinked_bank_entries(
         self, db: Session, pump_id: int, on_date: date | None = None
     ) -> list[dict[str, Any]]:
-        digital_modes = [PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BANK]
+        digital_modes = [PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BPCL, PaymentMode.BANK]
         results: list[dict[str, Any]] = []
 
         v_stmt = select(Voucher).where(
@@ -1017,7 +1017,7 @@ class DailyPipelineService:
                     "message": "No active Bank Account found to link legacy entries.",
                 }
 
-        digital_modes = [PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BANK]
+        digital_modes = [PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BPCL, PaymentMode.BANK]
         fixed_vouchers = 0
         fixed_payments = 0
         fixed_incomes = 0

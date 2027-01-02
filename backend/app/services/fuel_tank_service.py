@@ -179,21 +179,28 @@ class FuelTankService:
 
             expense_amt = Decimal(str(round(quantity_liters * procurement_rate, 2)))
             bank_account_id = None
-            if bank_account_uuid and payment_mode in (PaymentMode.BANK, PaymentMode.UPI, PaymentMode.CARD):
+            if payment_mode in (PaymentMode.BANK, PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BPCL):
                 from app.services.bank_account_service import BankAccountService
 
-                acc = BankAccountService().sync_from_entity(
-                    db,
-                    bank_account_uuid=bank_account_uuid,
-                    amount=expense_amt,
-                    transaction_type="EXPENSE",
-                    transaction_date=delivery_date,
-                    reference_number=f"DEL-{delivery.id}",
-                    remarks=f"Tanker Delivery ({quantity_liters}L {tank.fuel_type.value}, Inv: {invoice_number or 'N/A'})",
-                    pump_id=delivery.pump_id,
-                )
-                if acc is not None:
-                    bank_account_id = acc.id
+                ba_svc = BankAccountService()
+                target_bank_uuid = bank_account_uuid
+                if not target_bank_uuid and payment_mode == PaymentMode.BPCL:
+                    bpcl_acc = ba_svc.resolve_bpcl_account(db, delivery.pump_id)
+                    target_bank_uuid = bpcl_acc.uuid if bpcl_acc else None
+
+                if target_bank_uuid:
+                    acc = ba_svc.sync_from_entity(
+                        db,
+                        bank_account_uuid=target_bank_uuid,
+                        amount=expense_amt,
+                        transaction_type="EXPENSE",
+                        transaction_date=delivery_date,
+                        reference_number=f"DEL-{delivery.id}",
+                        remarks=f"Tanker Delivery ({quantity_liters}L {tank.fuel_type.value}, Inv: {invoice_number or 'N/A'})",
+                        pump_id=delivery.pump_id,
+                    )
+                    if acc is not None:
+                        bank_account_id = acc.id
 
             expense = Income(
                 kind=IncomeKind.EXPENSE,

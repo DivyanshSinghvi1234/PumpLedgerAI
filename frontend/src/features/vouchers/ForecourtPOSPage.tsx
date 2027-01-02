@@ -62,6 +62,7 @@ const PAYMENT_TILES: { value: PaymentMode; label: string; icon: typeof Banknote 
   { value: "CASH", label: "Cash", icon: Banknote },
   { value: "UPI", label: "UPI / QR", icon: QrCode },
   { value: "CARD", label: "Card", icon: CreditCard },
+  { value: "BPCL", label: "BPCL Card", icon: CreditCard },
   { value: "CREDIT", label: "Credit", icon: UserCheck },
 ];
 

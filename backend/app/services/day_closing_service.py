@@ -187,7 +187,7 @@ class DayClosingService:
             elif v.payment_mode == PaymentMode.UPI:
                 upi_sales += v.total_amount
                 upi_count += 1
-            elif v.payment_mode == PaymentMode.CARD:
+            elif v.payment_mode in (PaymentMode.CARD, PaymentMode.BPCL):
                 card_sales += v.total_amount
                 card_count += 1
             elif v.payment_mode == PaymentMode.BANK:

@@ -250,7 +250,7 @@ export interface PurchaseIndentCreate {
   ordered_liters: number;
   expected_delivery_date: string;
   procurement_cost_per_liter?: number | null;
-  payment_mode?: "CREDIT" | "BANK" | "UPI";
+  payment_mode?: "CREDIT" | "BANK" | "UPI" | "BPCL";
   bank_account_uuid?: string | null;
   remarks?: string | null;
 }

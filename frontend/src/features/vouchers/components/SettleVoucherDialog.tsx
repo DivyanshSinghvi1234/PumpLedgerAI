@@ -22,7 +22,7 @@ export default function SettleVoucherDialog({
 }: SettleVoucherDialogProps) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
-  const [paymentMode, setPaymentMode] = useState<"CASH" | "UPI" | "CARD" | "BANK" | "SPLIT">("CASH");
+  const [paymentMode, setPaymentMode] = useState<"CASH" | "UPI" | "CARD" | "BPCL" | "BANK" | "SPLIT">("CASH");
   const [splitCashAmount, setSplitCashAmount] = useState("");
   const [splitUpiAmount, setSplitUpiAmount] = useState("");
   const [bankUuid, setBankUuid] = useState("");
@@ -138,7 +138,7 @@ export default function SettleVoucherDialog({
               <select
                 value={paymentMode}
                 onChange={(e) => {
-                  const m = e.target.value as "CASH" | "UPI" | "CARD" | "BANK" | "SPLIT";
+                  const m = e.target.value as "CASH" | "UPI" | "CARD" | "BPCL" | "BANK" | "SPLIT";
                   setPaymentMode(m);
                   if (m === "SPLIT") {
                     const tot = Number(amount) || 0;
@@ -152,6 +152,7 @@ export default function SettleVoucherDialog({
                 <option value="UPI">UPI</option>
                 <option value="BANK">Bank Transfer</option>
                 <option value="CARD">Card</option>
+                <option value="BPCL">BPCL Card</option>
                 <option value="SPLIT">Split (Cash + UPI)</option>
               </select>
             </div>

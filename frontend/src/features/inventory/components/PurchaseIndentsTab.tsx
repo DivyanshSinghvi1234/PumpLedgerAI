@@ -45,7 +45,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
   });
   const [totalPurchaseCost, setTotalPurchaseCost] = useState("");
   const [expectedDate, setExpectedDate] = useState(todayStr);
-  const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI">("BANK");
+  const [createPaymentMode, setCreatePaymentMode] = useState<"CREDIT" | "BANK" | "UPI" | "BPCL">("BANK");
   const [createBankUuid, setCreateBankUuid] = useState("");
   const [createUpiUuid, setCreateUpiUuid] = useState("");
   const [createRemarks, setCreateRemarks] = useState("");
@@ -552,7 +552,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                 <select
                   value={createPaymentMode}
                   onChange={(e) => {
-                    const mode = e.target.value as "CREDIT" | "BANK" | "UPI";
+                    const mode = e.target.value as "CREDIT" | "BANK" | "UPI" | "BPCL";
                     setCreatePaymentMode(mode);
                     if (mode === "CREDIT") {
                       setCreateBankUuid("");
@@ -562,6 +562,7 @@ export default function PurchaseIndentsTab({ isAdminOrManager }: { isAdminOrMana
                   className="w-full bg-surface-2 border border-hairline rounded-md px-3 py-2 text-xs text-ink outline-none"
                 >
                   <option value="CREDIT">OMC Credit (Pay on Delivery)</option>
+                  <option value="BPCL">BPCL Dealer Account (Auto-deduct)</option>
                   <option value="BANK">Bank Transfer (Pre-pay Now)</option>
                   <option value="UPI">UPI (Pre-pay Now)</option>
                 </select>

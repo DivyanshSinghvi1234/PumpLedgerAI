@@ -29,7 +29,7 @@ export default function VehicleLedgerPage() {
   const queryClient = useQueryClient();
   const [showPayBox, setShowPayBox] = useState(false);
   const [payAmount, setPayAmount] = useState("");
-  const [payMode, setPayMode] = useState<"CASH" | "UPI" | "BANK" | "CARD">("BANK");
+  const [payMode, setPayMode] = useState<"CASH" | "UPI" | "BANK" | "CARD" | "BPCL">("BANK");
   const [payBankUuid, setPayBankUuid] = useState("");
   const [payRef, setPayRef] = useState("");
 
@@ -146,6 +146,7 @@ export default function VehicleLedgerPage() {
                 <option value="BANK">Bank Transfer</option>
                 <option value="UPI">UPI</option>
                 <option value="CARD">Card</option>
+                <option value="BPCL">BPCL Card</option>
                 <option value="CASH">Cash</option>
               </select>
             </div>

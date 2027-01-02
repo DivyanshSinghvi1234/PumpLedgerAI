@@ -67,6 +67,7 @@ type LeftEntryMode =
   | "INC_CASH"
   | "UPI"
   | "CARD"
+  | "BPCL"
   | "EXP_CASH"
   | "EXP_BANK"
   | "LEND_CASH";
@@ -227,18 +228,18 @@ export default function RegisterPage() {
   };
   const onNozzleEnter =
     (row: "open" | "close" | "interim" | "net", idx: number, saveAtEnd: boolean) =>
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      const next = document.querySelector<HTMLInputElement>(
-        `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
-      );
-      if (next) {
-        focusAndScroll(next, true);
-      } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
-        saveReadingsMutation.mutate();
-      }
-    };
+      (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const next = document.querySelector<HTMLInputElement>(
+          `input[data-nozzle-row="${row}"][data-nozzle-idx="${idx + 1}"]:not(:disabled)`
+        );
+        if (next) {
+          focusAndScroll(next, true);
+        } else if (saveAtEnd && !isLocked && !saveReadingsMutation.isPending) {
+          saveReadingsMutation.mutate();
+        }
+      };
 
   // Left Page inline entry: Qty -> Particulars (+ Mode / UPI / Fuel) -> Amount -> Save
   const [leftQty, setLeftQty] = useState("");
@@ -862,9 +863,9 @@ export default function RegisterPage() {
       const qtyNum =
         leftQty !== "" && !Number.isNaN(Number(leftQty)) && Number(leftQty) > 0
           ? Number(leftQty)
-          : Number((amt / activeFuelRate).toFixed(2));
+          : Number((amt / activeFuelRate).toFixed(3));
       const ratePerLiter =
-        qtyNum > 0 ? Number((amt / qtyNum).toFixed(2)) : activeFuelRate;
+        qtyNum > 0 ? Number((amt / qtyNum).toFixed(6)) : activeFuelRate;
 
       const selectedUpi = upiAccounts?.find((u) => u.uuid === leftUpiUuid);
       const bankForVoucher =
@@ -878,9 +879,11 @@ export default function RegisterPage() {
         desc ||
         (leftMode === "UPI" && selectedUpi
           ? `${selectedUpi.name} (${selectedUpi.provider})`
-          : leftMode === "CARD"
-            ? "Card EDC Sale"
-            : "Cash Sale");
+          : leftMode === "BPCL"
+            ? "BPCL Card Sale"
+            : leftMode === "CARD"
+              ? "Card EDC Sale"
+              : "Cash Sale");
 
       return voucherService.createVoucher({
         invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
@@ -1067,8 +1070,7 @@ export default function RegisterPage() {
           setBulkExpRows((prev) => prev.filter((r) => !savedIds.includes(r.id)));
         }
         toast.error(
-          `${savedIds.length > 0 ? `Saved ${savedIds.length}, stopped: ` : ""}${
-            firstError?.response?.data?.detail || firstError?.message || "Could not save expense"
+          `${savedIds.length > 0 ? `Saved ${savedIds.length}, stopped: ` : ""}${firstError?.response?.data?.detail || firstError?.message || "Could not save expense"
           }`
         );
         return;
@@ -1116,8 +1118,8 @@ export default function RegisterPage() {
       if (!selectedUpi) throw new Error("UPI account not found.");
       const activeRate = leftFuel === "DIESEL" ? hsdRate : leftFuel === "SPEED" ? msRate2 : msRate;
       const typedQty = qtyStr.trim() ? Number(qtyStr) : 0;
-      const qtyNum = typedQty > 0 ? typedQty : Number((amt / activeRate).toFixed(2));
-      const rateNum = typedQty > 0 ? Number((amt / typedQty).toFixed(2)) : activeRate;
+      const qtyNum = typedQty > 0 ? typedQty : Number((amt / activeRate).toFixed(3));
+      const rateNum = typedQty > 0 ? Number((amt / typedQty).toFixed(6)) : activeRate;
       return voucherService.createVoucher({
         invoice_number: `REG-${date.replace(/-/g, "")}-${Date.now().toString().slice(-5)}`,
         invoice_date: date,
@@ -1137,7 +1139,11 @@ export default function RegisterPage() {
       invalidateAll();
     },
     onError: (err: any) => {
-      toast.error(err?.response?.data?.detail || err?.message || "Could not save UPI entry");
+      const detail = err?.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ")
+        : detail || err?.message || "Could not save UPI entry";
+      toast.error(msg);
     },
   });
 
@@ -1302,6 +1308,27 @@ export default function RegisterPage() {
       toast.error(err?.response?.data?.detail || "Only Admin can reopen a locked day");
     },
   });
+
+  const handleLockDay = () => {
+    if (isLocked || closeDayMutation.isPending) return;
+    const msg = hasUnsavedReadings
+      ? `You have unsaved meter readings on ${date}. Save Readings first, or press OK to lock using server-saved meters.\n\nYou can reopen this day later as Admin if you need to change anything.`
+      : `Lock ${date} now? You can reopen this day later as Admin if you need to make changes.`;
+    if (!window.confirm(msg)) return;
+    closeDayMutation.mutate();
+  };
+
+  const handleReopenDay = () => {
+    if (!isLocked || !isAdmin || reopenMutation.isPending) return;
+    if (
+      !window.confirm(
+        `Reopen ${date} for editing? Any bank deposit sync for this closing will be reversed until you lock it again.`
+      )
+    ) {
+      return;
+    }
+    reopenMutation.mutate();
+  };
 
   const handleAutoFillFromShift = () => {
     if (!pipelineSnapshot) return;
@@ -1541,11 +1568,13 @@ export default function RegisterPage() {
       typeLabel:
         v.payment_mode === "CREDIT"
           ? "Credit"
-          : v.payment_mode === "CARD"
-            ? "Card"
-            : v.payment_mode === "UPI"
-              ? "UPI"
-              : "Cash",
+          : v.payment_mode === "BPCL"
+            ? "BPCL"
+            : v.payment_mode === "CARD"
+              ? "Card"
+              : v.payment_mode === "UPI"
+                ? "UPI"
+                : "Cash",
       quantity_liters: Number(v.quantity_liters ?? 0),
       customer_name:
         (v.customer_name || "Cash Customer") +
@@ -1611,53 +1640,53 @@ export default function RegisterPage() {
   const visibleLeftRows = [
     ...(nonUpiVouchers.length > 0
       ? [
-          {
-            uuid: "sec-slips",
-            kind: "SECTION" as const,
-            label: "Slips & Credit",
-            total: totalNonUpiVouchers,
-            tone: "blue" as const,
-          },
-          ...nonUpiVouchers,
-        ]
+        {
+          uuid: "sec-slips",
+          kind: "SECTION" as const,
+          label: "Slips & Credit",
+          total: totalNonUpiVouchers,
+          tone: "blue" as const,
+        },
+        ...nonUpiVouchers,
+      ]
       : []),
     ...(autoUpiRows.length > 0 || realUpiOtherIncomes.length > 0 || upiPaymentsForDate.length > 0
       ? [
-          {
-            uuid: "sec-upi",
-            kind: "SECTION" as const,
-            label: "UPI Accounts",
-            total: totalAutoUpiAmount,
-            tone: "emerald" as const,
-          },
-          ...autoUpiRows,
-          ...realUpiOtherIncomes,
-          ...upiPaymentsForDate,
-        ]
+        {
+          uuid: "sec-upi",
+          kind: "SECTION" as const,
+          label: "UPI Accounts",
+          total: totalAutoUpiAmount,
+          tone: "emerald" as const,
+        },
+        ...autoUpiRows,
+        ...realUpiOtherIncomes,
+        ...upiPaymentsForDate,
+      ]
       : []),
     ...(realExpenses.length > 0
       ? [
-          {
-            uuid: "sec-exp",
-            kind: "SECTION" as const,
-            label: "Expenses & Loans",
-            total: totalExpensesAmount,
-            tone: "red" as const,
-          },
-          ...realExpenses,
-        ]
+        {
+          uuid: "sec-exp",
+          kind: "SECTION" as const,
+          label: "Expenses & Loans",
+          total: totalExpensesAmount,
+          tone: "red" as const,
+        },
+        ...realExpenses,
+      ]
       : []),
     ...(bankDepositsForDate.length > 0
       ? [
-          {
-            uuid: "sec-dep",
-            kind: "SECTION" as const,
-            label: "Cash Deposits (Cash & Bank)",
-            total: bankDepositsTotal,
-            tone: "teal" as const,
-          },
-          ...bankDepositsForDate,
-        ]
+        {
+          uuid: "sec-dep",
+          kind: "SECTION" as const,
+          label: "Cash Deposits (Cash & Bank)",
+          total: bankDepositsTotal,
+          tone: "teal" as const,
+        },
+        ...bankDepositsForDate,
+      ]
       : []),
   ];
 
@@ -1688,22 +1717,22 @@ export default function RegisterPage() {
   // Sort nozzles within each dispenser naturally so idx (Enter order) matches visual N1→N2→N3→N4 order.
   const orderedNozzleItems = nozzleData?.items?.length
     ? (() => {
-        const dispOrder: string[] = [];
-        const byDisp = new Map<string, typeof nozzleData.items>();
-        for (const item of nozzleData.items) {
-          const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
-          if (!byDisp.has(dName)) {
-            byDisp.set(dName, []);
-            dispOrder.push(dName);
-          }
-          byDisp.get(dName)!.push(item);
+      const dispOrder: string[] = [];
+      const byDisp = new Map<string, typeof nozzleData.items>();
+      for (const item of nozzleData.items) {
+        const dName = item.dispenser_name || (item.fuel_type === "DIESEL" ? "HSD I" : "MS I");
+        if (!byDisp.has(dName)) {
+          byDisp.set(dName, []);
+          dispOrder.push(dName);
         }
-        return dispOrder.flatMap((dName) =>
-          [...(byDisp.get(dName) || [])].sort((a, b) =>
-            a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
-          )
-        );
-      })()
+        byDisp.get(dName)!.push(item);
+      }
+      return dispOrder.flatMap((dName) =>
+        [...(byDisp.get(dName) || [])].sort((a, b) =>
+          a.nozzle_name.localeCompare(b.nozzle_name, undefined, { numeric: true })
+        )
+      );
+    })()
     : [];
 
   const activeNozzles = orderedNozzleItems.length
@@ -2023,6 +2052,11 @@ export default function RegisterPage() {
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-base font-bold tracking-tight text-ink">Register Book</h2>
               <StatusBadge variant={isLocked ? "LOCKED" : "OPEN"} showDot />
+              {isLocked && !isAdmin && (
+                <span className="text-[11px] font-medium text-ink-muted">
+                  (Admin can reopen)
+                </span>
+              )}
             </div>
           </div>
 
@@ -2119,6 +2153,32 @@ export default function RegisterPage() {
                 >
                   <Printer size={13} /> {t("Print")}
                 </button>
+                {!isLocked && (
+                  <button
+                    type="button"
+                    disabled={closeDayMutation.isPending}
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      handleLockDay();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-fuel-amber font-semibold hover:bg-surface-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Lock size={13} /> {t("Lock Day")}
+                  </button>
+                )}
+                {isLocked && isAdmin && (
+                  <button
+                    type="button"
+                    disabled={reopenMutation.isPending}
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      handleReopenDay();
+                    }}
+                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-amber-600 dark:text-amber-400 font-semibold hover:bg-surface-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Unlock size={13} /> {t("Reopen Day")}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2226,6 +2286,31 @@ export default function RegisterPage() {
                 <Printer size={14} className="mr-1.5" />
                 <span>{t("Print")}</span>
               </Button>
+
+              {isLocked && isAdmin ? (
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                  disabled={reopenMutation.isPending}
+                  onClick={handleReopenDay}
+                  className="h-10 sm:h-9 border-amber-500/40 text-amber-600 dark:text-amber-400 font-semibold"
+                >
+                  <Unlock size={14} className="mr-1.5" />
+                  <span>{reopenMutation.isPending ? t("Reopening...") : t("Reopen Day")}</span>
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  type="button"
+                  disabled={isLocked || closeDayMutation.isPending}
+                  onClick={handleLockDay}
+                  className="h-10 sm:h-9 font-semibold"
+                >
+                  <Lock size={14} className="mr-1.5" />
+                  <span>{isLocked ? t("Locked") : closeDayMutation.isPending ? t("Saving...") : t("Lock Day")}</span>
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -2530,12 +2615,13 @@ export default function RegisterPage() {
                         <option value="INC_CASH">{t("Inc ₹")}</option>
                         <option value="UPI">{t("UPI")}</option>
                         <option value="CARD">Card</option>
+                        <option value="BPCL">BPCL Card</option>
                         <option value="EXP_CASH">{t("Exp ₹")}</option>
                         <option value="EXP_BANK">{t("Exp Bk")}</option>
                         <option value="LEND_CASH">{t("Loan")}</option>
                       </select>
 
-                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") ? (
+                      {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD" || leftMode === "BPCL") ? (
                         <select
                           value={leftFuel}
                           onChange={(e) => setLeftFuel(e.target.value as FuelType)}
@@ -3081,15 +3167,14 @@ export default function RegisterPage() {
                             row.kind === "SECTION" ? (
                               <div
                                 key={row.uuid}
-                                className={`flex items-center justify-between min-h-[20px] px-1.5 border-t border-b border-[#A33A32]/30 text-[10px] font-sans font-bold uppercase tracking-wide ${
-                                  row.tone === "blue"
+                                className={`flex items-center justify-between min-h-[20px] px-1.5 border-t border-b border-[#A33A32]/30 text-[10px] font-sans font-bold uppercase tracking-wide ${row.tone === "blue"
                                     ? "bg-blue-900/5 text-[#103F91]"
                                     : row.tone === "emerald"
                                       ? "bg-emerald-900/5 text-emerald-900"
                                       : row.tone === "teal"
                                         ? "bg-teal-900/5 text-teal-900"
                                         : "bg-[#A33A32]/5 text-[#A33A32]"
-                                }`}
+                                  }`}
                               >
                                 <span className="truncate">{row.label}</span>
                                 <span className="font-mono pr-0.5 shrink-0">
@@ -3280,6 +3365,7 @@ export default function RegisterPage() {
                                     <option value="INC_CASH">Inc ₹</option>
                                     <option value="UPI">UPI</option>
                                     <option value="CARD">Card</option>
+                                    <option value="BPCL">BPCL Card</option>
                                     <option value="EXP_CASH">Exp ₹</option>
                                     <option value="EXP_BANK">Exp Bk</option>
                                     <option value="LEND_CASH">Loan</option>
@@ -3378,7 +3464,8 @@ export default function RegisterPage() {
                                 {(leftMode === "CREDIT" ||
                                   leftMode === "CASH" ||
                                   leftMode === "UPI" ||
-                                  leftMode === "CARD") && (
+                                  leftMode === "CARD" ||
+                                  leftMode === "BPCL") && (
                                     <select
                                       value={leftFuel}
                                       onChange={(e) => setLeftFuel(e.target.value as FuelType)}
@@ -3834,9 +3921,8 @@ export default function RegisterPage() {
                                 {dispPairs.map((pair, pairIdx) => (
                                   <div
                                     key={`disp-pair-${pairIdx}`}
-                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${
-                                      pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
-                                    }`}
+                                    className={`grid grid-cols-2 divide-x divide-[#A33A32]/25 ${pairIdx > 0 ? "border-t border-[#A33A32]/35 pt-2" : ""
+                                      }`}
                                   >
                                     {pair.map(([dispName, dispNozzles], slotIdx) => {
                                       const rows: (typeof dispNozzles)[] = [];
@@ -4404,13 +4490,14 @@ export default function RegisterPage() {
                     <option value="INC_CASH">{t("Inc ₹")}</option>
                     <option value="UPI">{t("UPI")}</option>
                     <option value="CARD">Card</option>
+                    <option value="BPCL">BPCL Card</option>
                     <option value="EXP_CASH">{t("Exp ₹")}</option>
                     <option value="EXP_BANK">{t("Exp Bk")}</option>
                     <option value="LEND_CASH">{t("Loan")}</option>
                   </select>
                 </label>
 
-                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD") && (
+                {(leftMode === "CREDIT" || leftMode === "CASH" || leftMode === "UPI" || leftMode === "CARD" || leftMode === "BPCL") && (
                   <label className="space-y-1">
                     <span className="text-[11px] font-medium text-ink-muted block">{t("Fuel Type")}</span>
                     <select
@@ -4720,7 +4807,7 @@ export default function RegisterPage() {
                       size="sm"
                       variant="outline"
                       disabled={reopenMutation.isPending}
-                      onClick={() => reopenMutation.mutate()}
+                      onClick={handleReopenDay}
                       className="h-10 sm:h-8 flex-1 sm:flex-initial border-amber-500/40 text-amber-500 font-semibold"
                     >
                       <Unlock className="h-3.5 w-3.5 mr-1.5" /> {t("Reopen")}
@@ -4729,7 +4816,7 @@ export default function RegisterPage() {
                     <Button
                       size="sm"
                       disabled={isLocked || closeDayMutation.isPending}
-                      onClick={() => closeDayMutation.mutate()}
+                      onClick={handleLockDay}
                       className="h-10 sm:h-8 flex-1 sm:flex-initial font-semibold"
                     >
                       <Lock className="h-3.5 w-3.5 mr-1.5" />
@@ -4854,13 +4941,28 @@ export default function RegisterPage() {
                 type="button"
                 disabled={closeDayMutation.isPending}
                 onClick={() => {
-                  closeDayMutation.mutate();
                   setMobileCloseSheetOpen(false);
+                  handleLockDay();
                 }}
                 className="w-full min-h-[44px] bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm"
               >
                 <Lock className="h-4 w-4 mr-2" />
                 {closeDayMutation.isPending ? t("Saving...") : t("Save & Lock Day")}
+              </Button>
+            )}
+            {isLocked && isAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={reopenMutation.isPending}
+                onClick={() => {
+                  setMobileCloseSheetOpen(false);
+                  handleReopenDay();
+                }}
+                className="w-full min-h-[44px] border-amber-500/40 text-amber-600 dark:text-amber-400 font-bold text-sm"
+              >
+                <Unlock className="h-4 w-4 mr-2" />
+                {reopenMutation.isPending ? t("Reopening...") : t("Reopen Day")}
               </Button>
             )}
             <Button
@@ -5279,11 +5381,10 @@ export default function RegisterPage() {
                         )
                       )
                     }
-                    className={`h-9 px-2 rounded-md border text-[10px] font-mono font-bold shrink-0 cursor-pointer ${
-                      row.mode === "BANK"
+                    className={`h-9 px-2 rounded-md border text-[10px] font-mono font-bold shrink-0 cursor-pointer ${row.mode === "BANK"
                         ? "border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400"
                         : "border-hairline bg-surface-2 text-ink-muted"
-                    }`}
+                      }`}
                     title="Toggle Cash / Bank"
                   >
                     {row.mode}

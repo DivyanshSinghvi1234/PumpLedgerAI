@@ -69,21 +69,28 @@ class PurchaseIndentService:
         db.add(indent)
         db.flush()
 
-        # Optional pre-payment at indent placement (RTGS/NEFT/UPI)
+        # Optional pre-payment at indent placement (RTGS/NEFT/UPI/BPCL Dealer Account)
         if (
-            indent.payment_mode in ("BANK", "UPI")
-            and indent.bank_account_uuid
+            indent.payment_mode in ("BANK", "UPI", "BPCL")
             and procurement_cost_per_liter
             and procurement_cost_per_liter > 0
         ):
             from decimal import Decimal
             from app.services.bank_account_service import BankAccountService
 
+            ba_svc = BankAccountService()
+            target_bank_uuid = indent.bank_account_uuid
+            if not target_bank_uuid and indent.payment_mode == "BPCL":
+                bpcl_acc = ba_svc.resolve_bpcl_account(db, pump_id)
+                if bpcl_acc is not None:
+                    target_bank_uuid = bpcl_acc.uuid
+                    indent.bank_account_uuid = bpcl_acc.uuid
+
             prepay_amt = Decimal(str(round(ordered_liters * procurement_cost_per_liter, 2)))
-            if prepay_amt > Decimal("0.00"):
-                BankAccountService().sync_from_entity(
+            if target_bank_uuid and prepay_amt > Decimal("0.00"):
+                ba_svc.sync_from_entity(
                     db,
-                    bank_account_uuid=indent.bank_account_uuid,
+                    bank_account_uuid=target_bank_uuid,
                     amount=prepay_amt,
                     transaction_type="EXPENSE",
                     transaction_date=date.today(),
@@ -264,20 +271,28 @@ class PurchaseIndentService:
             if invoice_total <= 0 and landed_rate:
                 invoice_total = round(landed_rate * float(indent.ordered_liters), 2)
 
-            if indent.payment_mode in ("BANK", "UPI") and indent.bank_account_uuid and invoice_total > 0:
+            if indent.payment_mode in ("BANK", "UPI", "BPCL") and invoice_total > 0:
                 from decimal import Decimal
                 from app.models.bank_account import BankAccount, BankTransaction
                 from app.services.bank_account_service import BankAccountService
 
+                ba_svc = BankAccountService()
+                target_bank_uuid = indent.bank_account_uuid
+                if not target_bank_uuid and indent.payment_mode == "BPCL":
+                    bpcl_acc = ba_svc.resolve_bpcl_account(db, indent.pump_id)
+                    if bpcl_acc is not None:
+                        target_bank_uuid = bpcl_acc.uuid
+                        indent.bank_account_uuid = bpcl_acc.uuid
+
                 already_prepaid = db.scalar(
                     select(BankTransaction.id).where(BankTransaction.reference_number == f"IND-{indent.id}")
                 )
-                if already_prepaid is None:
+                if already_prepaid is None and target_bank_uuid:
                     ba = db.scalars(
-                        select(BankAccount).where(BankAccount.uuid == indent.bank_account_uuid)
+                        select(BankAccount).where(BankAccount.uuid == target_bank_uuid)
                     ).first()
                     if ba is not None:
-                        BankAccountService().adjust_bank_balance(
+                        ba_svc.adjust_bank_balance(
                             db,
                             bank_account_id=ba.id,
                             amount=Decimal(str(invoice_total)).quantize(Decimal("0.01")),

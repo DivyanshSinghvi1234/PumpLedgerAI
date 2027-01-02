@@ -7,6 +7,7 @@ export type FuelType =
 export type PaymentMode =
   | "CASH"
   | "CARD"
+  | "BPCL"
   | "UPI"
   | "BANK"
   | "CREDIT"

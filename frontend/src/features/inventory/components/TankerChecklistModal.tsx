@@ -26,7 +26,7 @@ export interface TankerChecklistSubmitPayload {
   observedDensity15c?: number;
   dipBeforeLiters?: number;
   dipAfterLiters?: number;
-  paymentMode: "CREDIT" | "BANK" | "UPI" | "CARD" | "CASH";
+  paymentMode: "CREDIT" | "BANK" | "UPI" | "CARD" | "BPCL" | "CASH";
   bankAccountUuid?: string;
   ignoreCapacity: boolean;
   remarks: string;
@@ -149,7 +149,7 @@ export default function TankerChecklistModal({
   const [totalInvoiceAmount, setTotalInvoiceAmount] = useState("");
   const [dipBefore, setDipBefore] = useState("");
   const [dipAfter, setDipAfter] = useState("");
-  const [paymentMode, setPaymentMode] = useState<"CREDIT" | "BANK" | "UPI" | "CARD" | "CASH">("CREDIT");
+  const [paymentMode, setPaymentMode] = useState<"CREDIT" | "BANK" | "UPI" | "CARD" | "BPCL" | "CASH">("CREDIT");
   const [bankUuid, setBankUuid] = useState("");
   const [upiUuid, setUpiUuid] = useState("");
   const [ignoreCapacity, setIgnoreCapacity] = useState(false);
@@ -298,7 +298,7 @@ export default function TankerChecklistModal({
       dipAfterLiters: dipAfter.trim() ? Number(dipAfter) : undefined,
       paymentMode,
       bankAccountUuid:
-        (paymentMode === "BANK" || paymentMode === "UPI" || paymentMode === "CARD") && bankUuid
+        (paymentMode === "BANK" || paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BPCL") && bankUuid
           ? bankUuid
           : undefined,
       ignoreCapacity,
@@ -701,7 +701,7 @@ export default function TankerChecklistModal({
                 <select
                   value={paymentMode}
                   onChange={(e) => {
-                    const mode = e.target.value as "CREDIT" | "BANK" | "UPI" | "CARD" | "CASH";
+                    const mode = e.target.value as "CREDIT" | "BANK" | "UPI" | "CARD" | "BPCL" | "CASH";
                     setPaymentMode(mode);
                     if (mode === "CREDIT" || mode === "CASH") setBankUuid("");
                   }}
@@ -711,6 +711,7 @@ export default function TankerChecklistModal({
                   <option value="BANK">Bank Transfer</option>
                   <option value="UPI">UPI</option>
                   <option value="CARD">Card</option>
+                  <option value="BPCL">BPCL Dealer Account</option>
                   <option value="CASH">Cash</option>
                 </select>
               </div>
@@ -723,7 +724,7 @@ export default function TankerChecklistModal({
                   }}
                 />
               )}
-              {(paymentMode === "BANK" || paymentMode === "UPI" || paymentMode === "CARD") && (
+              {(paymentMode === "BANK" || paymentMode === "UPI" || paymentMode === "CARD" || paymentMode === "BPCL") && (
                 <BankAccountSelect
                   value={bankUuid}
                   onChange={(id) => setBankUuid(id)}

@@ -2,6 +2,7 @@ export type PaymentMode =
   | "CASH"
   | "UPI"
   | "CARD"
+  | "BPCL"
   | "BANK"
   | "CREDIT"
   | "SPLIT";

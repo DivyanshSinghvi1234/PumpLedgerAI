@@ -379,12 +379,18 @@ class VoucherPaymentService:
             if payment_mode == PaymentMode.SPLIT
             else amount
         )
-        if bank_account_uuid and bank_sync_amount > Decimal("0.00"):
-            from app.services.bank_account_service import BankAccountService
+        from app.services.bank_account_service import BankAccountService
 
-            acc = BankAccountService().sync_from_entity(
+        ba_svc = BankAccountService()
+        target_bank_uuid = bank_account_uuid
+        if not target_bank_uuid and payment_mode == PaymentMode.BPCL:
+            bpcl_acc = ba_svc.resolve_bpcl_account(db, payment.pump_id)
+            target_bank_uuid = bpcl_acc.uuid if bpcl_acc else None
+
+        if target_bank_uuid and bank_sync_amount > Decimal("0.00"):
+            acc = ba_svc.sync_from_entity(
                 db,
-                bank_account_uuid=bank_account_uuid,
+                bank_account_uuid=target_bank_uuid,
                 amount=bank_sync_amount,
                 transaction_type="INCOME",
                 transaction_date=payment_date,

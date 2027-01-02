@@ -13,6 +13,7 @@ class PaymentMode(str, Enum):
     CASH = "CASH"
     UPI = "UPI"
     CARD = "CARD"
+    BPCL = "BPCL"
     BANK = "BANK"
     CREDIT = "CREDIT"
     SPLIT = "SPLIT"

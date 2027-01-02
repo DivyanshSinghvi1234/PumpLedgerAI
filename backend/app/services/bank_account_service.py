@@ -92,6 +92,16 @@ class BankAccountService:
             .order_by(BankAccount.bank_name, BankAccount.account_name)
         ).all()
 
+    def resolve_bpcl_account(self, db: Session, pump_id: int | None) -> BankAccount | None:
+        """Return active BPCL / OMC dealer wallet account for this pump, if configured."""
+        stmt = select(BankAccount).where(
+            BankAccount.is_active.is_(True),
+            BankAccount.account_type == "OMC_WALLET",
+        )
+        if pump_id is not None:
+            stmt = stmt.where(BankAccount.pump_id == pump_id)
+        return db.scalars(stmt.order_by(BankAccount.id.asc())).first()
+
     def deposit_cash_to_bank(
         self,
         db: Session,

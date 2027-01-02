@@ -81,10 +81,16 @@ class IncomeService:
         items_dict = [i.model_dump(mode="json") for i in data.items] if data.items else None
 
         bank_account_id = None
+        target_bank_uuid = getattr(data, "bank_account_uuid", None)
+        if not target_bank_uuid and data.payment_mode == PaymentMode.BPCL:
+            from app.services.bank_account_service import BankAccountService
 
-        if getattr(data, "bank_account_uuid", None):
+            bpcl_acc = BankAccountService().resolve_bpcl_account(db, None)
+            target_bank_uuid = bpcl_acc.uuid if bpcl_acc else None
+
+        if target_bank_uuid:
             from app.models.bank_account import BankAccount, BankTransaction
-            ba = db.scalars(select(BankAccount).where(BankAccount.uuid == str(data.bank_account_uuid))).first()
+            ba = db.scalars(select(BankAccount).where(BankAccount.uuid == str(target_bank_uuid))).first()
             if ba:
                 bank_account_id = ba.id
                 if data.kind == IncomeKind.INCOME:
@@ -401,12 +407,18 @@ class IncomeService:
 
         # Re-sync BankAccount if bank_account_uuid is provided
         income.bank_account_id = None
-        if getattr(data, "bank_account_uuid", None):
+        target_bank_uuid = getattr(data, "bank_account_uuid", None)
+        if not target_bank_uuid and data.payment_mode == PaymentMode.BPCL:
+            from app.services.bank_account_service import BankAccountService
+
+            bpcl_acc = BankAccountService().resolve_bpcl_account(db, income.pump_id)
+            target_bank_uuid = bpcl_acc.uuid if bpcl_acc else None
+        if target_bank_uuid:
             from app.services.bank_account_service import BankAccountService
 
             acc = BankAccountService().sync_from_entity(
                 db,
-                bank_account_uuid=data.bank_account_uuid,
+                bank_account_uuid=target_bank_uuid,
                 amount=data.amount,
                 transaction_type="INCOME" if data.kind == IncomeKind.INCOME else "EXPENSE",
                 transaction_date=data.income_date,
@@ -656,7 +668,14 @@ class IncomeService:
         voucher_credit = _get_mode_val(voucher_by_mode, PaymentMode.CREDIT)
 
         total_upi = (income_upi + payment_upi + voucher_upi).quantize(Decimal("0.01"))
-        total_card = (income_card + payment_card + voucher_card).quantize(Decimal("0.01"))
+        total_card = (
+            income_card
+            + payment_card
+            + voucher_card
+            + _get_mode_val(income_by_mode, PaymentMode.BPCL)
+            + _get_mode_val(payment_by_mode, PaymentMode.BPCL)
+            + _get_mode_val(voucher_by_mode, PaymentMode.BPCL)
+        ).quantize(Decimal("0.01"))
         total_credit = (income_credit + payment_credit + voucher_credit).quantize(Decimal("0.01"))
         total_non_cash = total_upi + total_card + total_credit
 
@@ -674,7 +693,7 @@ class IncomeService:
         non_cash_expenses = Decimal("0.00")
         for mode, amt in expense_mode_rows:
             m_str = str(mode.value if hasattr(mode, "value") else mode).upper()
-            if m_str in ["UPI", "CARD", "CREDIT"]:
+            if m_str in ["UPI", "CARD", "BPCL", "CREDIT"]:
                 non_cash_expenses += Decimal(str(amt))
 
         # Cash expenses = Total Expenses minus non-cash expenses (UPI / Card / Credit)

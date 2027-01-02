@@ -29,6 +29,7 @@ const PAYMENT_MODES = [
   { label: "Cash", value: "CASH" },
   { label: "UPI", value: "UPI" },
   { label: "Card", value: "CARD" },
+  { label: "BPCL Card", value: "BPCL" },
 ];
 
 export default function ReconciliationDialog({

@@ -814,7 +814,7 @@ class ReportService:
         for v in vouchers:
             if v.payment_mode == PaymentMode.CASH:
                 cash_sales += Decimal(str(v.total_amount or "0.00"))
-            elif v.payment_mode in (PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BANK):
+            elif v.payment_mode in (PaymentMode.UPI, PaymentMode.CARD, PaymentMode.BPCL, PaymentMode.BANK):
                 digital_sales += Decimal(str(v.total_amount or "0.00"))
             elif v.payment_mode == PaymentMode.SPLIT:
                 cash_sales += Decimal(str(v.cash_amount or "0.00"))
