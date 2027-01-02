@@ -31,6 +31,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageContext";
+import { useWorkingDate } from "@/lib/workingDate";
 import { toast } from "sonner";
 import { pipelineService } from "@/features/pipeline/services/pipelineService";
 import { useVoucherList } from "@/features/vouchers/hooks/useVoucherList";
@@ -119,7 +120,7 @@ export default function RegisterPage() {
   const queryClient = useQueryClient();
   const stationName = activePump?.name || "Shree Petroleum";
 
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useWorkingDate();
   const [isFlipping, setIsFlipping] = useState(false);
   const [flipDirection, setFlipDirection] = useState<"next" | "prev" | null>(null);
   const [mobileBookView, setMobileBookView] = useState<"cards" | "right" | "left" | "book">("book");
@@ -3199,12 +3200,12 @@ export default function RegisterPage() {
                               <div
                                 key={row.uuid}
                                 className={`flex items-center justify-between min-h-[20px] px-1.5 border-t border-b border-[#A33A32]/30 text-[10px] font-sans font-bold uppercase tracking-wide ${row.tone === "blue"
-                                    ? "bg-blue-900/5 text-[#103F91]"
-                                    : row.tone === "emerald"
-                                      ? "bg-emerald-900/5 text-emerald-900"
-                                      : row.tone === "teal"
-                                        ? "bg-teal-900/5 text-teal-900"
-                                        : "bg-[#A33A32]/5 text-[#A33A32]"
+                                  ? "bg-blue-900/5 text-[#103F91]"
+                                  : row.tone === "emerald"
+                                    ? "bg-emerald-900/5 text-emerald-900"
+                                    : row.tone === "teal"
+                                      ? "bg-teal-900/5 text-teal-900"
+                                      : "bg-[#A33A32]/5 text-[#A33A32]"
                                   }`}
                               >
                                 <span className="truncate">{row.label}</span>
@@ -5453,8 +5454,8 @@ export default function RegisterPage() {
                       )
                     }
                     className={`h-9 px-2 rounded-md border text-[10px] font-mono font-bold shrink-0 cursor-pointer ${row.mode === "BANK"
-                        ? "border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                        : "border-hairline bg-surface-2 text-ink-muted"
+                      ? "border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                      : "border-hairline bg-surface-2 text-ink-muted"
                       }`}
                     title="Toggle Cash / Bank"
                   >

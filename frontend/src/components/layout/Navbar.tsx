@@ -20,6 +20,7 @@ import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { changePassword, logout } from "@/features/auth/services/authService";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLanguage } from "@/i18n/LanguageContext";
+import { useWorkingDate } from "@/lib/workingDate";
 import { confirmLeaveWithUnsavedDraft } from "@/lib/draftGuard";
 import {
   formatCurrency,
@@ -72,8 +73,9 @@ export default function Navbar({
   const { t } = useLanguage();
 
   const todayIso = getTodayDateString();
-  const [workingDateIso, setWorkingDateIso] = useState(todayIso);
+  const [workingDateIso, setWorkingDateIso] = useWorkingDate();
   const isNotToday = workingDateIso !== todayIso;
+  const isFutureDate = workingDateIso > todayIso;
   const selectedDisplayDate =
     workingDateIso === todayIso
       ? getTodayDisplayDateString()
@@ -151,7 +153,7 @@ export default function Navbar({
           role="status"
           className="bg-[#FEF3C7] border-b border-[#92400E]/30 px-4 py-1 text-center text-xs font-semibold text-[#92400E]"
         >
-          ⚠ Viewing past date {selectedDisplayDate} (Today is {getTodayDisplayDateString()} IST)
+          ⚠ Viewing {isFutureDate ? "future" : "past"} date {selectedDisplayDate} (Today is {getTodayDisplayDateString()} IST)
           <button
             type="button"
             onClick={() => setWorkingDateIso(todayIso)}
