@@ -1067,17 +1067,34 @@ export default function SlipEntryForm({
           )}
 
           {/* Extra Settings: Invoice #, Invoice Date, Remarks (open by default in OCR, 1-tap toggle in manual) */}
+          <div className="space-y-1">
+            <Label className="text-xs font-semibold text-ink-muted">Slip / Invoice Date</Label>
+            <Input
+              type="date"
+              value={invoiceDate}
+              onChange={(e) => {
+                setInvoiceDate(e.target.value);
+                setAssignYesterday(e.target.value === yesterday);
+                clearError("invoice_date");
+              }}
+              className="h-10 text-sm font-mono"
+            />
+            {fieldErrors.invoice_date && (
+              <p className="text-xs text-rose-500">{fieldErrors.invoice_date}</p>
+            )}
+          </div>
+
           <div className="rounded-xl border border-hairline bg-surface-2/40">
             <button
               type="button"
               onClick={() => setShowMoreDetails((v) => !v)}
               className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-bold text-ink-muted hover:text-ink cursor-pointer"
             >
-              <span>More details (Invoice #, Date, Remarks)</span>
+              <span>More details (Invoice #, Remarks)</span>
               {showMoreDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
             </button>
             {showMoreDetails && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 px-3 pb-3 pt-1 border-t border-hairline">
+              <div className="grid grid-cols-1 gap-3 px-3 pb-3 pt-1 border-t border-hairline">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-semibold text-ink-muted">
@@ -1099,22 +1116,6 @@ export default function SlipEntryForm({
                   )}
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-ink-muted">Invoice Date</Label>
-                  <Input
-                    type="date"
-                    value={invoiceDate}
-                    onChange={(e) => {
-                      setInvoiceDate(e.target.value);
-                      setAssignYesterday(e.target.value === yesterday);
-                      clearError("invoice_date");
-                    }}
-                    className="h-10 text-sm font-mono"
-                  />
-                  {fieldErrors.invoice_date && (
-                    <p className="text-xs text-rose-500">{fieldErrors.invoice_date}</p>
-                  )}
-                </div>
-                <div className="sm:col-span-2 space-y-1">
                   <Label className="text-xs font-semibold text-ink-muted">Remarks</Label>
                   <textarea
                     rows={2}
